@@ -25,9 +25,24 @@ const HAIRLINE = "#242424";
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
 const DISPLAY = "var(--font-display-src, 'Unbounded', system-ui, sans-serif)";
 
-// Дата документа — фиксированная строка, а не new Date(): при статическом
-// экспорте текущая дата на сервере и клиенте расходится (hydration mismatch).
-const REPORT_DATE = "09.12.2026";
+// Дата документа фиксируется при сборке (next.config.ts -> env) и уже
+// ISO-строкой приходит в бандл: new Date() в клиенте не нужен, hydration
+// mismatch исключён. Формат для интерфейса — DD.MM.YYYY.
+function formatReportDate(value: string | undefined): string {
+  const raw = (value ?? "").trim();
+  if (!raw) return "дата неизвестна";
+  // Готовая дата из сборки (DD.MM.YYYY) — возвращаем как есть.
+  if (/^\d{2}\.\d{2}\.\d{4}$/.test(raw)) return raw;
+  const parts = raw.split("-");
+  if (parts.length !== 3 || parts.some((part) => part === "")) {
+    return "дата неизвестна";
+  }
+  return `${parts[2]}.${parts[1]}.${parts[0]}`;
+}
+const REPORT_DATE = formatReportDate(
+  process.env.NEXT_PUBLIC_REPORT_DATE_DISPLAY ||
+    process.env.NEXT_PUBLIC_REPORT_DATE,
+);
 const DATA_SOURCE = "OSM · data.mos.ru · ГИС ЖКХ";
 
 const FOCUSABLE =
