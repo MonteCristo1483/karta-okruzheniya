@@ -263,6 +263,8 @@ export default function BuildingReport({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Назад к карте"
+              title="Назад к карте"
               className="flex items-center gap-1.5 border px-3 py-2 text-[12px] font-semibold"
               style={{
                 borderColor: LIME,
