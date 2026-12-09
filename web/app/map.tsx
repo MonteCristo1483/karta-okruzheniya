@@ -159,72 +159,73 @@ const MAP_THEME: Theme = "light";
 
 const MAP_THEMES = {
   light: {
-    // Обычные дома: 5 пастельных ступеней балла (тёплые объёмы, мята только
-    // на верхних ступенях — без кислоты).
-    vlow: "#d6bcb0",
-    low: "#dec9b6",
-    mid: "#e2d8c3",
-    high: "#cbd6be",
-    vhigh: "#b4cbaf",
-    // Выбранный дом: та же ступень, чуть насыщеннее обычной.
-    selectedVlow: "#d2ae9b",
-    selectedLow: "#dcc5a0",
-    selectedMid: "#e0d5ac",
-    selectedHigh: "#bed2ab",
-    selectedVhigh: "#9fc29b",
-    // Крыши жилых домов: светлее стен, мягкие тёплые ступени.
-    roofVlow: "#e5cfc7",
-    roofLow: "#e8d9c6",
-    roofMid: "#eae3d1",
-    roofHigh: "#d9e3cf",
-    roofVhigh: "#c8dcc4",
-    roofDim: "#dedad0",
-    // Нежилые здания: спокойный матовый песочный фон (приглушён с z >= 13.5).
-    otherOverview: "#d8d3c6",
-    other: "#d3cdbf",
-    roofOtherOverview: "#ded9cc",
-    roofOther: "#dad4c6",
-    // Свечение у основания выбранного дома — мягкая мята.
-    selected: "#8fbf9e",
+    // Обычные дома: 5 холодных каменных ступеней балла (графитовая кость),
+    // без розового и тёплого бежа; ступени темнеют к верху шкалы.
+    vlow: "#d7d9d6",
+    low: "#cbd0cd",
+    mid: "#bfc5c2",
+    high: "#b4b8b6",
+    vhigh: "#a8aeac",
+    // Выбранный дом: та же ступень в холодной гамме, чуть глубже и насыщеннее.
+    selectedVlow: "#c8d3d1",
+    selectedLow: "#bcc8c6",
+    selectedMid: "#b0bdbb",
+    selectedHigh: "#a4b2b0",
+    selectedVhigh: "#98a7a5",
+    // Крыши жилых домов: на 2 ступени светлее стен той же ступени.
+    roofVlow: "#e6e8e5",
+    roofLow: "#dde0dd",
+    roofMid: "#d4d8d5",
+    roofHigh: "#cbd0cd",
+    roofVhigh: "#c1c7c4",
+    roofDim: "#d7dbdb",
+    // Нежилые здания: холодный серо-синий, заметно отличающийся от жилых
+    // (чуть приглушён с z >= 13.5).
+    otherOverview: "#ccd3d8",
+    other: "#c3cad0",
+    roofOtherOverview: "#d6dce0",
+    roofOther: "#cfd5da",
+    // Свечение у основания выбранного дома — мягкий холодный sage.
+    selected: "#7f9e9c",
     // Крыша выбранного дома — цвет его ступени (на 5% светлее), не мятная.
-    selectedRoof: "#e4dcc4",
+    selectedRoof: "#d9e2e0",
     // Выбранный дом без заливки тела на всех зумах (тело красится по ступени балла).
-    selectedBody: "#e0d5ac",
-    dim: "#d5d2c8",
-    halo: "#8fbf9e",
+    selectedBody: "#c8d3d1",
+    dim: "#d3d8da",
+    halo: "#7f9e9c",
     // Контур выбранного дома — ink, не зелёный неон.
     outlineCore: "#0b0b0b",
-    // Красные зоны — приглушённый терракотовый, не неон.
-    redzone: "#c0614f",
-    // Маршруты — техничная ink-линия, без лайма и бирюзы.
+    // Красные зоны — приглушённый терракотовый, не кислотный.
+    redzone: "#b98a80",
+    // Маршруты — холодный графит, без лайма и бирюзы.
     route: "#3e4c59",
-    routeCore: "#f3efe6",
+    routeCore: "#f2f6f9",
     poiGreen: "#6f9e7e",
     poiMetro: "#b85c64",
     iso: "#8faac9",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
     redIcon: "#b91c1c",
-    // Подложка: тёплая светлая диорама (земля кремовая, парки/вода пастельные,
-    // дороги светло-тёплые; второстепенные светлее магистралей).
-    land: "#f2eee5",
-    landUse: "#ede8dd",
-    park: "#a9c6a0",
-    wood: "#93b98c",
-    water: "#a9c4ce",
-    waterLine: "#8fafbb",
-    roadMinor: "#e9e3d6",
-    roadCasing: "#dbd3c2",
-    roadMajor: "#d9d0bf",
-    roadMajorCasing: "#c8bca8",
-    roadMark: "#fffdf6",
-    label: "#2b2a26",
-    labelHalo: "#fbf8f0",
-    labelWater: "#5a7884",
-    labelWaterHalo: "#fbf8f0",
-    tree: "#8cb37f",
-    treeDark: "#6e9a66",
-    shadow: "#3b342b",
+    // Подложка: холодная бумажная диорама (земля #e8eef4, sage-парки,
+    // пыльно-голубая вода, белые дороги с холодной обводкой).
+    land: "#e8eef4",
+    landUse: "#e2e9f0",
+    park: "#a9cfa4",
+    wood: "#94bd90",
+    water: "#a9d6e5",
+    waterLine: "#86bccd",
+    roadMinor: "#f7fafc",
+    roadCasing: "#d3dbe2",
+    roadMajor: "#ffffff",
+    roadMajorCasing: "#d3dbe2",
+    roadMark: "#ffffff",
+    label: "#0b0b0b",
+    labelHalo: "#ffffff",
+    labelWater: "#3f6270",
+    labelWaterHalo: "#ffffff",
+    tree: "#b7d8b2",
+    treeDark: "#94bd90",
+    shadow: "#2f3a44",
   },
   dark: {
     // Обычные дома: 5 ступеней, смешанных с #3a4760 на 35%.
@@ -302,10 +303,10 @@ type ThemeLight = {
 const MAP_LIGHT: Record<Theme, ThemeLight> = {
   light: {
     anchor: "viewport",
-    // Тёплый направленный свет сбоку (азимут ~245°, полярный ~46°):
+    // Холодный дневной направленный свет сбоку (азимут ~245°, полярный ~46°):
     // передние и левые фасады светлые, правые — в тени, что согласуется
     // со сдвигом контактных теней на земле [+x, +y] (вправо-вниз).
-    color: "#fff6ea",
+    color: "#f2f7fb",
     intensity: 0.5,
     position: [1.5, 245, 46],
   },
@@ -426,9 +427,12 @@ const isNonHomeBuildingExpr = () => [
   ["!", ["has", "index"]],
 ];
 
-const stepColorsExpr = (p: Palette, s: ColorStops | null, lighten = 0) => {
+const dimHomeTone = (c: string) => mixHex(c, "#2b2a26", HOME_DIM_MIX);
+
+const stepColorsExpr = (p: Palette, s: ColorStops | null, lighten = 0, dim = false) => {
   const stops = s ?? DEFAULT_COLOR_STOPS;
-  const tone = (c: string) => (lighten > 0 ? mixHex(c, "#ffffff", lighten) : c);
+  const tone = (c: string) =>
+    lighten > 0 ? mixHex(c, "#ffffff", lighten) : dim ? dimHomeTone(c) : c;
   return [
     "step",
     ["coalesce", ["get", "index"], stops.mid],
@@ -462,20 +466,21 @@ const selectedStepColorsExpr = (p: Palette, s: ColorStops | null, lighten = 0) =
   ];
 };
 
-const roofStepColorsExpr = (p: Palette, s: ColorStops | null) => {
+const roofStepColorsExpr = (p: Palette, s: ColorStops | null, dim = false) => {
   const stops = s ?? DEFAULT_COLOR_STOPS;
+  const tone = (c: string) => (dim ? mixHex(c, "#2b2a26", HOME_DIM_MIX * 0.7) : c);
   return [
     "step",
     ["coalesce", ["get", "index"], stops.mid],
-    p.roofVlow,
+    tone(p.roofVlow),
     stops.t1,
-    p.roofLow,
+    tone(p.roofLow),
     stops.t2,
-    p.roofMid,
+    tone(p.roofMid),
     stops.t3,
-    p.roofHigh,
+    tone(p.roofHigh),
     stops.t4,
-    p.roofVhigh,
+    tone(p.roofVhigh),
   ];
 };
 
@@ -484,8 +489,9 @@ const buildingColorAtZoomExpr = (
   s: ColorStops | null,
   selectedColor: string | null,
   otherColor: string,
+  dimHome = false,
 ) => {
-  const stepExpr = stepColorsExpr(p, s, 0);
+  const stepExpr = stepColorsExpr(p, s, 0, dimHome);
   const selectedStepExpr = selectedStepColorsExpr(p, s, 0);
   return [
     "case",
@@ -501,13 +507,14 @@ const buildingColorExpr = (
   p: Palette,
   s: ColorStops | null,
   selectedColor: string | null = null,
+  dimHome = false,
 ) =>
   [
     "step",
     ["zoom"],
-    buildingColorAtZoomExpr(p, s, selectedColor, p.otherOverview),
+    buildingColorAtZoomExpr(p, s, selectedColor, p.otherOverview, dimHome),
     NON_HOME_DIM_MIN_ZOOM,
-    buildingColorAtZoomExpr(p, s, selectedColor, p.other),
+    buildingColorAtZoomExpr(p, s, selectedColor, p.other, dimHome),
   ] as never;
 
 // Крыши жилых домов — 5 ступеней V4b2a; нежилых — холодный нейтральный тон
@@ -516,8 +523,9 @@ const buildingRoofColorAtZoomExpr = (
   p: Palette,
   s: ColorStops | null,
   roofOtherColor: string,
+  dimHome = false,
 ) => {
-  const roofStepExpr = roofStepColorsExpr(p, s);
+  const roofStepExpr = roofStepColorsExpr(p, s, dimHome);
   const selectedRoofStepExpr = selectedStepColorsExpr(p, s, 0.05);
   return [
     "case",
@@ -529,13 +537,13 @@ const buildingRoofColorAtZoomExpr = (
   ];
 };
 
-const buildingRoofColorExpr = (p: Palette, s: ColorStops | null) =>
+const buildingRoofColorExpr = (p: Palette, s: ColorStops | null, dimHome = false) =>
   [
     "step",
     ["zoom"],
-    buildingRoofColorAtZoomExpr(p, s, p.roofOtherOverview),
+    buildingRoofColorAtZoomExpr(p, s, p.roofOtherOverview, dimHome),
     NON_HOME_DIM_MIN_ZOOM,
-    buildingRoofColorAtZoomExpr(p, s, p.roofOther),
+    buildingRoofColorAtZoomExpr(p, s, p.roofOther, dimHome),
   ] as never;
 
 // Сплошной полигон крыши, слегка расширенный наружу (~1.5 px на текущем зуме):
@@ -652,6 +660,43 @@ function buildRoofEdgeFeatures(
       for (const poly of geom.coordinates) {
         pushPolygon(poly[0], id, height);
       }
+    }
+  }
+  return out;
+}
+
+// MAP-OUTLINE: кольцо-ореол снаружи footprint выбранного дома. line-z-offset
+// в MapLibre 6.17 недоступен, поэтому контур читается как кольцо на земле,
+// вынесенное за стены (≈1.15 радиуса footprint), + светлые стены дома.
+function buildSelectedGlowRingFeatures(
+  features: maplibregl.GeoJSONFeature[],
+): Feature[] {
+  const out: Feature[] = [];
+  const seen = new Set<string>();
+  const pushRing = (ring: Position[], id: string | number | undefined) => {
+    if (!ring || ring.length < 4) return;
+    const area = footprintAreaM2({ type: "Polygon", coordinates: [ring] });
+    const radius = Math.sqrt(Math.max(area, 1) / Math.PI);
+    const offset = Math.max(0.5, Math.min(5, radius * 0.15));
+    const expanded = outsetPolygonRing(ring, offset);
+    if (!expanded) return;
+    const p0 = expanded[0];
+    const key = `${expanded.length}:${p0[0]?.toFixed(5)},${p0[1]?.toFixed(5)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      type: "Feature",
+      id,
+      properties: { id },
+      geometry: { type: "Polygon", coordinates: [expanded] },
+    });
+  };
+  for (const f of features) {
+    const id = f.id ?? f.properties?.id;
+    if (f.geometry.type === "Polygon") {
+      pushRing(f.geometry.coordinates[0], id);
+    } else if (f.geometry.type === "MultiPolygon") {
+      for (const poly of f.geometry.coordinates) pushRing(poly[0], id);
     }
   }
   return out;
@@ -862,14 +907,8 @@ function resolveSelectedBodyColor(
 ): string {
   const p = MAP_THEMES[theme];
   if (theme === "dark") return p.selectedBody;
-  const stops = s ?? DEFAULT_COLOR_STOPS;
-  const idx =
-    typeof indexVal === "number" && Number.isFinite(indexVal) ? indexVal : stops.mid;
-  if (idx < stops.t1) return p.selectedVlow;
-  if (idx < stops.t2) return p.selectedLow;
-  if (idx < stops.t3) return p.selectedMid;
-  if (idx < stops.t4) return p.selectedHigh;
-  return p.selectedVhigh;
+  // MAP-OUTLINE: выбранный дом — светлые стены, без лаймовой/зелёной заливки.
+  return SELECTED_WALL_COLOR;
 }
 
 function buildQuadRing(
@@ -1184,7 +1223,7 @@ function buildSelectedWindowFeatures(
     const isLit = sp.score >= litThreshold;
     const blendT = Math.min(1, Math.max(0, sp.aptToneT * 0.65 + sp.toneT * 0.35));
 
-    const winColorLight = mixHex("#d4b795", "#e3c7a5", blendT);
+    const winColorLight = mixHex("#d9a86c", "#f0c98a", blendT);
     const winColorDark = isLit
       ? mixHex("#ffc978", "#ffd79a", blendT)
       : mixHex("#16263c", "#1b2e4a", sp.toneT);
@@ -1259,6 +1298,18 @@ const FACADE_COARSE_MIN_ZOOM = 15.4;
 const FACADE_MID_MIN_ZOOM = 16.0;
 const FACADE_FINE_MIN_ZOOM = 17;
 const FACADE_SELECT_ZOOM = 16.6;
+// Абсолютный целевой зум выбора дома: дом в кадре вместе с окружением,
+// без «заезда между стенами». Не зависит от текущего зума карты.
+const SELECT_ZOOM = 16.4;
+// Явный контур выбранного дома в светлой теме — сигнальный лайм (не заливка).
+const SELECT_OUTLINE_COLOR = "#c0fe04";
+// MAP-OUTLINE: стены выбранного дома — на две ступени светлее обычных,
+// крыша ещё светлее. Лайм остаётся только тонким контуром на земле и в бейдже.
+const SELECTED_WALL_COLOR = "#e9ece8";
+const SELECTED_ROOF_COLOR = "#f2f4f1";
+// Приглушение остальных домов при выбранном: чуть темнее, без потери
+// читаемости ступеней индекса.
+const HOME_DIM_MIX = 0.1;
 // V4b6: неоновое свечение у основания выбранного дома (только тёмная тема).
 // Три обводки по footprint на земле + яркая кромка + подсветка низа стен.
 // Ширина и прозрачность интерполируются по зуму, чтобы свечение не «худело»
@@ -1287,9 +1338,10 @@ function glowZoomScale(base: number): unknown[] {
   ];
 }
 
-// В светлой теме свечение едва заметно (максимум ~0.08 суммарно).
+// В светлой теме свечение мягче, но заметнее прежнего «почти нуля»:
+// ореол на земле должен читаться вокруг выбранного дома.
 function glowRingOpacity(base: number, theme: Theme): unknown[] {
-  const o = theme === "dark" ? base : base * 0.18;
+  const o = theme === "dark" ? base : base * 0.45;
   return glowZoomScale(o);
 }
 
@@ -1345,9 +1397,9 @@ function mixHex(a: string, b: string, t: number): string {
   return `#${mix(ar, br)}${mix(ag, bg)}${mix(ab, bb)}`;
 }
 
-// Дневное стекло выбранного дома — тёплый крем (#f6e7cc…#ffe9c9),
+// Дневное стекло выбранного дома — тёплые окна (#d9a86c…#f0c98a),
 // ночное горящее — тёплый янтарь (#ffc978…#ffd79a).
-const DAY_CREAM_GLASS = ["#f6e7cc", "#f9e8ce", "#fce9cc", "#ffe9c9"] as const;
+const DAY_CREAM_GLASS = ["#d9a86c", "#e0b273", "#e8bd7f", "#f0c98a"] as const;
 const NIGHT_AMBER_GLASS = ["#ffc978", "#ffce82", "#ffd38e", "#ffd79a"] as const;
 
 type WindowKind = "narrow" | "single" | "wide" | "balcony";
@@ -1589,7 +1641,7 @@ function makeFacadeImage(
       ctx.fillStyle = mixHex(base, cream, glassT);
       ctx.fillRect(wx, wy, ww, wh);
       if (isFine) {
-        ctx.fillStyle = mixHex(base, "#ffe9c9", Math.min(0.48, glassT + 0.1));
+        ctx.fillStyle = mixHex(base, "#f0c98a", Math.min(0.48, glassT + 0.1));
         ctx.fillRect(wx, wy, ww, 1);
       }
     }
@@ -2481,6 +2533,8 @@ export default function Map() {
   const badgePointRef = useRef<[number, number] | null>(null);
   const positionBadgeRef = useRef<(() => void) | null>(null);
   const deselectRef = useRef<(() => void) | null>(null);
+  // Пересчёт padding карты под карточку (задаётся внутри init, где есть map).
+  const applySheetPaddingRef = useRef<((duration?: number) => void) | null>(null);
   const selectRef = useRef<
     | ((
         id: number,
@@ -2594,17 +2648,27 @@ export default function Map() {
     };
   }, [selected?.id, contour]);
 
+  // Padding карты под карточку после смены view: DOM панели обновляется
+  // в этом же рендере, поэтому ждём два кадра и применяем easing.
+  const syncSheetPadding = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => applySheetPaddingRef.current?.());
+    });
+  };
+
   const closeBrief = () => {
     const id = selectedRef.current?.id ?? null;
     setView("map");
     writeUrl("map", id);
+    syncSheetPadding();
   };
 
-  // «Назад к карте»: дом остаётся выбранным (подсветка и бейдж), карточка
-  // закрыта, URL — чистый путь без view/building.
+  // «Назад» из отчёта: возврат к карте, карточка закрыта, URL без view/building.
+  // Дом остаётся выбранным (подсветка, бейдж, зум 16.4), padding — снова 0.
   const closeReport = () => {
     setView("map");
     writeUrl("map", null);
+    syncSheetPadding();
   };
 
   const openReport = () => {
@@ -2612,6 +2676,7 @@ export default function Map() {
     if (id === null) return;
     setView("report");
     writeUrl("report", id);
+    syncSheetPadding();
   };
 
   const shareSelectedReport = async (): Promise<boolean> => {
@@ -2637,6 +2702,7 @@ export default function Map() {
         if (selectedRef.current?.id === id) {
           setView(nextView);
           writeUrl(nextView, id);
+          syncSheetPadding();
         } else {
           selectRef.current?.(id, undefined, undefined, nextView);
         }
@@ -3121,6 +3187,11 @@ export default function Map() {
                 maxzoom: 16,
                 data: { type: "FeatureCollection", features: [] },
               },
+              // MAP-OUTLINE: кольцо-ореол снаружи footprint выбранного дома.
+              selectedGlowRing: {
+                type: "geojson",
+                data: { type: "FeatureCollection", features: [] },
+              },
             buildings: {
               type: "vector",
               // addProtocol ждёт абсолютный URL, страница живёт в подпапке.
@@ -3387,7 +3458,8 @@ export default function Map() {
               },
             },
             {
-              // Спокойный тонкий контур у основания выбранного дома (1.6 px, opacity 0.55).
+              // Явный контур выбранного дома по footprint: лайм в светлой теме,
+              // ink в тёмной (только линия, без заливки дома).
               id: "outline-core",
               type: "line",
               source: "buildings",
@@ -3395,12 +3467,12 @@ export default function Map() {
               ...buildingSourceLayer,
               layout: { "line-cap": "round", "line-join": "round" },
               paint: {
-                "line-color": palette.outlineCore,
-                "line-width": 1.6,
+                "line-color": MAP_THEME === "dark" ? palette.outlineCore : SELECT_OUTLINE_COLOR,
+                "line-width": MAP_THEME === "dark" ? 1.6 : 2.4,
                 "line-opacity": [
                   "case",
                   ["to-boolean", ["feature-state", "selected"]],
-                  0.55,
+                  MAP_THEME === "dark" ? 0.55 : 0.95,
                   0,
                 ],
               },
@@ -3437,7 +3509,23 @@ export default function Map() {
               paint: {
                 "line-color": GLOW_EDGE_COLOR,
                 "line-width": ["interpolate", ["linear"], ["zoom"], 15.4, 2, 18, 2.5] as never,
-                "line-opacity": MAP_THEME === "dark" ? 0.5 : 0.08,
+                "line-opacity": MAP_THEME === "dark" ? 0.5 : 0.28,
+              },
+            },
+            {
+              // MAP-OUTLINE: лаймовое кольцо на земле снаружи footprint.
+              // Ореол вынесен за стены (≈1.15 радиуса), поэтому виден при pitch 55°
+              // даже когда линия по самому footprint скрыта фасадом.
+              id: "selected-glow-ring",
+              type: "line",
+              source: "selectedGlowRing",
+              minzoom: 14,
+              layout: { "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": SELECT_OUTLINE_COLOR,
+                "line-width": ["interpolate", ["linear"], ["zoom"], 14, 5, 16.4, 8, 18, 10],
+                "line-blur": ["interpolate", ["linear"], ["zoom"], 14, 2.5, 16.4, 4, 18, 5],
+                "line-opacity": 0.5,
               },
             },
             {
@@ -3470,7 +3558,7 @@ export default function Map() {
                 "fill-extrusion-color":
                   MAP_THEME === "dark"
                     ? palette.selectedBody
-                    : (selectedStepColorsExpr(palette, colorStops, 0) as never),
+                    : SELECTED_WALL_COLOR,
                 "fill-extrusion-base": 0,
                 "fill-extrusion-height": ["coalesce", ["get", "height"], 9] as never,
                 "fill-extrusion-opacity": 0.95,
@@ -3523,7 +3611,10 @@ export default function Map() {
               source: "selectedBuilding",
               minzoom: BUILDING_MIN_ZOOM,
               paint: {
-                "fill-extrusion-color": selectedStepColorsExpr(palette, colorStops, 0.05) as never,
+                "fill-extrusion-color":
+                  MAP_THEME === "dark"
+                    ? (selectedStepColorsExpr(palette, colorStops, 0.05) as never)
+                    : SELECTED_ROOF_COLOR,
                 "fill-extrusion-base": ["coalesce", ["get", "height"], 9] as never,
                 "fill-extrusion-height": ["+", ["coalesce", ["get", "height"], 9], 0.9] as never,
                 "fill-extrusion-opacity": 1,
@@ -3613,6 +3704,16 @@ export default function Map() {
 
       map.addControl(new maplibregl.NavigationControl(), "top-right");
 
+      // Зум камеры в data-атрибуте контейнера — для e2e и диагностики.
+      // Обновляем только на moveend/zoomend, не в горячем пути кадра.
+      const syncZoomAttr = () => {
+        if (!map) return;
+        container.setAttribute("data-zoom", map.getZoom().toFixed(2));
+      };
+      syncZoomAttr();
+      map.on("moveend", syncZoomAttr);
+      map.on("zoomend", syncZoomAttr);
+
       // DOM-бейдж индекса у выбранного дома: позиция по map.project,
       // обновляется на move/zoom без React-рендера (иначе 60 setState/с).
       const positionBadge = () => {
@@ -3624,8 +3725,16 @@ export default function Map() {
           return;
         }
         const p = map.project(point);
+        // Держим бейдж внутри холста: не режем краем экрана и не уводим
+        // под панель (дом уже центрируется в видимой области через padding).
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const canvasW = map.getCanvas().clientWidth;
+        const canvasH = map.getCanvas().clientHeight;
+        const x = Math.min(Math.max(p.x, w / 2 + 6), Math.max(w / 2 + 6, canvasW - w / 2 - 6));
+        const y = Math.min(Math.max(p.y - 20, h + 8), Math.max(h + 8, canvasH - 6));
         el.style.visibility = "";
-        el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y - 20)}px, 0) translate(-50%, -100%)`;
+        el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
       };
       positionBadgeRef.current = positionBadge;
       map.on("move", positionBadge);
@@ -4356,6 +4465,7 @@ export default function Map() {
       // Pattern не снимаем через null (в MapLibre 6 это ломало рендер слоя),
       // а подменяем набор картинок.
       let selectedId: number | null = null;
+      let appliedHomeDim: boolean | null = null;
       let currentFacadeLod: FacadeLod | null = null;
       let currentNonHomeDim: boolean | null = null;
       let selectedBodyRevealPending = false;
@@ -4405,13 +4515,20 @@ export default function Map() {
       const applyMapStyle = (t: Theme) => {
         if (!map || !map.getLayer("buildings")) return;
         const p = MAP_THEMES[t];
+        const dimHome = selectedId !== null;
         map.setLight(MAP_LIGHT[t]);
         map.setSky(MAP_FOG[t]);
         map.setPaintProperty(
           "buildings",
           "fill-extrusion-color",
-          buildingColorExpr(p, colorStops, t === "dark" ? p.selectedBody : null),
+          buildingColorExpr(
+            p,
+            colorStops,
+            t === "dark" ? p.selectedBody : SELECTED_WALL_COLOR,
+            dimHome,
+          ),
         );
+        appliedHomeDim = dimHome;
         map.setPaintProperty(
           "buildings",
           "fill-extrusion-height",
@@ -4420,7 +4537,7 @@ export default function Map() {
         map.setPaintProperty(
           "buildings-selected-body",
           "fill-extrusion-color",
-          t === "dark" ? p.selectedBody : (selectedStepColorsExpr(p, colorStops, 0) as never),
+          t === "dark" ? p.selectedBody : SELECTED_WALL_COLOR,
         );
         map.setPaintProperty(
           "buildings-selected-body",
@@ -4440,7 +4557,7 @@ export default function Map() {
         map.setPaintProperty(
           "buildings-roof",
           "fill-extrusion-color",
-          buildingRoofColorExpr(p, colorStops),
+          buildingRoofColorExpr(p, colorStops, dimHome),
         );
         map.setPaintProperty(
           "buildings-roof",
@@ -4456,7 +4573,9 @@ export default function Map() {
           map.setPaintProperty(
             "buildings-selected-roof",
             "fill-extrusion-color",
-            selectedStepColorsExpr(p, colorStops, 0.05) as never,
+            t === "dark"
+              ? (selectedStepColorsExpr(p, colorStops, 0.05) as never)
+              : SELECTED_ROOF_COLOR,
           );
         }
         if (map.getLayer("buildings-selected-roof-edge")) {
@@ -4495,16 +4614,31 @@ export default function Map() {
             );
           }
         }
-        map.setPaintProperty("glow-outer", "circle-opacity", t === "dark" ? 0.13 : 0.06);
-        map.setPaintProperty("glow-inner", "circle-opacity", t === "dark" ? 0.1 : 0.05);
+        map.setPaintProperty("glow-outer", "circle-opacity", t === "dark" ? 0.13 : 0.1);
+        map.setPaintProperty("glow-inner", "circle-opacity", t === "dark" ? 0.1 : 0.08);
         map.setPaintProperty("outline-halo", "line-color", p.halo);
         map.setPaintProperty("outline-halo", "line-opacity", [
           "case",
           ["to-boolean", ["feature-state", "selected"]],
-          t === "dark" ? 0.18 : 0.09,
+          t === "dark" ? 0.18 : 0.14,
           0,
         ] as never);
-        map.setPaintProperty("outline-core", "line-color", p.outlineCore);
+        map.setPaintProperty(
+          "outline-core",
+          "line-color",
+          t === "dark" ? p.outlineCore : SELECT_OUTLINE_COLOR,
+        );
+        map.setPaintProperty(
+          "outline-core",
+          "line-width",
+          t === "dark" ? 1.6 : 2.4,
+        );
+        map.setPaintProperty("outline-core", "line-opacity", [
+          "case",
+          ["to-boolean", ["feature-state", "selected"]],
+          t === "dark" ? 0.55 : 0.95,
+          0,
+        ] as never);
         // V4b6: земляное свечение и подсветка низа стен — только тёмная тема.
         for (const ring of GLOW_RINGS) {
           if (!map.getLayer(ring.id)) continue;
@@ -4518,7 +4652,7 @@ export default function Map() {
           map.setPaintProperty(
             GLOW_EDGE_LAYER_ID,
             "line-opacity",
-            t === "dark" ? 0.5 : 0.08,
+            t === "dark" ? 0.5 : 0.28,
           );
         }
         if (map.getLayer(GLOW_BASE_LAYER_ID)) {
@@ -4585,6 +4719,28 @@ export default function Map() {
       });
 
       let appliedSelectedId: number | null = null;
+      // Приглушение остальных домов, пока выбран один: перекрашиваем только
+      // при смене состояния (не на каждый кадр движения).
+      const updateHomeDim = (dim: boolean) => {
+        if (!map || appliedHomeDim === dim) return;
+        appliedHomeDim = dim;
+        const p = MAP_THEMES[MAP_THEME];
+        map.setPaintProperty(
+          "buildings",
+          "fill-extrusion-color",
+          buildingColorExpr(
+            p,
+            colorStops,
+            MAP_THEME === "dark" ? p.selectedBody : SELECTED_WALL_COLOR,
+            dim,
+          ),
+        );
+        map.setPaintProperty(
+          "buildings-roof",
+          "fill-extrusion-color",
+          buildingRoofColorExpr(p, colorStops, dim),
+        );
+      };
       const applySelection = (activateSelected = true) => {
         if (!map || !map.getSource("buildings")) return;
         // Векторному источнику нужен sourceLayer и для feature-state.
@@ -4606,6 +4762,7 @@ export default function Map() {
           );
         }
         appliedSelectedId = activateSelected ? selectedId : null;
+        updateHomeDim(selectedId !== null);
         // PERF-1-FLY: на старте flyTo (activateSelected === false) не сбрасываем
         // LOD и не пересобираем fill-extrusion-pattern всех видимых тайлов — эта
         // пересборка 3D-геометрии и давала слайд-шоу в первых кадрах перелёта.
@@ -4778,6 +4935,15 @@ export default function Map() {
         src?.setData({
           type: "FeatureCollection",
           features: normalized,
+        } as never);
+        const ringSrc = map?.getSource("selectedGlowRing") as maplibregl.GeoJSONSource | null;
+        ringSrc?.setData({
+          type: "FeatureCollection",
+          features: normalized.length
+            ? buildSelectedGlowRingFeatures(
+                normalized as unknown as maplibregl.GeoJSONFeature[],
+              )
+            : [],
         } as never);
         currentRoofEdgeZoom = null;
         refreshSelectedRoofEdge();
@@ -5009,6 +5175,28 @@ export default function Map() {
         }
       };
 
+      // padding видимой области под открытую карточку: справа — ширина панели
+      // на десктопе, снизу — высота шторки на мобиле. Закрытая карточка — 0.
+      const sheetPadding = (): { top: number; bottom: number; left: number; right: number } => {
+        const zero = { top: 0, bottom: 0, left: 0, right: 0 };
+        const el = document.getElementById("building-sheet");
+        if (!el || el.getAttribute("data-sheet") !== "open") return zero;
+        const rect = el.getBoundingClientRect();
+        const desktop = window.matchMedia("(min-width: 768px)").matches;
+        if (desktop) {
+          // Фолбэк — прежняя эвристика (панель 340–420 px), если размеры не посчитаны.
+          const width = rect.width > 0 ? rect.width : 420;
+          return { ...zero, right: Math.round(width) + 24 };
+        }
+        const height = rect.height > 0 ? rect.height : window.innerHeight * 0.45;
+        return { ...zero, bottom: Math.round(height) + 24 };
+      };
+      const applySheetPadding = (duration = 300) => {
+        if (!map || map.isMoving()) return;
+        map.easeTo({ padding: sheetPadding(), duration });
+      };
+      applySheetPaddingRef.current = applySheetPadding;
+
       const flyToBuilding = (
         center: [number, number],
         id: number,
@@ -5020,9 +5208,6 @@ export default function Map() {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             if (!map || token !== captureToken || selectedId !== id) return;
-            const sheetEl = document.getElementById("building-sheet");
-            const rect = sheetEl?.getBoundingClientRect();
-            const desktop = window.matchMedia("(min-width: 768px)").matches;
             const onMoveEnd = () => {
               pendingCaptureMoveEnd = null;
               selectionMovePending = false;
@@ -5030,14 +5215,11 @@ export default function Map() {
             };
             map.flyTo({
               center,
-              // Сразу приближаем до зума выбора дома (16.6, режим coarse),
-              // чтобы фасады с окнами были видны сразу после клика.
-              zoom: Math.max(map.getZoom(), FACADE_SELECT_ZOOM),
+              // Абсолютный зум выбора: дом в кадре с окружением, без «между стенами».
+              zoom: SELECT_ZOOM,
               speed: 1.1,
               curve: 1.3,
-              padding: desktop
-                ? { right: (rect?.width ?? 0) + 24, bottom: 0 }
-                : { bottom: (rect?.height ?? 0) + 24 },
+              padding: sheetPadding(),
             });
             if (map.isMoving()) {
               pendingCaptureMoveEnd = onMoveEnd;
@@ -5107,7 +5289,7 @@ export default function Map() {
           else checkAfterMove();
           map.flyTo({
             center,
-            zoom: Math.max(map.getZoom(), FACADE_SELECT_ZOOM),
+            zoom: SELECT_ZOOM,
             speed: 1.1,
             curve: 1.3,
           });
@@ -5386,6 +5568,7 @@ export default function Map() {
     return () => {
       cancelled = true;
       positionBadgeRef.current = null;
+      applySheetPaddingRef.current = null;
       if (basemapDecorTimer !== null) {
         window.clearTimeout(basemapDecorTimer);
         basemapDecorTimer = null;
