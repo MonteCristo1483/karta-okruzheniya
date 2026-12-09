@@ -665,6 +665,43 @@ function buildRoofEdgeFeatures(
   return out;
 }
 
+// MAP-OUTLINE: кольцо-ореол снаружи footprint выбранного дома. line-z-offset
+// в MapLibre 6.17 недоступен, поэтому контур читается как кольцо на земле,
+// вынесенное за стены (≈1.15 радиуса footprint), + светлые стены дома.
+function buildSelectedGlowRingFeatures(
+  features: maplibregl.GeoJSONFeature[],
+): Feature[] {
+  const out: Feature[] = [];
+  const seen = new Set<string>();
+  const pushRing = (ring: Position[], id: string | number | undefined) => {
+    if (!ring || ring.length < 4) return;
+    const area = footprintAreaM2({ type: "Polygon", coordinates: [ring] });
+    const radius = Math.sqrt(Math.max(area, 1) / Math.PI);
+    const offset = Math.max(0.5, Math.min(5, radius * 0.15));
+    const expanded = outsetPolygonRing(ring, offset);
+    if (!expanded) return;
+    const p0 = expanded[0];
+    const key = `${expanded.length}:${p0[0]?.toFixed(5)},${p0[1]?.toFixed(5)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      type: "Feature",
+      id,
+      properties: { id },
+      geometry: { type: "Polygon", coordinates: [expanded] },
+    });
+  };
+  for (const f of features) {
+    const id = f.id ?? f.properties?.id;
+    if (f.geometry.type === "Polygon") {
+      pushRing(f.geometry.coordinates[0], id);
+    } else if (f.geometry.type === "MultiPolygon") {
+      for (const poly of f.geometry.coordinates) pushRing(poly[0], id);
+    }
+  }
+  return out;
+}
+
 // ── V4b4: Hero-окна выбранного дома (настоящие 3D-квады fill-extrusion по фасадам) ──
 const HERO_WIN_MIN_EDGE_M = 3.0;
 const HERO_WIN_CORNER_MARGIN_M = 0.2;
@@ -870,14 +907,8 @@ function resolveSelectedBodyColor(
 ): string {
   const p = MAP_THEMES[theme];
   if (theme === "dark") return p.selectedBody;
-  const stops = s ?? DEFAULT_COLOR_STOPS;
-  const idx =
-    typeof indexVal === "number" && Number.isFinite(indexVal) ? indexVal : stops.mid;
-  if (idx < stops.t1) return p.selectedVlow;
-  if (idx < stops.t2) return p.selectedLow;
-  if (idx < stops.t3) return p.selectedMid;
-  if (idx < stops.t4) return p.selectedHigh;
-  return p.selectedVhigh;
+  // MAP-OUTLINE: выбранный дом — светлые стены, без лаймовой/зелёной заливки.
+  return SELECTED_WALL_COLOR;
 }
 
 function buildQuadRing(
@@ -1272,9 +1303,13 @@ const FACADE_SELECT_ZOOM = 16.6;
 const SELECT_ZOOM = 16.4;
 // Явный контур выбранного дома в светлой теме — сигнальный лайм (не заливка).
 const SELECT_OUTLINE_COLOR = "#c0fe04";
+// MAP-OUTLINE: стены выбранного дома — на две ступени светлее обычных,
+// крыша ещё светлее. Лайм остаётся только тонким контуром на земле и в бейдже.
+const SELECTED_WALL_COLOR = "#e9ece8";
+const SELECTED_ROOF_COLOR = "#f2f4f1";
 // Приглушение остальных домов при выбранном: чуть темнее, без потери
 // читаемости ступеней индекса.
-const HOME_DIM_MIX = 0.16;
+const HOME_DIM_MIX = 0.1;
 // V4b6: неоновое свечение у основания выбранного дома (только тёмная тема).
 // Три обводки по footprint на земле + яркая кромка + подсветка низа стен.
 // Ширина и прозрачность интерполируются по зуму, чтобы свечение не «худело»
@@ -3152,6 +3187,11 @@ export default function Map() {
                 maxzoom: 16,
                 data: { type: "FeatureCollection", features: [] },
               },
+              // MAP-OUTLINE: кольцо-ореол снаружи footprint выбранного дома.
+              selectedGlowRing: {
+                type: "geojson",
+                data: { type: "FeatureCollection", features: [] },
+              },
             buildings: {
               type: "vector",
               // addProtocol ждёт абсолютный URL, страница живёт в подпапке.
@@ -3473,6 +3513,22 @@ export default function Map() {
               },
             },
             {
+              // MAP-OUTLINE: лаймовое кольцо на земле снаружи footprint.
+              // Ореол вынесен за стены (≈1.15 радиуса), поэтому виден при pitch 55°
+              // даже когда линия по самому footprint скрыта фасадом.
+              id: "selected-glow-ring",
+              type: "line",
+              source: "selectedGlowRing",
+              minzoom: 14,
+              layout: { "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": SELECT_OUTLINE_COLOR,
+                "line-width": ["interpolate", ["linear"], ["zoom"], 14, 5, 16.4, 8, 18, 10],
+                "line-blur": ["interpolate", ["linear"], ["zoom"], 14, 2.5, 16.4, 4, 18, 5],
+                "line-opacity": 0.5,
+              },
+            },
+            {
               id: "buildings",
               type: "fill-extrusion",
               source: "buildings",
@@ -3502,7 +3558,7 @@ export default function Map() {
                 "fill-extrusion-color":
                   MAP_THEME === "dark"
                     ? palette.selectedBody
-                    : (selectedStepColorsExpr(palette, colorStops, 0) as never),
+                    : SELECTED_WALL_COLOR,
                 "fill-extrusion-base": 0,
                 "fill-extrusion-height": ["coalesce", ["get", "height"], 9] as never,
                 "fill-extrusion-opacity": 0.95,
@@ -3555,7 +3611,10 @@ export default function Map() {
               source: "selectedBuilding",
               minzoom: BUILDING_MIN_ZOOM,
               paint: {
-                "fill-extrusion-color": selectedStepColorsExpr(palette, colorStops, 0.05) as never,
+                "fill-extrusion-color":
+                  MAP_THEME === "dark"
+                    ? (selectedStepColorsExpr(palette, colorStops, 0.05) as never)
+                    : SELECTED_ROOF_COLOR,
                 "fill-extrusion-base": ["coalesce", ["get", "height"], 9] as never,
                 "fill-extrusion-height": ["+", ["coalesce", ["get", "height"], 9], 0.9] as never,
                 "fill-extrusion-opacity": 1,
@@ -4462,7 +4521,12 @@ export default function Map() {
         map.setPaintProperty(
           "buildings",
           "fill-extrusion-color",
-          buildingColorExpr(p, colorStops, t === "dark" ? p.selectedBody : null, dimHome),
+          buildingColorExpr(
+            p,
+            colorStops,
+            t === "dark" ? p.selectedBody : SELECTED_WALL_COLOR,
+            dimHome,
+          ),
         );
         appliedHomeDim = dimHome;
         map.setPaintProperty(
@@ -4473,7 +4537,7 @@ export default function Map() {
         map.setPaintProperty(
           "buildings-selected-body",
           "fill-extrusion-color",
-          t === "dark" ? p.selectedBody : (selectedStepColorsExpr(p, colorStops, 0) as never),
+          t === "dark" ? p.selectedBody : SELECTED_WALL_COLOR,
         );
         map.setPaintProperty(
           "buildings-selected-body",
@@ -4509,7 +4573,9 @@ export default function Map() {
           map.setPaintProperty(
             "buildings-selected-roof",
             "fill-extrusion-color",
-            selectedStepColorsExpr(p, colorStops, 0.05) as never,
+            t === "dark"
+              ? (selectedStepColorsExpr(p, colorStops, 0.05) as never)
+              : SELECTED_ROOF_COLOR,
           );
         }
         if (map.getLayer("buildings-selected-roof-edge")) {
@@ -4662,7 +4728,12 @@ export default function Map() {
         map.setPaintProperty(
           "buildings",
           "fill-extrusion-color",
-          buildingColorExpr(p, colorStops, MAP_THEME === "dark" ? p.selectedBody : null, dim),
+          buildingColorExpr(
+            p,
+            colorStops,
+            MAP_THEME === "dark" ? p.selectedBody : SELECTED_WALL_COLOR,
+            dim,
+          ),
         );
         map.setPaintProperty(
           "buildings-roof",
@@ -4864,6 +4935,15 @@ export default function Map() {
         src?.setData({
           type: "FeatureCollection",
           features: normalized,
+        } as never);
+        const ringSrc = map?.getSource("selectedGlowRing") as maplibregl.GeoJSONSource | null;
+        ringSrc?.setData({
+          type: "FeatureCollection",
+          features: normalized.length
+            ? buildSelectedGlowRingFeatures(
+                normalized as unknown as maplibregl.GeoJSONFeature[],
+              )
+            : [],
         } as never);
         currentRoofEdgeZoom = null;
         refreshSelectedRoofEdge();
