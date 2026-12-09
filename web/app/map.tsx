@@ -159,72 +159,73 @@ const MAP_THEME: Theme = "light";
 
 const MAP_THEMES = {
   light: {
-    // Обычные дома: 5 пастельных ступеней балла (тёплые объёмы, мята только
-    // на верхних ступенях — без кислоты).
-    vlow: "#d6bcb0",
-    low: "#dec9b6",
-    mid: "#e2d8c3",
-    high: "#cbd6be",
-    vhigh: "#b4cbaf",
-    // Выбранный дом: та же ступень, чуть насыщеннее обычной.
-    selectedVlow: "#d2ae9b",
-    selectedLow: "#dcc5a0",
-    selectedMid: "#e0d5ac",
-    selectedHigh: "#bed2ab",
-    selectedVhigh: "#9fc29b",
-    // Крыши жилых домов: светлее стен, мягкие тёплые ступени.
-    roofVlow: "#e5cfc7",
-    roofLow: "#e8d9c6",
-    roofMid: "#eae3d1",
-    roofHigh: "#d9e3cf",
-    roofVhigh: "#c8dcc4",
-    roofDim: "#dedad0",
-    // Нежилые здания: спокойный матовый песочный фон (приглушён с z >= 13.5).
-    otherOverview: "#d8d3c6",
-    other: "#d3cdbf",
-    roofOtherOverview: "#ded9cc",
-    roofOther: "#dad4c6",
-    // Свечение у основания выбранного дома — мягкая мята.
-    selected: "#8fbf9e",
+    // Обычные дома: 5 холодных каменных ступеней балла (графитовая кость),
+    // без розового и тёплого бежа; ступени темнеют к верху шкалы.
+    vlow: "#d7d9d6",
+    low: "#cbd0cd",
+    mid: "#bfc5c2",
+    high: "#b4b8b6",
+    vhigh: "#a8aeac",
+    // Выбранный дом: та же ступень в холодной гамме, чуть глубже и насыщеннее.
+    selectedVlow: "#c8d3d1",
+    selectedLow: "#bcc8c6",
+    selectedMid: "#b0bdbb",
+    selectedHigh: "#a4b2b0",
+    selectedVhigh: "#98a7a5",
+    // Крыши жилых домов: на 2 ступени светлее стен той же ступени.
+    roofVlow: "#e6e8e5",
+    roofLow: "#dde0dd",
+    roofMid: "#d4d8d5",
+    roofHigh: "#cbd0cd",
+    roofVhigh: "#c1c7c4",
+    roofDim: "#d7dbdb",
+    // Нежилые здания: холодный серо-синий, заметно отличающийся от жилых
+    // (чуть приглушён с z >= 13.5).
+    otherOverview: "#ccd3d8",
+    other: "#c3cad0",
+    roofOtherOverview: "#d6dce0",
+    roofOther: "#cfd5da",
+    // Свечение у основания выбранного дома — мягкий холодный sage.
+    selected: "#7f9e9c",
     // Крыша выбранного дома — цвет его ступени (на 5% светлее), не мятная.
-    selectedRoof: "#e4dcc4",
+    selectedRoof: "#d9e2e0",
     // Выбранный дом без заливки тела на всех зумах (тело красится по ступени балла).
-    selectedBody: "#e0d5ac",
-    dim: "#d5d2c8",
-    halo: "#8fbf9e",
+    selectedBody: "#c8d3d1",
+    dim: "#d3d8da",
+    halo: "#7f9e9c",
     // Контур выбранного дома — ink, не зелёный неон.
     outlineCore: "#0b0b0b",
-    // Красные зоны — приглушённый терракотовый, не неон.
-    redzone: "#c0614f",
-    // Маршруты — техничная ink-линия, без лайма и бирюзы.
+    // Красные зоны — приглушённый терракотовый, не кислотный.
+    redzone: "#b98a80",
+    // Маршруты — холодный графит, без лайма и бирюзы.
     route: "#3e4c59",
-    routeCore: "#f3efe6",
+    routeCore: "#f2f6f9",
     poiGreen: "#6f9e7e",
     poiMetro: "#b85c64",
     iso: "#8faac9",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
     redIcon: "#b91c1c",
-    // Подложка: тёплая светлая диорама (земля кремовая, парки/вода пастельные,
-    // дороги светло-тёплые; второстепенные светлее магистралей).
-    land: "#f2eee5",
-    landUse: "#ede8dd",
-    park: "#a9c6a0",
-    wood: "#93b98c",
-    water: "#a9c4ce",
-    waterLine: "#8fafbb",
-    roadMinor: "#e9e3d6",
-    roadCasing: "#dbd3c2",
-    roadMajor: "#d9d0bf",
-    roadMajorCasing: "#c8bca8",
-    roadMark: "#fffdf6",
-    label: "#2b2a26",
-    labelHalo: "#fbf8f0",
-    labelWater: "#5a7884",
-    labelWaterHalo: "#fbf8f0",
-    tree: "#8cb37f",
-    treeDark: "#6e9a66",
-    shadow: "#3b342b",
+    // Подложка: холодная бумажная диорама (земля #e8eef4, sage-парки,
+    // пыльно-голубая вода, белые дороги с холодной обводкой).
+    land: "#e8eef4",
+    landUse: "#e2e9f0",
+    park: "#a9cfa4",
+    wood: "#94bd90",
+    water: "#a9d6e5",
+    waterLine: "#86bccd",
+    roadMinor: "#f7fafc",
+    roadCasing: "#d3dbe2",
+    roadMajor: "#ffffff",
+    roadMajorCasing: "#d3dbe2",
+    roadMark: "#ffffff",
+    label: "#0b0b0b",
+    labelHalo: "#ffffff",
+    labelWater: "#3f6270",
+    labelWaterHalo: "#ffffff",
+    tree: "#b7d8b2",
+    treeDark: "#94bd90",
+    shadow: "#2f3a44",
   },
   dark: {
     // Обычные дома: 5 ступеней, смешанных с #3a4760 на 35%.
@@ -302,10 +303,10 @@ type ThemeLight = {
 const MAP_LIGHT: Record<Theme, ThemeLight> = {
   light: {
     anchor: "viewport",
-    // Тёплый направленный свет сбоку (азимут ~245°, полярный ~46°):
+    // Холодный дневной направленный свет сбоку (азимут ~245°, полярный ~46°):
     // передние и левые фасады светлые, правые — в тени, что согласуется
     // со сдвигом контактных теней на земле [+x, +y] (вправо-вниз).
-    color: "#fff6ea",
+    color: "#f2f7fb",
     intensity: 0.5,
     position: [1.5, 245, 46],
   },
@@ -1191,7 +1192,7 @@ function buildSelectedWindowFeatures(
     const isLit = sp.score >= litThreshold;
     const blendT = Math.min(1, Math.max(0, sp.aptToneT * 0.65 + sp.toneT * 0.35));
 
-    const winColorLight = mixHex("#d4b795", "#e3c7a5", blendT);
+    const winColorLight = mixHex("#d9a86c", "#f0c98a", blendT);
     const winColorDark = isLit
       ? mixHex("#ffc978", "#ffd79a", blendT)
       : mixHex("#16263c", "#1b2e4a", sp.toneT);
@@ -1361,9 +1362,9 @@ function mixHex(a: string, b: string, t: number): string {
   return `#${mix(ar, br)}${mix(ag, bg)}${mix(ab, bb)}`;
 }
 
-// Дневное стекло выбранного дома — тёплый крем (#f6e7cc…#ffe9c9),
+// Дневное стекло выбранного дома — тёплые окна (#d9a86c…#f0c98a),
 // ночное горящее — тёплый янтарь (#ffc978…#ffd79a).
-const DAY_CREAM_GLASS = ["#f6e7cc", "#f9e8ce", "#fce9cc", "#ffe9c9"] as const;
+const DAY_CREAM_GLASS = ["#d9a86c", "#e0b273", "#e8bd7f", "#f0c98a"] as const;
 const NIGHT_AMBER_GLASS = ["#ffc978", "#ffce82", "#ffd38e", "#ffd79a"] as const;
 
 type WindowKind = "narrow" | "single" | "wide" | "balcony";
@@ -1605,7 +1606,7 @@ function makeFacadeImage(
       ctx.fillStyle = mixHex(base, cream, glassT);
       ctx.fillRect(wx, wy, ww, wh);
       if (isFine) {
-        ctx.fillStyle = mixHex(base, "#ffe9c9", Math.min(0.48, glassT + 0.1));
+        ctx.fillStyle = mixHex(base, "#f0c98a", Math.min(0.48, glassT + 0.1));
         ctx.fillRect(wx, wy, ww, 1);
       }
     }
