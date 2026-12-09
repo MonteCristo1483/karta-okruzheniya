@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
-import BuildingSilhouette from "./building-silhouette";
+import BuildingPortrait from "./building-portrait";
 import {
   PENALTY_LABELS,
   buildReportModel,
@@ -22,6 +22,11 @@ const LIME = "#C0FE04";
 const HAIRLINE = "#242424";
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
 const DISPLAY = "var(--font-display-src, 'Unbounded', system-ui, sans-serif)";
+
+// Дата документа — фиксированная строка, а не new Date(): при статическом
+// экспорте текущая дата на сервере и клиенте расходится (hydration mismatch).
+const REPORT_DATE = "09.12.2026";
+const DATA_SOURCE = "OSM · data.mos.ru · ГИС ЖКХ";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -120,22 +125,6 @@ function FactorRow({ factor }: { factor: ReportFactor }) {
           color: amount !== null && amount > 0.005 ? LIME : INK,
         }}
       >
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function DataCell({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 p-3">
-      <div
-        className="text-[10px] uppercase tracking-[0.14em]"
-        style={{ color: MUTED }}
-      >
-        {label}
-      </div>
-      <div className="mt-1 text-sm leading-snug" style={{ color: INK }}>
         {value}
       </div>
     </div>
@@ -244,41 +233,114 @@ export default function BuildingReport({
       }}
     >
       <style>{ANIMATION_CSS}</style>
-      <div className="mx-auto w-full max-w-6xl px-5 py-6 md:px-10 md:py-10">
-        <header className="flex items-start justify-between gap-4">
-          <div
-            className="text-[11px] uppercase tracking-[0.18em]"
-            style={{ color: MUTED }}
-          >
-            Инженерный отчёт
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Закрыть"
-            className="shrink-0 border p-2"
-            style={{
-              borderColor: HAIRLINE,
-              borderRadius: 2,
-              color: MUTED,
-              backgroundColor: BG,
-            }}
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
-              <path
-                d="M1 1l10 10M11 1L1 11"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </header>
 
-        <div className="mt-6 grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-12">
+      <header
+        className="sticky top-0 z-20 border-b"
+        style={{
+          backgroundColor: "rgba(5,5,5,0.9)",
+          borderColor: "rgba(192,254,4,0.5)",
+          backdropFilter: "blur(10px)",
+          WebkitBackdropFilter: "blur(10px)",
+        }}
+      >
+        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between md:px-10">
+          <div className="min-w-0">
+            <div
+              className="whitespace-nowrap text-[11px] uppercase tracking-[0.2em]"
+              style={{ color: INK }}
+            >
+              Инженерный отчёт
+            </div>
+            <div
+              className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10px]"
+              style={{ color: MUTED }}
+            >
+              <span>{REPORT_DATE}</span>
+              <span className="truncate">источник: {DATA_SOURCE}</span>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex items-center gap-1.5 border px-3 py-2 text-[12px] font-semibold"
+              style={{
+                borderColor: LIME,
+                borderRadius: 2,
+                backgroundColor: LIME,
+                color: BG,
+              }}
+            >
+              <span aria-hidden>←</span>
+              Назад
+            </button>
+            <button
+              type="button"
+              onClick={() => void share()}
+              className="border px-3 py-2 text-[12px] font-semibold"
+              style={{
+                borderColor: LIME,
+                borderRadius: 2,
+                backgroundColor: BG,
+                color: INK,
+              }}
+            >
+              Поделиться
+            </button>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Закрыть"
+              className="shrink-0 border p-2"
+              style={{
+                borderColor: HAIRLINE,
+                borderRadius: 2,
+                color: MUTED,
+                backgroundColor: BG,
+              }}
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
+                <path
+                  d="M1 1l10 10M11 1L1 11"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+        {(shareState === "ok" || shareState === "fail") && (
+          <div className="mx-auto w-full max-w-6xl px-5 pb-2 md:px-10">
+            {shareState === "ok" ? (
+              <div
+                className="text-[11px]"
+                style={{ color: LIME }}
+                role="status"
+              >
+                Ссылка на отчёт скопирована
+              </div>
+            ) : (
+              <div
+                className="break-all text-[11px]"
+                style={{ color: MUTED }}
+                role="status"
+              >
+                Не удалось скопировать — {shareUrlForReport(building.id)}
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+
+      <div className="mx-auto w-full max-w-6xl px-5 py-6 md:px-10 md:py-10">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-[1.35fr_1fr] md:gap-10">
           {/* Дом */}
-          <section className="min-w-0" aria-label="Дом">
+          <section
+            className="min-w-0 md:sticky md:top-20 md:self-start"
+            aria-label="Дом"
+          >
             <h1
               className="break-words text-2xl leading-tight md:text-3xl"
               style={{ fontFamily: DISPLAY, fontWeight: 700, color: INK }}
@@ -286,44 +348,50 @@ export default function BuildingReport({
               {building.address ?? "Адрес не указан"}
             </h1>
 
-            <div
-              className="mt-5 grid grid-cols-3 border"
-              style={{ borderColor: HAIRLINE, borderRadius: 2 }}
-            >
-              <DataCell
-                label="Год"
-                value={
-                  building.year === null || building.year === undefined
-                    ? "год не указан"
-                    : String(building.year)
-                }
-              />
-              <div className="border-l" style={{ borderColor: HAIRLINE }}>
-                <DataCell label="Этажей" value={String(silhouette.floors)} />
-              </div>
-              <div className="border-l" style={{ borderColor: HAIRLINE }}>
-                <DataCell
-                  label="Высота"
-                  value={`${Math.round(silhouette.meters)} м`}
-                />
-              </div>
-            </div>
-            {silhouette.heightSource === "fallback" && (
-              <div className="mt-2 text-[11px]" style={{ color: MUTED }}>
-                высота оценочная — в данных нет высоты здания
-              </div>
-            )}
-
-            <div
-              className="mt-6 border p-4"
-              style={{ borderColor: HAIRLINE, borderRadius: 2 }}
-            >
-              <BuildingSilhouette
-                meters={silhouette.meters}
+            <div className="mt-4 md:mt-5">
+              <BuildingPortrait
+                id={building.id}
                 floors={silhouette.floors}
+                meters={silhouette.meters}
                 heightSource={silhouette.heightSource}
+                year={building.year}
               />
             </div>
+
+            {/* Год / этажи / высота — компактной строкой под портретом. */}
+            <dl className="mt-4 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-[12px]">
+              <div className="flex items-baseline gap-2">
+                <dt
+                  className="text-[10px] uppercase tracking-[0.12em]"
+                  style={{ color: MUTED }}
+                >
+                  Год
+                </dt>
+                <dd style={{ color: INK }}>
+                  {building.year === null || building.year === undefined
+                    ? "не указан"
+                    : String(building.year)}
+                </dd>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <dt
+                  className="text-[10px] uppercase tracking-[0.12em]"
+                  style={{ color: MUTED }}
+                >
+                  Этажей
+                </dt>
+                <dd style={{ color: INK }}>{silhouette.floors}</dd>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <dt
+                  className="text-[10px] uppercase tracking-[0.12em]"
+                  style={{ color: MUTED }}
+                >
+                  Высота
+                </dt>
+                <dd style={{ color: INK }}>{Math.round(silhouette.meters)} м</dd>
+              </div>
+            </dl>
           </section>
 
           {/* Данные */}
@@ -508,53 +576,6 @@ export default function BuildingReport({
                 <li>config/scoring.json</li>
               </ul>
             </Section>
-
-            <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm font-semibold"
-                style={{
-                  borderRadius: 2,
-                  backgroundColor: LIME,
-                  color: BG,
-                }}
-              >
-                <span aria-hidden>←</span>
-                Назад к карте
-              </button>
-              <button
-                type="button"
-                onClick={() => void share()}
-                className="flex-1 border px-4 py-3 text-sm font-semibold"
-                style={{
-                  borderColor: LIME,
-                  borderRadius: 2,
-                  backgroundColor: BG,
-                  color: INK,
-                }}
-              >
-                Поделиться
-              </button>
-            </div>
-            {shareState === "ok" && (
-              <div
-                className="mt-2 text-xs"
-                style={{ color: LIME }}
-                role="status"
-              >
-                Ссылка на отчёт скопирована
-              </div>
-            )}
-            {shareState === "fail" && (
-              <div
-                className="mt-2 break-all text-xs"
-                style={{ color: MUTED }}
-                role="status"
-              >
-                Не удалось скопировать — {shareUrlForReport(building.id)}
-              </div>
-            )}
 
             <p
               data-testid="report-disclaimer"
