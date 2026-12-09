@@ -883,6 +883,39 @@ function unionFootprintGeometries(geoms: Geometry[]): Geometry | null {
   }
 }
 
+// Контур для портрета отчёта: массив замкнутых колец [lon, lat]. Ориентацию
+// приводим здесь же: внешнее кольцо каждого полигона — CCW (площадь > 0),
+// дыры-дворы — CW. Портрет так отличает стены дома от стен двора и не
+// зависит от порядка обхода в тайле. MultiPolygon разворачивается в кольца
+// подряд, без группировки по частям (дыра опознаётся по знаку площади).
+function footprintRings(geom: Geometry): [number, number][][] | null {
+  const area2 = (ring: LonLatPair[]): number => {
+    const [lon0, lat0] = ring[0];
+    let sum = 0;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [lon1, lat1] = ring[i];
+      const [lon2, lat2] = ring[i + 1];
+      sum += (lon1 - lon0) * (lat2 - lat0) - (lon2 - lon0) * (lat1 - lat0);
+    }
+    return sum;
+  };
+  const rings: LonLatPair[][] = [];
+  const pushPolygon = (poly: Position[][]) => {
+    for (let i = 0; i < poly.length; i++) {
+      const ring = cleanLonLatRing(poly[i]);
+      if (ring.length < 4) continue;
+      const wantCcw = i === 0;
+      const isCcw = area2(ring) > 0;
+      rings.push(isCcw === wantCcw ? ring : [...ring].reverse());
+    }
+  };
+  if (geom.type === "Polygon") pushPolygon(geom.coordinates);
+  else if (geom.type === "MultiPolygon") {
+    for (const poly of geom.coordinates) pushPolygon(poly);
+  }
+  return rings.length ? rings : null;
+}
+
 type HeroFacadeEdge = {
   lon0: number;
   lat0: number;
@@ -2585,6 +2618,26 @@ export default function Map() {
   const updateSelected = (b: SelectedBuilding | null) => {
     selectedRef.current = b;
     setSelected(b);
+  };
+
+  // Контур для портрета в отчёте: как только карта собрала полный union дома
+  // (captureSelectedBody), подменяем footprint у открытого отчёта.
+  const syncSelectedFootprint = (
+    id: number,
+    rings: [number, number][][] | null,
+  ) => {
+    const current = selectedRef.current;
+    if (!current || current.id !== id) return;
+    const signature = (source: [number, number][][] | null | undefined) =>
+      source
+        ? source
+            .map((ring) =>
+              ring.map(([lon, lat]) => `${lon.toFixed(6)},${lat.toFixed(6)}`).join(";"),
+            )
+            .join("|")
+        : "";
+    if (signature(current.footprint) === signature(rings)) return;
+    updateSelected({ ...current, footprint: rings });
   };
 
   const showNotice = (message: string) => {
@@ -4998,12 +5051,16 @@ export default function Map() {
       };
       let lastCaptureAttemptId: number | null = null;
       let lastCaptureAttemptSignature: string | null = null;
-      const captureSelectedBody = (id: number, token: number) => {
-        if (!map || map.isMoving() || token !== captureToken || selectedId !== id) return;
-        const opts = tileMode ? { sourceLayer: "buildings" } : undefined;
+
+      // Все загруженные части дома с одним id: источник тайлов + экран.
+      // Seed — уже найденная фича (клик/deep link), чтобы контур был даже до
+      // загрузки источника. Возвращает части и подпись набора (для кэша).
+      const collectBuildingParts = (
+        id: number,
+        seed?: maplibregl.GeoJSONFeature,
+      ) => {
         const matches = (f: maplibregl.GeoJSONFeature) =>
           Number(f.id) === id || Number(f.properties?.id) === id;
-
         const found: maplibregl.GeoJSONFeature[] = [];
         const seen = new Set<string>();
         const push = (f: maplibregl.GeoJSONFeature) => {
@@ -5012,17 +5069,25 @@ export default function Map() {
           seen.add(key);
           found.push(f);
         };
+        if (seed) push(seed);
+        if (map) {
+          const opts = tileMode ? { sourceLayer: "buildings" } : undefined;
+          for (const f of map.querySourceFeatures("buildings", opts as never)) {
+            if (matches(f)) push(f);
+          }
+          // Запасной путь, если источник ещё не отдал фичи после flyTo.
+          for (const f of map.queryRenderedFeatures({ layers: ["buildings"] })) {
+            if (matches(f)) push(f);
+          }
+        }
+        return { found, signature: [...seen].sort().join("&") };
+      };
 
-        for (const f of map.querySourceFeatures("buildings", opts as never)) {
-          if (matches(f)) push(f);
-        }
-        // Запасной путь, если источник ещё не отдал фичи после flyTo.
-        for (const f of map.queryRenderedFeatures({ layers: ["buildings"] })) {
-          if (matches(f)) push(f);
-        }
+      const captureSelectedBody = (id: number, token: number) => {
+        if (!map || map.isMoving() || token !== captureToken || selectedId !== id) return;
+        const { found, signature: partsSignature } = collectBuildingParts(id);
         if (!found.length) return;
 
-        const partsSignature = [...seen].sort().join("&");
         const cached = selectedBodyCache.get(id);
         if (cached?.partsSignature === partsSignature) {
           selectedBodyCache.delete(id);
@@ -5030,6 +5095,7 @@ export default function Map() {
           setSelectedBodyLayerVisible(false);
           setSelectedBody([cached.feature]);
           currentSelectedArea = cached.area;
+          syncSelectedFootprint(id, footprintRings(cached.feature.geometry));
           scheduleSelectedBodyReveal(id, token);
           rotateToFacadeIfSafe(id, cached.feature.geometry);
           return;
@@ -5087,6 +5153,7 @@ export default function Map() {
           feature,
           area: currentSelectedArea,
         });
+        syncSelectedFootprint(id, footprintRings(geometry));
         scheduleSelectedBodyReveal(id, token);
         rotateToFacadeIfSafe(id, geometry);
       };
@@ -5380,6 +5447,13 @@ export default function Map() {
           typeof properties.district === "string" && properties.district
             ? properties.district
             : existingMeta?.district ?? district.name;
+        // Контур дома для портрета: union всех уже загруженных частей дома
+        // (клик и deep link приходят с одной фичей; остальные — из источника).
+        const parts = collectBuildingParts(id, feature);
+        const footprintGeometry = parts.found.length
+          ? unionFootprintGeometries(parts.found.map((f) => f.geometry))
+          : null;
+        const footprint = footprintGeometry ? footprintRings(footprintGeometry) : null;
         const next: SelectedBuilding = {
           id,
           index: meta.index ?? null,
@@ -5390,6 +5464,7 @@ export default function Map() {
           isHome: true,
           center,
           district: districtName,
+          footprint,
           // district-файлы с перцентилями в этом пакете не грузим.
           percentiles: null,
         };
