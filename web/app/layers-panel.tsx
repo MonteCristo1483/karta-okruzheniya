@@ -1,4 +1,3 @@
-import type { Theme } from "./theme";
 import { ICON_PATHS, type IconKey } from "./icons";
 
 export type LayerKey =
@@ -22,14 +21,14 @@ export const DEFAULT_VISIBILITY: Visibility = {
   routes: false,
 };
 
-const ITEMS: { key: LayerKey; label: string; icon: IconKey }[] = [
-  { key: "schools", label: "Школы", icon: "school" },
-  { key: "kindergartens", label: "Сады", icon: "kindergarten" },
-  { key: "parks", label: "Парки", icon: "park" },
-  { key: "metro", label: "Метро", icon: "subway_entrance" },
-  { key: "shops", label: "Магазины", icon: "shop" },
-  { key: "redzones", label: "Красные зоны", icon: "redzones" },
-  { key: "routes", label: "Маршруты", icon: "routes" },
+const ITEMS: { key: LayerKey; label: string; code: string; icon: IconKey }[] = [
+  { key: "schools", label: "Школы", code: "SCH", icon: "school" },
+  { key: "kindergartens", label: "Сады", code: "KID", icon: "kindergarten" },
+  { key: "parks", label: "Парки", code: "PRK", icon: "park" },
+  { key: "metro", label: "Метро", code: "MET", icon: "subway_entrance" },
+  { key: "shops", label: "Магазины", code: "SHP", icon: "shop" },
+  { key: "redzones", label: "Красные зоны", code: "RSK", icon: "redzones" },
+  { key: "routes", label: "Маршруты", code: "RTE", icon: "routes" },
 ];
 
 function LayerIcon({ d }: { d: string }) {
@@ -51,23 +50,6 @@ function LayerIcon({ d }: { d: string }) {
   );
 }
 
-function SunIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path d="M20 13.6A8.1 8.1 0 0 1 10.4 4a8.1 8.1 0 1 0 9.6 9.6Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function CheckIcon() {
   return (
     <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden>
@@ -85,27 +67,14 @@ function CheckIcon() {
 export default function LayersPanel({
   visibility,
   onToggle,
-  theme,
-  onThemeToggle,
 }: {
   visibility: Visibility;
   onToggle: (key: LayerKey) => void;
-  theme: Theme;
-  onThemeToggle: () => void;
 }) {
   return (
     <div className="absolute left-3 top-[4.5rem] z-10 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-1.5 xl:top-3">
-      <button
-        type="button"
-        onClick={onThemeToggle}
-        aria-label="Переключить тему"
-        title={theme === "dark" ? "Светлая тема" : "Тёмная тема"}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/85 text-slate-600 shadow-sm backdrop-blur transition-colors hover:bg-white dark:bg-slate-900/80 dark:text-slate-300 dark:hover:bg-slate-800"
-      >
-        {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-      </button>
       <div className="flex flex-col items-start gap-1.5">
-        {ITEMS.map(({ key, label, icon }) => {
+        {ITEMS.map(({ key, label, code, icon }) => {
           const active = visibility[key];
           return (
             <label
@@ -134,6 +103,9 @@ export default function LayersPanel({
               </span>
               <LayerIcon d={ICON_PATHS[icon]} />
               <span>{label}</span>
+              <span className="font-mono text-[9px] font-medium uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
+                {code}
+              </span>
             </label>
           );
         })}

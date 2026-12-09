@@ -16,7 +16,7 @@ export default function SharePage() {
     const params = new URLSearchParams(window.location.search);
     const raw = (params.get("b") ?? params.get("id") ?? "").trim();
     if (/^\d+$/.test(raw)) {
-      router.replace(`/?building=${raw}`);
+      router.replace(`/?building=${raw}&view=report`);
       return;
     }
     setMissing(true);

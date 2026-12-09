@@ -1,18 +1,17 @@
 import { test, expect } from "@playwright/test";
 
-// Тема: клик по кнопке меняет data-theme на dark и выбор переживает
-// перезагрузку (localStorage karta-theme + антфлеш-скрипт в layout).
-test("Тема: переключается на dark и сохраняется после перезагрузки", async ({
+// Тема: тумблер дня/ночи убран, карта всегда светлая, глобального
+// data-theme="dark" на странице нет. Проверяем именно отсутствие, поэтому
+// тест не зависит от наличия конкретных элементов.
+test("Тема: переключателя нет, глобального data-theme=dark нет", async ({
   page,
 }) => {
   await page.goto("./");
+  await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 
-  const toggle = page.getByRole("button", { name: "Переключить тему" });
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-
-  await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect(toggle).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /тем[ауы]|dark|light|sun|moon/i }),
+  ).toHaveCount(0);
+  await expect(page.locator('html[data-theme="dark"]')).toHaveCount(0);
+  await expect(page.locator('[data-theme="dark"]')).toHaveCount(0);
 });
