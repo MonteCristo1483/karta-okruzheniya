@@ -161,6 +161,15 @@ export function formatReason(reason: CompactReason): string {
   return reason.text;
 }
 
+/**
+ * Показывать ли у причины число. «Не классифицировано» (gap) и отсутствие
+ * значения — это не 0: сырое 0.00 рядом с пометкой вводило в заблуждение.
+ * Вес фактора остаётся в таблице факторов, значение — тоже только там.
+ */
+export function reasonHasValue(reason: CompactReason): boolean {
+  return reason.value !== null && !reason.gap;
+}
+
 const V2_SOURCE = "config/scoring.json · v2";
 // Значение меньше 0.005 показывается как «0.00» — для факторов-нагрузок
 // объясняем нуль словом «тихо/чисто», а не оставляем сухое число.

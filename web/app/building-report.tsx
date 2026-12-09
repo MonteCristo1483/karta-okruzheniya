@@ -10,6 +10,7 @@ import {
   formatMinutes,
   formatReason,
   formatSigned,
+  reasonHasValue,
   shareUrlForReport,
 } from "./report-model";
 import type { CompactReason, ReportFactor, SelectedBuilding } from "./report-model";
@@ -133,9 +134,11 @@ function FactorRow({ factor }: { factor: ReportFactor }) {
 }
 
 // v2: один фактор — формулировка из V2_FACTORS, бар 0..1, значение и вес.
-// Нет значения — «нет данных», пустой пунктирный бар, без чисел.
+// Нет значения или фактор не классифицирован — «нет данных», пустой
+// пунктирный бар, без числа: отсутствие данных это не 0.
 function V2FactorRow({ reason }: { reason: CompactReason }) {
-  const value = reason.value;
+  const hasValue = reasonHasValue(reason);
+  const value = hasValue ? (reason.value as number) : null;
   const pct = value === null ? 0 : Math.max(0, Math.min(1, value)) * 100;
   return (
     <li className="border-b py-2.5" style={{ borderColor: HAIRLINE }}>
@@ -183,11 +186,20 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
           </div>
         </>
       ) : (
-        <div
-          className="mt-1.5 h-1 w-full border border-dashed"
-          style={{ borderColor: HAIRLINE }}
-          aria-hidden
-        />
+        <>
+          <div
+            className="mt-1.5 h-1 w-full border border-dashed"
+            style={{ borderColor: HAIRLINE }}
+            aria-hidden
+          />
+          <div
+            className="mt-1 flex items-baseline justify-between gap-2 text-[10px]"
+            style={{ color: MUTED }}
+          >
+            <span>{reason.gap ? "не классифицировано" : "нет данных"}</span>
+            <span style={{ fontFamily: MONO }}>вес {reason.weight}</span>
+          </div>
+        </>
       )}
     </li>
   );
@@ -593,19 +605,27 @@ export default function BuildingReport({
                     {model.mainMinuses.map((reason) => (
                       <li
                         key={reason.key}
-                        className="flex items-baseline justify-between gap-3 border-b py-2"
+                        className="border-b py-2"
                         style={{ borderColor: HAIRLINE }}
                       >
+                        {/* Без сырых чисел: значение и вес — только в таблице факторов. */}
                         <span className="text-sm" style={{ color: INK }}>
                           {formatReason(reason)}
                         </span>
-                        {reason.value !== null && (
-                          <span
-                            className="shrink-0 text-[11px]"
-                            style={{ color: MUTED }}
+                        {reasonHasValue(reason) && (
+                          <div
+                            className="mt-1.5 h-1 w-full overflow-hidden"
+                            style={{ backgroundColor: HAIRLINE }}
+                            aria-hidden
                           >
-                            {reason.value.toFixed(2)}
-                          </span>
+                            <div
+                              className="h-full"
+                              style={{
+                                width: `${Math.max(0, Math.min(1, reason.value as number)) * 100}%`,
+                                backgroundColor: MUTED,
+                              }}
+                            />
+                          </div>
                         )}
                       </li>
                     ))}
