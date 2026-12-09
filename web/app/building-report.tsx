@@ -8,10 +8,11 @@ import {
   buildReportModel,
   distancePhrase,
   formatMinutes,
+  formatReason,
   formatSigned,
   shareUrlForReport,
 } from "./report-model";
-import type { ReportFactor, SelectedBuilding } from "./report-model";
+import type { CompactReason, ReportFactor, SelectedBuilding } from "./report-model";
 
 // P3: инженерный отчёт. Визуал локальный (палитра/типографика), globals.css
 // не трогаем. Цифры и тексты — только из buildReportModel.
@@ -128,6 +129,67 @@ function FactorRow({ factor }: { factor: ReportFactor }) {
         {value}
       </div>
     </div>
+  );
+}
+
+// v2: один фактор — формулировка из V2_FACTORS, бар 0..1, значение и вес.
+// Нет значения — «нет данных», пустой пунктирный бар, без чисел.
+function V2FactorRow({ reason }: { reason: CompactReason }) {
+  const value = reason.value;
+  const pct = value === null ? 0 : Math.max(0, Math.min(1, value)) * 100;
+  return (
+    <li className="border-b py-2.5" style={{ borderColor: HAIRLINE }}>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm leading-snug" style={{ color: INK }}>
+          {reason.label}
+        </span>
+        {value !== null ? (
+          <span
+            className="shrink-0 text-[11px] font-semibold"
+            style={{ color: reason.tone === "good" ? LIME : MUTED }}
+          >
+            {value.toFixed(2)}
+          </span>
+        ) : (
+          <span className="shrink-0 text-[11px]" style={{ color: MUTED }}>
+            нет данных
+          </span>
+        )}
+      </div>
+      <div className="mt-1 text-[12px] leading-snug" style={{ color: INK }}>
+        {formatReason(reason)}
+      </div>
+      {value !== null ? (
+        <>
+          <div
+            className="mt-1.5 h-1 w-full overflow-hidden"
+            style={{ backgroundColor: HAIRLINE }}
+            aria-hidden
+          >
+            <div
+              className="h-full"
+              style={{
+                width: `${pct}%`,
+                backgroundColor: reason.tone === "good" ? LIME : MUTED,
+              }}
+            />
+          </div>
+          <div
+            className="mt-1 flex items-baseline justify-between gap-2 text-[10px]"
+            style={{ color: MUTED }}
+          >
+            <span>{reason.directionText}</span>
+            <span style={{ fontFamily: MONO }}>вес {reason.weight}</span>
+          </div>
+        </>
+      ) : (
+        <div
+          className="mt-1.5 h-1 w-full border border-dashed"
+          style={{ borderColor: HAIRLINE }}
+          aria-hidden
+        />
+      )}
+    </li>
   );
 }
 
@@ -441,7 +503,10 @@ export default function BuildingReport({
               </p>
             </Section>
 
-            <Section title="Разбивка" testId="report-breakdown">
+            <Section
+              title={model.compact ? "Почему такой балл" : "Разбивка"}
+              testId="report-breakdown"
+            >
               {checksum && (
                 <div
                   data-testid="report-checksum"
@@ -461,13 +526,28 @@ export default function BuildingReport({
               )}
 
               {model.compact ? (
-                <div>
-                  {model.factors.map((factor, index) => (
-                    <FactorRow
-                      key={`${factor.key}-${index}`}
-                      factor={factor}
-                    />
-                  ))}
+                <div data-testid="report-v2-factors">
+                  {model.compactInfo ? (
+                    <>
+                      <ul>
+                        {model.compactInfo.reasons.map((reason) => (
+                          <V2FactorRow key={reason.key} reason={reason} />
+                        ))}
+                      </ul>
+                      <div
+                        className="mt-3 text-[11px] leading-relaxed"
+                        style={{ color: MUTED }}
+                      >
+                        {model.compactInfo.reasons.length} факторов · сумма
+                        весов {model.compactInfo.weightTotal} · источник:{" "}
+                        {model.compactInfo.source}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-sm" style={{ color: MUTED }}>
+                      Недостаточно данных
+                    </p>
+                  )}
                 </div>
               ) : (
                 <>
@@ -507,7 +587,37 @@ export default function BuildingReport({
             </Section>
 
             <Section title="Главные минусы" testId="report-red-flags">
-              {model.redFlags.length > 0 ? (
+              {model.compact ? (
+                model.mainMinuses.length > 0 ? (
+                  <ul>
+                    {model.mainMinuses.map((reason) => (
+                      <li
+                        key={reason.key}
+                        className="flex items-baseline justify-between gap-3 border-b py-2"
+                        style={{ borderColor: HAIRLINE }}
+                      >
+                        <span className="text-sm" style={{ color: INK }}>
+                          {formatReason(reason)}
+                        </span>
+                        {reason.value !== null && (
+                          <span
+                            className="shrink-0 text-[11px]"
+                            style={{ color: MUTED }}
+                          >
+                            {reason.value.toFixed(2)}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm" style={{ color: MUTED }}>
+                    {model.hasFactorData
+                      ? "Существенных минусов не нашли"
+                      : "Недостаточно данных"}
+                  </p>
+                )
+              ) : model.redFlags.length > 0 ? (
                 <ul>
                   {model.redFlags.map(([kind, entry]) => (
                     <li
@@ -529,7 +639,9 @@ export default function BuildingReport({
                 </ul>
               ) : (
                 <p className="text-sm" style={{ color: MUTED }}>
-                  Существенных минусов не найдено
+                  {model.hasFactorData
+                    ? "Существенных минусов не нашли"
+                    : "Недостаточно данных"}
                 </p>
               )}
             </Section>

@@ -6,6 +6,7 @@ import {
   PENALTY_LABELS,
   buildReportModel,
   distancePhrase,
+  formatReason,
   shareUrlForReport,
 } from "./report-model";
 import type { SelectedBuilding } from "./report-model";
@@ -110,7 +111,7 @@ export default function BuildingSheet({
         .map((reason) => ({
           key: reason.key,
           tone: reason.tone,
-          text: reason.text,
+          text: formatReason(reason),
         }));
     }
     const bad = redFlags.slice(0, 3).map(([kind, entry]) => ({

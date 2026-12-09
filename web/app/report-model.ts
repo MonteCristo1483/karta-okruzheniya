@@ -96,14 +96,15 @@ export const VERDICT_HIGH = 7.0;
 export const VERDICT_MID = 5.0;
 
 // v2: порядок и веса факторов — только для сортировки причин, не для балла.
+// sign: -1 — «чем меньше, тем лучше» (нагрузка), +1 — «чем больше, тем лучше».
 const V2_FACTORS = [
-  { key: "transport", label: "Транспорт", weight: 27, sign: -1, high: "Транспортная нагрузка высокая", mid: "Транспортный фон умеренный", low: "Тихий двор вдали от магистралей" },
-  { key: "industry", label: "Промышленность", weight: 18, sign: -1, high: "Промышленный источник рядом", mid: "Промышленный фон умеренный", low: "Промышленных источников рядом нет" },
-  { key: "access", label: "Доступность", weight: 18, sign: 1, high: "Метро и инфраструктура в пешей доступности", mid: "Часть инфраструктуры в пешей доступности", low: "До метро и инфраструктуры далеко" },
-  { key: "green", label: "Зелень", weight: 13.5, sign: 1, high: "Парк в пешей доступности", mid: "Зелени рядом немного", low: "Зелёных зон рядом нет" },
-  { key: "home", label: "Дом", weight: 9, sign: 1, high: "Дом новый или современной серии", mid: "Дом средней постройки", low: "Дом старый — панель до 1970" },
-  { key: "density", label: "Плотность", weight: 4.5, sign: -1, high: "Плотная застройка", mid: "Плотность застройки средняя", low: "Свободная застройка, мало соседей" },
-  { key: "wind", label: "Ветер", weight: 10, sign: -1, high: "Ветер часто со стороны предприятия", mid: "Ветер иногда со стороны предприятия", low: "Ветер редко приносит выбросы" },
+  { key: "transport", label: "Транспорт", weight: 27, sign: -1, high: "Транспортная нагрузка высокая", mid: "Транспортный фон умеренный", low: "Тихий двор вдали от магистралей", zero: "Тихо — магистралей рядом нет" },
+  { key: "industry", label: "Промышленность", weight: 18, sign: -1, high: "Промышленный источник рядом", mid: "Промышленный фон умеренный", low: "Промышленных источников рядом нет", zero: "Чисто — промышленных источников рядом нет" },
+  { key: "access", label: "Доступность", weight: 18, sign: 1, high: "Метро и инфраструктура в пешей доступности", mid: "Часть инфраструктуры в пешей доступности", low: "До метро и инфраструктуры далеко", zero: "До метро и инфраструктуры далеко" },
+  { key: "green", label: "Зелень", weight: 13.5, sign: 1, high: "Парк в пешей доступности", mid: "Зелени рядом немного", low: "Зелёных зон рядом нет", zero: "Зелёных зон рядом нет" },
+  { key: "home", label: "Дом", weight: 9, sign: 1, high: "Дом новый или современной серии", mid: "Дом средней постройки", low: "Дом старый — панель до 1970", zero: "Дом старый — панель до 1970" },
+  { key: "density", label: "Плотность", weight: 4.5, sign: -1, high: "Плотная застройка", mid: "Плотность застройки средняя", low: "Свободная застройка, мало соседей", zero: "Тихо — плотной застройки рядом нет" },
+  { key: "wind", label: "Ветер", weight: 10, sign: -1, high: "Ветер часто со стороны предприятия", mid: "Ветер иногда со стороны предприятия", low: "Ветер редко приносит выбросы", zero: "Чисто — ветер не приносит выбросов" },
 ] as const;
 const V2_FLAG_LETTERS: Record<string, string> = { t: "transport", i: "industry", a: "access", g: "green", h: "home", d: "density", w: "wind" };
 const V2_MISSING: Record<string, string> = { transport: "нет данных по транспорту", industry: "промышленный источник не классифицирован", access: "доступность не рассчитана", green: "нет площади парков", home: "нет данных о доме", density: "нет данных по плотности", wind: "нет данных по ветру" };
@@ -124,18 +125,46 @@ export function verdictTone(score: number | null): VerdictTone {
   return "bad";
 }
 
+export type FactorDirection = "less" | "more";
+
+export const V2_DIRECTION_TEXT: Record<FactorDirection, string> = {
+  less: "чем меньше — тем лучше",
+  more: "чем больше — тем лучше",
+};
+
 export type CompactReason = {
   key: string;
+  label: string;
   gap: boolean;
   impact: number;
   tone: "good" | "bad" | "neutral";
   text: string;
+  value: number | null;
+  level: "high" | "mid" | "low" | null;
+  weight: number;
+  direction: FactorDirection;
+  directionText: string;
+  missing: string | null;
 };
 
 export type CompactInfo = {
+  /** Все 7 факторов v2: карточка берёт из них 3, отчёт — все. */
   reasons: CompactReason[];
   missing: string[];
+  /** Сумма весов факторов (100 для v2). */
+  weightTotal: number;
+  source: string;
 };
+
+/** Единая формулировка причины для карточки и отчёта. */
+export function formatReason(reason: CompactReason): string {
+  return reason.text;
+}
+
+const V2_SOURCE = "config/scoring.json · v2";
+// Значение меньше 0.005 показывается как «0.00» — для факторов-нагрузок
+// объясняем нуль словом «тихо/чисто», а не оставляем сухое число.
+const ZERO_EPSILON = 0.005;
 
 function v2Reasons(compact: BuildingBreakdown, year: number | null): CompactInfo {
   const missing = new Map<string, string>();
@@ -147,22 +176,43 @@ function v2Reasons(compact: BuildingBreakdown, year: number | null): CompactInfo
     }
   }
   if (year === null) missing.set("home", "нет года постройки");
-  const reasons = V2_FACTORS.map((factor, index) => {
+  const reasons: CompactReason[] = V2_FACTORS.map((factor, index) => {
     const raw = compact.f?.[index];
-    const value = typeof raw === "number" ? raw : null;
+    const value = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
     const gap = missing.has(factor.key);
     const level = value === null ? null : value >= 0.55 ? "high" : value <= 0.25 ? "low" : "mid";
     const good = level === "high" ? factor.sign > 0 : level === "low" ? factor.sign < 0 : false;
+    const direction: FactorDirection = factor.sign < 0 ? "less" : "more";
+    const missingText = missing.get(factor.key) ?? null;
+    let text: string;
+    if (gap) text = `${factor.label}: ${missingText ?? "данных нет"}`;
+    else if (value === null || level === null) text = `${factor.label}: нет данных`;
+    else if (factor.sign < 0 && value < ZERO_EPSILON) text = factor.zero;
+    else text = factor[level];
     return {
       key: factor.key,
+      label: factor.label,
       gap,
       impact: value === null ? 0 : Math.abs(value * factor.weight),
       tone: gap || level === null ? "neutral" : level === "mid" ? "neutral" : good ? "good" : "bad",
-      text: gap ? `${factor.label}: данных нет` : level ? factor[level] : `${factor.label}: данных нет`,
+      text,
+      value,
+      level,
+      weight: factor.weight,
+      direction,
+      directionText: V2_DIRECTION_TEXT[direction],
+      missing: missingText,
     };
-  })
-    .sort((a, b) => Number(a.gap) - Number(b.gap) || b.impact - a.impact).slice(0, 3);
-  return { reasons: reasons as CompactReason[], missing: Array.from(new Set(missing.values())) };
+  });
+  const ordered = [...reasons].sort(
+    (a, b) => Number(a.gap) - Number(b.gap) || b.impact - a.impact,
+  );
+  return {
+    reasons: ordered,
+    missing: Array.from(new Set(missing.values())),
+    weightTotal: V2_FACTORS.reduce((sum, factor) => sum + factor.weight, 0),
+    source: V2_SOURCE,
+  };
 }
 
 export function formatSigned(value: number): string {
@@ -259,6 +309,10 @@ export type ReportModel = {
   checksum: Checksum | null;
   redFlags: [string, NonNullable<PenaltyEntry>][];
   greenFacts: [string, NonNullable<BonusEntry>][];
+  /** v2: главные минусы = bad-причины из compactInfo.reasons (без gap). */
+  mainMinuses: CompactReason[];
+  /** Есть ли вообще значения факторов/штрафов, чтобы отличить «минусов нет» от «нет данных». */
+  hasFactorData: boolean;
   softMinuses: string[];
   missing: string[];
   silhouette: Silhouette;
@@ -287,6 +341,15 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
 
   const redFlags = penaltyEntries.filter(([, entry]) => penaltySeverity(entry.penalty) !== "minor").slice(0, 3);
   const greenFacts = bonusEntries.filter(([, entry]) => bonusSeverity(entry.bonus) === "good").slice(0, 3);
+
+  // Единый источник причин для v2 — compactInfo.reasons; старые списки
+  // бонусов/штрафов остаются только для legacy v1.
+  const mainMinuses = compactInfo
+    ? compactInfo.reasons.filter((reason) => reason.tone === "bad" && !reason.gap)
+    : [];
+  const hasFactorData = compact
+    ? (compactInfo?.reasons.some((reason) => reason.value !== null) ?? false)
+    : breakdown !== null;
 
   // Бонус 0 — это не только «нет объекта», но и «дальше 15 минут».
   // Показываем такие категории отдельной осторожной строкой, чтобы
@@ -447,22 +510,6 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
       amount: entry.bonus,
     });
   }
-  if (compact) {
-    V2_FACTORS.forEach((factor, index) => {
-      const raw = compact.f?.[index];
-      factors.push({
-        key: factor.key,
-        label: factor.label,
-        value: typeof raw === "number" ? raw : null,
-        kind: factor.sign < 0 ? "penalty" : "bonus",
-        distance_m: null,
-        minutes: null,
-        weight: factor.weight,
-        class: null,
-        amount: null,
-      });
-    });
-  }
 
   const missing: string[] = [];
   if (b.year === null || b.year === undefined) missing.push("нет года постройки");
@@ -483,6 +530,8 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
     checksum,
     redFlags,
     greenFacts,
+    mainMinuses,
+    hasFactorData,
     softMinuses,
     missing: Array.from(new Set(missing)),
     silhouette,
