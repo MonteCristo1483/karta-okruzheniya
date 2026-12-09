@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 // Одна страница «Поделиться» на весь сайт: /r/?b=<osm_id> (принимаем и ?id=).
 // Статических страниц на дом больше нет: на Москве это ~100 тыс. файлов и
 // ~700 МБ. Здесь нет ни данных, ни карточки — только чтение параметра и
-// переход на карту, где дом открывается по ?building=<id> (map.tsx).
+// переход на карту, где дом сразу открывается отчётом
+// (?building=<id>&view=report, см. map.tsx).
 export default function SharePage() {
   const router = useRouter();
   const [missing, setMissing] = useState(false);
