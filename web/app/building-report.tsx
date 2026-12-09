@@ -445,7 +445,9 @@ export default function BuildingReport({
                 floors={silhouette.floors}
                 meters={silhouette.meters}
                 heightSource={silhouette.heightSource}
+                footprint={building.footprint ?? null}
                 year={building.year}
+                address={building.address}
               />
             </div>
 
