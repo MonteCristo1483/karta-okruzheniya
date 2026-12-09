@@ -1,0 +1,91 @@
+import { test, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+// Отчёт (третий уровень): жилой дом «улица Фадеева, 4» из share-спек.
+// Deep link ?building=<id>&view=report открывает отчёт сразу; Esc и «Назад
+// к карте» возвращают на карту с сохранённым выбором (чистый URL).
+const ID = 49553156;
+
+const reportDialog = (page: Page) => page.getByTestId("building-report");
+
+test("Отчёт: deep link открывает отчёт с индексом или «Недостаточно данных»", async ({
+  page,
+}) => {
+  await page.goto(`?building=${ID}&view=report`);
+
+  const report = reportDialog(page);
+  await expect(report).toBeVisible({ timeout: 15_000 });
+
+  const url = new URL(page.url());
+  expect(url.searchParams.get("building")).toBe(String(ID));
+  expect(url.searchParams.get("view")).toBe("report");
+
+  // Не хардкодим значение: либо число (одна цифра после точки), либо текст.
+  await expect(page.getByTestId("report-index")).toHaveText(
+    /^(Недостаточно данных|\d+[.,]\d+)$/,
+  );
+
+  // fatal/error-баннеры, как в boot-спеке, не должны появиться.
+  await page.waitForTimeout(2_500);
+  await expect(page.getByText("Не удалось загрузить данные карты")).toHaveCount(
+    0,
+  );
+  await expect(page.getByText("Ошибка загрузки карты")).toHaveCount(0);
+});
+
+test("Отчёт: Esc закрывает отчёт, дом остаётся выбранным на карте", async ({
+  page,
+}) => {
+  await page.goto(`?building=${ID}&view=report`);
+
+  const report = reportDialog(page);
+  await expect(report).toBeVisible({ timeout: 15_000 });
+
+  await page.keyboard.press("Escape");
+  await expect(report).toHaveCount(0);
+
+  // Семантика «Назад к карте»: URL чистый, карточка закрыта, выбор сохранён.
+  const url = new URL(page.url());
+  expect(url.searchParams.get("view")).toBeNull();
+  expect(url.searchParams.get("building")).toBeNull();
+
+  await expect(page.locator("#building-sheet")).toHaveAttribute(
+    "data-sheet",
+    "closed",
+  );
+  await expect(page.locator("[data-selected-building]")).toHaveAttribute(
+    "data-selected-building",
+    String(ID),
+  );
+  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+    timeout: 15_000,
+  });
+});
+
+test("Отчёт: карточка → «Полная информация» → «Назад к карте»", async ({
+  page,
+}) => {
+  await page.goto(`?building=${ID}`);
+
+  const sheet = page.locator("#building-sheet");
+  await expect(sheet).toHaveAttribute("data-sheet", "open", {
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "Полная информация" }).click();
+
+  const report = reportDialog(page);
+  await expect(report).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("view")).toBe("report");
+
+  await page.getByRole("button", { name: /Назад к карте/ }).click();
+  await expect(report).toHaveCount(0);
+  await expect(sheet).toHaveAttribute("data-sheet", "closed");
+  await expect(page.locator("[data-selected-building]")).toHaveAttribute(
+    "data-selected-building",
+    String(ID),
+  );
+  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+    timeout: 15_000,
+  });
+});

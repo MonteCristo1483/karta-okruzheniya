@@ -1,23 +1,14 @@
 import type { SkySpecification } from "maplibre-gl";
 
+// Светлая тема карты зафиксирована: переключателя день/ночь в UI больше нет.
+// Тип оставлен, чтобы не переписывать палитры и слои в map.tsx одним пакетом.
 export type Theme = "light" | "dark";
-
-export const THEME_KEY = "karta-theme";
-
-export function initialTheme(): Theme {
-  if (typeof window === "undefined") return "light";
-  try {
-    return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
-  } catch {
-    return "light";
-  }
-}
 
 export const MAP_FOG: Record<Theme, SkySpecification> = {
   light: {
-    "sky-color": "#f7f2e8",
-    "horizon-color": "#eee7db",
-    "fog-color": "#eee7db",
+    "sky-color": "#f7f3ea",
+    "horizon-color": "#efe9dd",
+    "fog-color": "#efe9dd",
     "sky-horizon-blend": 0.45,
     "horizon-fog-blend": 0.45,
     "fog-ground-blend": 0.72,
@@ -33,4 +24,3 @@ export const MAP_FOG: Record<Theme, SkySpecification> = {
     "atmosphere-blend": 0.25,
   },
 };
-

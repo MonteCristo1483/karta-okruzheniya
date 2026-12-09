@@ -9,14 +9,16 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import BuildingSheet, { RED_FLAG_PENALTY } from "./building-sheet";
 import { isCompactBreakdown } from "./building-sheet";
 import type { BuildingBreakdown, SelectedBuilding } from "./building-sheet";
+import BuildingReport from "./building-report";
 import LayersPanel, { DEFAULT_VISIBILITY } from "./layers-panel";
 import type { Visibility } from "./layers-panel";
 import SearchBox from "./search-box";
 import type { SearchItem } from "./search-box";
 import { geometryCenter, haversineM, nearestPosition } from "./geo-utils";
 import { ICON_PATHS, type IconKey } from "./icons";
-import { initialTheme, MAP_FOG, THEME_KEY } from "./theme";
+import { MAP_FOG } from "./theme";
 import type { Theme } from "./theme";
+import { shareUrlForReport } from "./report-model";
 
 // Пути относительные — статический экспорт живёт в подпапке
 // basePath (/karta-okruzheniya на GitHub Pages).
@@ -114,6 +116,8 @@ function lonLatToTileXY(lon: number, lat: number, zoom: number): [number, number
   return [Math.min(n - 1, Math.max(0, x)), Math.min(n - 1, Math.max(0, y))];
 }
 
+type ViewLevel = "map" | "brief" | "report";
+
 type DistrictEntry = {
   id: number;
   name: string;
@@ -149,69 +153,78 @@ if (typeof window !== "undefined") {
   maplibregl.setWorkerCount(mobile ? 2 : Math.min(4, navigator.hardwareConcurrency || 1));
 }
 
-// Палитры карты по темам (мягкие акценты, не неон — SPEC).
+// Палитры карты по темам. Тема зафиксирована светлой (тумблер убран),
+// структура оставлена, чтобы не переписывать палитры и слои одним пакетом.
+const MAP_THEME: Theme = "light";
+
 const MAP_THEMES = {
   light: {
-    // Обычные дома: 5 ступеней балла (насыщенные стены и выразительные тёплые/цветные крыши).
-    vlow: "#c5a39e",
-    low: "#cab1a2",
-    mid: "#c7c5b6",
-    high: "#afc5b9",
-    vhigh: "#96bfa9",
-    // Выбранный дом: яркий цвет ступени (не приглушать).
-    selectedVlow: "#cf8f7c",
-    selectedLow: "#d8ab8b",
-    selectedMid: "#d8cfae",
-    selectedHigh: "#a8c9a7",
-    selectedVhigh: "#74bd8f",
-    // Крыши жилых домов: выразительные светлые ступени индекса, чётко отделяющиеся от стен и от нежилого фона.
-    roofVlow: "#e3beb9",
-    roofLow: "#e5cbb9",
-    roofMid: "#e3ddca",
-    roofHigh: "#c5ddcd",
-    roofVhigh: "#a8d6bc",
-    roofDim: "#cbd5e2",
-    // Нежилые здания: спокойный матовый фон в гамме земли (приглушён уже с z >= 13.5).
-    otherOverview: "#b4c3d3",
-    other: "#b9c7d7",
-    roofOtherOverview: "#bccad9",
-    roofOther: "#c0cedd",
-    selected: "#38b874",
+    // Обычные дома: 5 пастельных ступеней балла (тёплые объёмы, мята только
+    // на верхних ступенях — без кислоты).
+    vlow: "#d6bcb0",
+    low: "#dec9b6",
+    mid: "#e2d8c3",
+    high: "#cbd6be",
+    vhigh: "#b4cbaf",
+    // Выбранный дом: та же ступень, чуть насыщеннее обычной.
+    selectedVlow: "#d2ae9b",
+    selectedLow: "#dcc5a0",
+    selectedMid: "#e0d5ac",
+    selectedHigh: "#bed2ab",
+    selectedVhigh: "#9fc29b",
+    // Крыши жилых домов: светлее стен, мягкие тёплые ступени.
+    roofVlow: "#e5cfc7",
+    roofLow: "#e8d9c6",
+    roofMid: "#eae3d1",
+    roofHigh: "#d9e3cf",
+    roofVhigh: "#c8dcc4",
+    roofDim: "#dedad0",
+    // Нежилые здания: спокойный матовый песочный фон (приглушён с z >= 13.5).
+    otherOverview: "#d8d3c6",
+    other: "#d3cdbf",
+    roofOtherOverview: "#ded9cc",
+    roofOther: "#dad4c6",
+    // Свечение у основания выбранного дома — мягкая мята.
+    selected: "#8fbf9e",
     // Крыша выбранного дома — цвет его ступени (на 5% светлее), не мятная.
-    selectedRoof: "#dfd7b8",
-    // В светлой теме выбранный дом без заливки тела на всех зумах (тело красится по яркой ступени балла).
-    selectedBody: "#d8cfae",
-    dim: "#b8c6d6",
-    halo: "#38b874",
-    outlineCore: "#289e60",
-    redzone: "#e2604a",
-    route: "#12b3a6",
-    routeCore: "#eafff5",
-    poiGreen: "#16a36e",
-    poiMetro: "#e11d48",
-    iso: "#3b82f6",
+    selectedRoof: "#e4dcc4",
+    // Выбранный дом без заливки тела на всех зумах (тело красится по ступени балла).
+    selectedBody: "#e0d5ac",
+    dim: "#d5d2c8",
+    halo: "#8fbf9e",
+    // Контур выбранного дома — ink, не зелёный неон.
+    outlineCore: "#0b0b0b",
+    // Красные зоны — приглушённый терракотовый, не неон.
+    redzone: "#c0614f",
+    // Маршруты — техничная ink-линия, без лайма и бирюзы.
+    route: "#3e4c59",
+    routeCore: "#f3efe6",
+    poiGreen: "#6f9e7e",
+    poiMetro: "#b85c64",
+    iso: "#8faac9",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
     redIcon: "#b91c1c",
-    // Подложка: светлая дневная диорама (земля светлее зданий по тону, улицы светлее земли).
-    land: "#c3d2e2",
-    landUse: "#cbd8e6",
-    park: "#579b68",
-    wood: "#428b58",
-    water: "#35b8d0",
-    waterLine: "#248fa9",
-    roadMinor: "#8a99ab",
-    roadCasing: "#6d7f94",
-    roadMajor: "#53657d",
-    roadMajorCasing: "#2f435f",
-    roadMark: "#e8edf1",
-    label: "#172134",
-    labelHalo: "#ffffff",
-    labelWater: "#0c4a6e",
-    labelWaterHalo: "#ffffff",
-    tree: "#4a9960",
-    treeDark: "#2f6f43",
-    shadow: "#1a2838",
+    // Подложка: тёплая светлая диорама (земля кремовая, парки/вода пастельные,
+    // дороги светло-тёплые; второстепенные светлее магистралей).
+    land: "#f2eee5",
+    landUse: "#ede8dd",
+    park: "#a9c6a0",
+    wood: "#93b98c",
+    water: "#a9c4ce",
+    waterLine: "#8fafbb",
+    roadMinor: "#e9e3d6",
+    roadCasing: "#dbd3c2",
+    roadMajor: "#d9d0bf",
+    roadMajorCasing: "#c8bca8",
+    roadMark: "#fffdf6",
+    label: "#2b2a26",
+    labelHalo: "#fbf8f0",
+    labelWater: "#5a7884",
+    labelWaterHalo: "#fbf8f0",
+    tree: "#8cb37f",
+    treeDark: "#6e9a66",
+    shadow: "#3b342b",
   },
   dark: {
     // Обычные дома: 5 ступеней, смешанных с #3a4760 на 35%.
@@ -1250,8 +1263,8 @@ const FACADE_SELECT_ZOOM = 16.6;
 // Три обводки по footprint на земле + яркая кромка + подсветка низа стен.
 // Ширина и прозрачность интерполируются по зуму, чтобы свечение не «худело»
 // при приближении: на 15.4 — ×0.8, на 18 — ×1.3.
-const GLOW_GROUND_COLOR = "#2ee6a0";
-const GLOW_EDGE_COLOR = "#7dffcf";
+const GLOW_GROUND_COLOR = "#5fa98a";
+const GLOW_EDGE_COLOR = "#8fc2aa";
 const GLOW_RINGS = [
   { id: "glow-ground-1", width: 14, blur: 8, opacity: 0.34 },
   { id: "glow-ground-2", width: 34, blur: 20, opacity: 0.2 },
@@ -2144,6 +2157,8 @@ type BuildingProps = {
   address?: string;
   year?: number | null;
   is_home?: boolean | number | string;
+  height?: number | string | null;
+  district?: string | null;
   breakdown?: BuildingBreakdown | string;
 };
 
@@ -2171,6 +2186,7 @@ type BuildingMeta = {
   index: number | null;
   year: number | null;
   isHome?: boolean;
+  district?: string | null;
 };
 
 // Порядок важен для стабильного типа percentiles в карточке.
@@ -2452,20 +2468,31 @@ export default function Map() {
     point: [number, number];
     status: "idle" | "loading" | "error" | "far";
   } | null>(null);
-  const [theme, setTheme] = useState<Theme>("light"); // стабильно для SSR/гидрации
-  const [mounted, setMounted] = useState(false);
+  const [view, setView] = useState<ViewLevel>("map");
   const [fatalError, setFatalError] = useState<string | null>(null);
   // Splash: "show" → "fade" (карта готова или 2 с) → "gone".
   const [splash, setSplash] = useState<"show" | "fade" | "gone">("show");
   // Perf-1: оверлей диагностики включается только `?perf=1` (см. эффект ниже).
   const [perfEnabled, setPerfEnabled] = useState(false);
   const perfRef = useRef<HTMLDivElement | null>(null);
+  // Бейдж индекса у выбранного дома: позиция считается через map.project,
+  // поэтому координаты экрана не держим в React-состоянии.
+  const badgeRef = useRef<HTMLDivElement | null>(null);
+  const badgePointRef = useRef<[number, number] | null>(null);
+  const positionBadgeRef = useRef<(() => void) | null>(null);
   const deselectRef = useRef<(() => void) | null>(null);
-  const selectRef = useRef<((id: number) => void) | null>(null);
+  const selectRef = useRef<
+    | ((
+        id: number,
+        clickedFeature?: maplibregl.GeoJSONFeature,
+        clickedPoint?: [number, number],
+        openView?: ViewLevel,
+      ) => void)
+    | null
+  >(null);
   const loadSearchIndexRef = useRef<(() => Promise<void>) | null>(null);
   const findNearestHomeRef = useRef<((point: [number, number]) => Promise<void>) | null>(null);
   const applyVisibilityRef = useRef<((v: Visibility) => void) | null>(null);
-  const applyThemeRef = useRef<((t: Theme) => void) | null>(null);
   const selectedRef = useRef<SelectedBuilding | null>(null);
   const visibleRef = useRef<Visibility>(DEFAULT_VISIBILITY);
   // Маршруты выбранного здания (Valhalla) и кэш по id.
@@ -2487,8 +2514,19 @@ export default function Map() {
   const isoGeomRef = useRef<IsoGeometry | null>(null);
   const setIsoSourceRef = useRef<((geom: IsoGeometry | null) => void) | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
-  // Реальная тема для карты доступна сразу (карта — клиент-only).
-  const themeRef = useRef<Theme>(initialTheme());
+
+  // Единая запись URL без перезагрузки:
+  // map — чистый путь, brief — ?building=<id>, report — ?building=<id>&view=report.
+  const writeUrl = (nextView: ViewLevel, id: number | null) => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("building");
+    url.searchParams.delete("view");
+    if (id !== null && nextView !== "map") {
+      url.searchParams.set("building", String(id));
+      if (nextView === "report") url.searchParams.set("view", "report");
+    }
+    window.history.replaceState(null, "", url);
+  };
 
   const updateSelected = (b: SelectedBuilding | null) => {
     selectedRef.current = b;
@@ -2515,6 +2553,12 @@ export default function Map() {
     visibleRef.current = visible;
     applyVisibilityRef.current?.(visible);
   }, [visible]);
+
+  // Бейдж следует за выбранным домом: React отдаёт точку, карта — экран.
+  useEffect(() => {
+    badgePointRef.current = selected?.center ?? null;
+    positionBadgeRef.current?.();
+  }, [selected?.center]);
 
   // Изохрона выбранного дома: файл грузим один раз, кэшируем по id.
   // null в contour — зона выключена; смена дома на том же времени просто
@@ -2550,26 +2594,71 @@ export default function Map() {
     };
   }, [selected?.id, contour]);
 
-  // После монтирования синхронизируемся с localStorage (антфлеш-скрипт
-  // в layout уже выставил data-theme; здесь подхватываем UI).
+  const closeBrief = () => {
+    const id = selectedRef.current?.id ?? null;
+    setView("map");
+    writeUrl("map", id);
+  };
+
+  // «Назад к карте»: дом остаётся выбранным (подсветка и бейдж), карточка
+  // закрыта, URL — чистый путь без view/building.
+  const closeReport = () => {
+    setView("map");
+    writeUrl("map", null);
+  };
+
+  const openReport = () => {
+    const id = selectedRef.current?.id ?? null;
+    if (id === null) return;
+    setView("report");
+    writeUrl("report", id);
+  };
+
+  const shareSelectedReport = async (): Promise<boolean> => {
+    const id = selectedRef.current?.id;
+    if (id === null || id === undefined) return false;
+    try {
+      await navigator.clipboard.writeText(shareUrlForReport(id));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Назад/вперёд в браузере: синхронизируем дом и уровень с URL.
   useEffect(() => {
-    const real = initialTheme();
-    themeRef.current = real;
-    setMounted(true);
-    setTheme(real);
+    const onPop = () => {
+      const params = new URLSearchParams(window.location.search);
+      const raw = params.get("building");
+      const nextView: ViewLevel =
+        raw === null ? "map" : params.get("view") === "report" ? "report" : "brief";
+      if (raw !== null && /^\d+$/.test(raw)) {
+        const id = Number(raw);
+        if (selectedRef.current?.id === id) {
+          setView(nextView);
+          writeUrl(nextView, id);
+        } else {
+          selectRef.current?.(id, undefined, undefined, nextView);
+        }
+      } else {
+        setView("map");
+        deselectRef.current?.();
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  // Esc в отчёте: возврат к карте, выбор дома сохраняется.
   useEffect(() => {
-    if (!mounted) return;
-    themeRef.current = theme;
-    document.documentElement.dataset.theme = theme;
-    try {
-      localStorage.setItem(THEME_KEY, theme);
-    } catch {
-      // приватный режим — тема просто не сохранится
-    }
-    applyThemeRef.current?.(theme);
-  }, [theme, mounted]);
+    if (view !== "report") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      closeReport();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view]);
 
   // ── Перф-оверлей (?perf=1) ─────────────────────────────────────────────
   // Диагностика клиента: FPS по rAF, p95 кадра, число загруженных тайлов и
@@ -2805,7 +2894,7 @@ export default function Map() {
         pmtilesProtocolReady = true;
       }
 
-      const palette = MAP_THEMES[themeRef.current];
+      const palette = MAP_THEMES[MAP_THEME];
 
       // POI — кэш в памяти по районам. Нужен только для ближайших POI
       // выбранного дома (пилюли «Метро · X мин»); на карте рисуются тайлы overlays.
@@ -2999,8 +3088,8 @@ export default function Map() {
         },
         style: {
           version: 8,
-          light: MAP_LIGHT[themeRef.current],
-          sky: MAP_FOG[themeRef.current],
+          light: MAP_LIGHT[MAP_THEME],
+          sky: MAP_FOG[MAP_THEME],
           sources: {
             basemap: {
               type: "vector",
@@ -3093,11 +3182,11 @@ export default function Map() {
                   ["linear"],
                   ["zoom"],
                   9,
-                  themeRef.current === "dark" ? 0.34 : 0.26,
+                  MAP_THEME === "dark" ? 0.34 : 0.26,
                   14,
-                  themeRef.current === "dark" ? 0.32 : 0.24,
+                  MAP_THEME === "dark" ? 0.32 : 0.24,
                   17.5,
-                  themeRef.current === "dark" ? 0.38 : 0.3,
+                  MAP_THEME === "dark" ? 0.38 : 0.3,
                 ],
               },
             },
@@ -3243,7 +3332,7 @@ export default function Map() {
               paint: {
                 "circle-color": palette.selected,
                 "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 28, 17, 76],
-                "circle-opacity": themeRef.current === "dark" ? 0.13 : 0.06,
+                "circle-opacity": MAP_THEME === "dark" ? 0.13 : 0.06,
                 "circle-blur": 1,
                 "circle-pitch-alignment": "map",
               },
@@ -3256,7 +3345,7 @@ export default function Map() {
               paint: {
                 "circle-color": palette.selected,
                 "circle-radius": ["interpolate", ["linear"], ["zoom"], 14, 14, 17, 38],
-                "circle-opacity": themeRef.current === "dark" ? 0.1 : 0.05,
+                "circle-opacity": MAP_THEME === "dark" ? 0.1 : 0.05,
                 "circle-blur": 0.85,
                 "circle-pitch-alignment": "map",
               },
@@ -3271,7 +3360,7 @@ export default function Map() {
               ...buildingSourceLayer,
               paint: {
                 "fill-color": palette.shadow,
-                "fill-opacity": buildingShadowOpacityExpr(s.opacity[themeRef.current]),
+                "fill-opacity": buildingShadowOpacityExpr(s.opacity[MAP_THEME]),
                 "fill-translate": s.translate,
                 "fill-translate-anchor": "viewport" as const,
                 "fill-antialias": false,
@@ -3292,7 +3381,7 @@ export default function Map() {
                 "line-opacity": [
                   "case",
                   ["to-boolean", ["feature-state", "selected"]],
-                  themeRef.current === "dark" ? 0.18 : 0.09,
+                  MAP_THEME === "dark" ? 0.18 : 0.09,
                   0,
                 ],
               },
@@ -3334,7 +3423,7 @@ export default function Map() {
                 "line-blur": ring.blur,
                 "line-opacity": glowRingOpacity(
                   ring.opacity,
-                  themeRef.current,
+                  MAP_THEME,
                 ) as never,
               },
             })),
@@ -3348,7 +3437,7 @@ export default function Map() {
               paint: {
                 "line-color": GLOW_EDGE_COLOR,
                 "line-width": ["interpolate", ["linear"], ["zoom"], 15.4, 2, 18, 2.5] as never,
-                "line-opacity": themeRef.current === "dark" ? 0.5 : 0.08,
+                "line-opacity": MAP_THEME === "dark" ? 0.5 : 0.08,
               },
             },
             {
@@ -3363,7 +3452,7 @@ export default function Map() {
                 "fill-extrusion-color": buildingColorExpr(
                   palette,
                   colorStops,
-                  themeRef.current === "dark" ? palette.selectedBody : null,
+                  MAP_THEME === "dark" ? palette.selectedBody : null,
                 ),
                 "fill-extrusion-height": buildingExtrusionHeightExpr(),
                 "fill-extrusion-base": 0,
@@ -3379,7 +3468,7 @@ export default function Map() {
               minzoom: BUILDING_MIN_ZOOM,
               paint: {
                 "fill-extrusion-color":
-                  themeRef.current === "dark"
+                  MAP_THEME === "dark"
                     ? palette.selectedBody
                     : (selectedStepColorsExpr(palette, colorStops, 0) as never),
                 "fill-extrusion-base": 0,
@@ -3406,10 +3495,16 @@ export default function Map() {
             {
               // Тонкий контур крыши выбранного дома (~1.5 px, спокойный зелёный, opacity 0.7):
               // лежит чуть ниже крыши buildings-selected-roof и выступает только по внешнему периметру.
+              // В СВЕТЛОЙ теме слой скрыт: его ink-плита (толщина 0.28 м) на мобильных
+              // с 16-битным depth-буфером z-fighting'ом закрашивала всю крышу чёрным.
+              // Контур дома в светлой теме даёт line-слой outline-core по footprint.
               id: "buildings-selected-roof-edge",
               type: "fill-extrusion",
               source: "selectedRoofEdge",
               minzoom: BUILDING_MIN_ZOOM,
+              layout: {
+                visibility: MAP_THEME === "dark" ? "visible" : "none",
+              },
               paint: {
                 "fill-extrusion-color": palette.outlineCore,
                 "fill-extrusion-base": ["coalesce", ["get", "height"], 9] as never,
@@ -3419,8 +3514,10 @@ export default function Map() {
               },
             },
             {
-              // Крыша выбранного дома: яркий цвет ступени дома (на 5% светлее), не мятная.
-              // Перекрывает внутреннюю часть крыши и любые стыки тайлов.
+              // Крыша выбранного дома: цвет ступени дома (на 5% светлее), не мятная.
+              // Перекрывает внутреннюю часть крыши и ink-кромку (она ниже на 0.28 м:
+              // зазор ~0.6 м нужен, иначе на дальнем плане кромка z-fighting'ом
+              // закрашивает всю крышу).
               id: "buildings-selected-roof",
               type: "fill-extrusion",
               source: "selectedBuilding",
@@ -3428,7 +3525,7 @@ export default function Map() {
               paint: {
                 "fill-extrusion-color": selectedStepColorsExpr(palette, colorStops, 0.05) as never,
                 "fill-extrusion-base": ["coalesce", ["get", "height"], 9] as never,
-                "fill-extrusion-height": ["+", ["coalesce", ["get", "height"], 9], 0.35] as never,
+                "fill-extrusion-height": ["+", ["coalesce", ["get", "height"], 9], 0.9] as never,
                 "fill-extrusion-opacity": 1,
                 "fill-extrusion-vertical-gradient": false,
               },
@@ -3441,7 +3538,7 @@ export default function Map() {
               source: "selectedBuilding",
               minzoom: FACADE_COARSE_MIN_ZOOM,
               layout: {
-                visibility: themeRef.current === "dark" ? "visible" : "none",
+                visibility: MAP_THEME === "dark" ? "visible" : "none",
               },
               paint: {
                 "fill-extrusion-color": GLOW_GROUND_COLOR,
@@ -3452,27 +3549,8 @@ export default function Map() {
               },
             },
             {
-              id: "routes-glow",
-              type: "line",
-              source: "routes",
-              filter: ["==", ["geometry-type"], "LineString"],
-              layout: { "line-cap": "round", "line-join": "round" },
-              paint: {
-                "line-color": palette.route,
-                "line-width": ["interpolate", ["linear"], ["zoom"], 14, 10, 17.5, 24],
-                "line-blur": ["interpolate", ["linear"], ["zoom"], 14, 6, 17.5, 15],
-                "line-opacity": [
-                  "interpolate",
-                  ["linear"],
-                  ["zoom"],
-                  14,
-                  themeRef.current === "dark" ? 0.26 : 0.22,
-                  17.5,
-                  themeRef.current === "dark" ? 0.36 : 0.3,
-                ],
-              },
-            },
-            {
+              // Маршруты — техничная тонкая ink-линия без свечения и blur:
+              // тёмный штрих + светлое ядро читаются как чертёж.
               id: "routes-line",
               type: "line",
               source: "routes",
@@ -3480,8 +3558,8 @@ export default function Map() {
               layout: { "line-cap": "round", "line-join": "round" },
               paint: {
                 "line-color": palette.route,
-                "line-width": ["interpolate", ["linear"], ["zoom"], 14, 3.2, 17.5, 5.8],
-                "line-opacity": 0.88,
+                "line-width": ["interpolate", ["linear"], ["zoom"], 14, 2, 17.5, 3.2],
+                "line-opacity": 0.9,
               },
             },
             {
@@ -3492,12 +3570,12 @@ export default function Map() {
               layout: { "line-cap": "round", "line-join": "round" },
               paint: {
                 "line-color": palette.routeCore,
-                "line-width": ["interpolate", ["linear"], ["zoom"], 14, 2, 17.5, 3.6],
-                "line-opacity": 0.95,
+                "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.9, 17.5, 1.4],
+                "line-opacity": 0.75,
               },
             },
             // POI — symbol-слои поверх зданий: иконки категорий и подписи.
-            ...poiLayers(themeRef.current),
+            ...poiLayers(MAP_THEME),
           ],
         },
         // Демонстрационный ракурс «диорама»: плотный квартал, парк и река.
@@ -3535,6 +3613,24 @@ export default function Map() {
 
       map.addControl(new maplibregl.NavigationControl(), "top-right");
 
+      // DOM-бейдж индекса у выбранного дома: позиция по map.project,
+      // обновляется на move/zoom без React-рендера (иначе 60 setState/с).
+      const positionBadge = () => {
+        const el = badgeRef.current;
+        const point = badgePointRef.current;
+        if (!el) return;
+        if (!map || !point) {
+          el.style.visibility = "hidden";
+          return;
+        }
+        const p = map.project(point);
+        el.style.visibility = "";
+        el.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y - 20)}px, 0) translate(-50%, -100%)`;
+      };
+      positionBadgeRef.current = positionBadge;
+      map.on("move", positionBadge);
+      map.on("resize", positionBadge);
+
       // Подписи улиц/воды: DOM-маркеры (без глиф-PBF). Пересобираем после
       // движения карты: за время анимации маркеры едут вместе с точкой.
       let labelMarkers: maplibregl.Marker[] = [];
@@ -3565,7 +3661,7 @@ export default function Map() {
         labelMarkers.forEach((m) => m.remove());
         labelMarkers = [];
         labelMeta.length = 0;
-        const p = MAP_THEMES[themeRef.current];
+        const p = MAP_THEMES[MAP_THEME];
         const zoom = map.getZoom();
         if (zoom < DECOR_MIN_ZOOM) return;
         const size = zoom >= 16 ? 13.5 : zoom >= 14.2 ? 12.5 : 11.5;
@@ -3888,8 +3984,8 @@ export default function Map() {
 
       const rebuildOverlays = (sel: SelectedBuilding | null, vis: Visibility) => {
         if (!map) return;
-        const theme = MAP_THEMES[themeRef.current];
-        const themeName = themeRef.current;
+        const theme = MAP_THEMES[MAP_THEME];
+        const themeName = MAP_THEME;
         redPins.forEach((m) => m.remove());
         redPins = [];
 
@@ -3989,7 +4085,6 @@ export default function Map() {
         }
         if (map.getLayer("routes-line")) {
           const rt = v.routes ? "visible" : "none";
-          map.setLayoutProperty("routes-glow", "visibility", rt);
           map.setLayoutProperty("routes-line", "visibility", rt);
           map.setLayoutProperty("routes-dots", "visibility", rt);
         }
@@ -4204,8 +4299,8 @@ export default function Map() {
 
         const beforeId = map.getLayer("buildings-selected-roof-edge")
           ? "buildings-selected-roof-edge"
-          : map.getLayer("routes-glow")
-            ? "routes-glow"
+          : map.getLayer("routes-line")
+            ? "routes-line"
             : undefined;
         if (!map.getLayer(HERO_HALO_LAYER_ID)) {
           map.addLayer(
@@ -4250,7 +4345,7 @@ export default function Map() {
         currentSelectedWindowTheme = null;
         currentSelectedWindowVisibility = null;
         currentSelectedHaloVisibility = null;
-        syncSelectedWindowTheme(themeRef.current);
+        syncSelectedWindowTheme(MAP_THEME);
       };
 
       // Четыре уровня текстуры фасадов по зуму:
@@ -4307,7 +4402,7 @@ export default function Map() {
         window.setTimeout(kick, 250);
       };
 
-      applyThemeRef.current = (t: Theme) => {
+      const applyMapStyle = (t: Theme) => {
         if (!map || !map.getLayer("buildings")) return;
         const p = MAP_THEMES[t];
         map.setLight(MAP_LIGHT[t]);
@@ -4369,6 +4464,11 @@ export default function Map() {
             "buildings-selected-roof-edge",
             "fill-extrusion-color",
             p.outlineCore,
+          );
+          map.setLayoutProperty(
+            "buildings-selected-roof-edge",
+            "visibility",
+            t === "dark" ? "visible" : "none",
           );
         }
         // У темы свой набор картинок — пере-применяем pattern принудительно.
@@ -4450,16 +4550,6 @@ export default function Map() {
         map.setPaintProperty("redzones-core", "line-color", p.redzone);
         map.setPaintProperty("redzones-road", "line-color", p.redzone);
         map.setPaintProperty("redzones-rail", "line-color", p.redzone);
-        map.setPaintProperty("routes-glow", "line-color", p.route);
-        map.setPaintProperty("routes-glow", "line-opacity", [
-          "interpolate",
-          ["linear"],
-          ["zoom"],
-          14,
-          t === "dark" ? 0.26 : 0.22,
-          17.5,
-          t === "dark" ? 0.36 : 0.3,
-        ] as never);
         map.setPaintProperty("routes-line", "line-color", p.route);
         map.setPaintProperty("routes-dots", "line-color", p.routeCore);
         map.setPaintProperty("isochrone-fill", "fill-color", p.iso);
@@ -4469,9 +4559,9 @@ export default function Map() {
       };
 
       // Порог окон: переключаем ровно по окончании зума/движения (и на load через
-      // applyThemeRef). Во время инерции карта не дёргается.
-      map.on("zoomend", () => syncFacades(themeRef.current));
-      map.on("moveend", () => syncFacades(themeRef.current));
+      // applyMapStyle). Во время инерции карта не дёргается.
+      map.on("zoomend", () => syncFacades(MAP_THEME));
+      map.on("moveend", () => syncFacades(MAP_THEME));
       let selectedWindowDesktop = window.matchMedia("(min-width: 768px)").matches;
       map.on("resize", () => {
         const nextDesktop = window.matchMedia("(min-width: 768px)").matches;
@@ -4523,7 +4613,7 @@ export default function Map() {
         if (activateSelected) {
           currentFacadeLod = null;
           currentNonHomeDim = null;
-          syncFacades(themeRef.current);
+          syncFacades(MAP_THEME);
         }
       };
 
@@ -4630,13 +4720,6 @@ export default function Map() {
             runCapture();
           }
         });
-      };
-
-      const setUrlBuilding = (id: number | null) => {
-        const url = new URL(window.location.href);
-        if (id === null) url.searchParams.delete("building");
-        else url.searchParams.set("building", String(id));
-        window.history.replaceState(null, "", url);
       };
 
       const setGlow = (center: [number, number] | null) => {
@@ -4865,7 +4948,8 @@ export default function Map() {
         setSelectedBody([]);
         setSelectedBodyLayerVisible(true);
         rebuildOverlays(null, visibleRef.current);
-        setUrlBuilding(null);
+        writeUrl("map", null);
+        setView("map");
         map?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 });
       };
       deselectRef.current = deselect;
@@ -4996,6 +5080,7 @@ export default function Map() {
         id: number,
         clickedFeature?: maplibregl.GeoJSONFeature,
         clickedPoint?: [number, number],
+        openView: ViewLevel = "brief",
       ) => {
         const existingMeta = metaById[id];
         const feature = clickedFeature ?? findBuildingFeature(id);
@@ -5010,7 +5095,7 @@ export default function Map() {
             map.once("idle", () => {
               if (cancelled) return;
               const loaded = findBuildingFeature(id);
-              if (loaded) selectById(id, loaded);
+              if (loaded) selectById(id, loaded, undefined, openView);
               else {
                 setDeepLinkError(
                   "Не удалось загрузить здание. Проверьте соединение и повторите попытку.",
@@ -5106,15 +5191,30 @@ export default function Map() {
           breakdownCacheRef.current[id] ??
           parseBuildingBreakdown(properties.breakdown);
         if (breakdown) breakdownCacheRef.current[id] = breakdown;
+        // Высота из тайла — метры; пустое/нулевое значение не подставляем.
+        const rawHeight = numeric(properties.height);
+        const height = rawHeight !== null && rawHeight > 0 ? rawHeight : null;
+        const districtName =
+          typeof properties.district === "string" && properties.district
+            ? properties.district
+            : existingMeta?.district ?? district.name;
         const next: SelectedBuilding = {
           id,
           index: meta.index ?? null,
           address: meta.address,
           year: meta.year ?? null,
           breakdown,
+          height,
+          isHome: true,
+          center,
+          district: districtName,
+          // district-файлы с перцентилями в этом пакете не грузим.
+          percentiles: null,
         };
+        meta.district = districtName;
         updateSelected(next);
-        setUrlBuilding(id);
+        setView(openView);
+        writeUrl(openView, id);
         routesRef.current = routesCacheRef.current[id] ?? null;
         rebuildOverlays(next, visibleRef.current);
         void loadRoutes(id);
@@ -5167,19 +5267,22 @@ export default function Map() {
 
       map.on("load", () => {
         refreshBasemapDecorations();
-        applyThemeRef.current?.(themeRef.current);
+        applyMapStyle(MAP_THEME);
         applyVisibilityRef.current?.(visibleRef.current);
         setIsoSourceRef.current?.(isoGeomRef.current);
         rebuildLabels();
-        // Публичная ссылка «Отправить клиенту»: ?building=<osm_id>
-        const param = new URLSearchParams(window.location.search).get("building");
+        // Публичная ссылка: ?building=<osm_id>, отчёт — &view=report.
+        const params = new URLSearchParams(window.location.search);
+        const param = params.get("building");
+        const openView: ViewLevel =
+          params.get("view") === "report" ? "report" : "brief";
         if (param !== null) {
           const id = Number(param);
           if (Number.isInteger(id)) {
             void loadSearchIndex().then(() => {
               if (cancelled) return;
               if (metaById[id]) {
-                selectById(id);
+                selectById(id, undefined, undefined, openView);
               } else {
                 setDeepLinkError(
                   "Дом не найден. Возможно, ссылка устарела — выберите дом на карте или найдите по адресу.",
@@ -5235,8 +5338,15 @@ export default function Map() {
               ? rawId
               : null;
 
-        if (id === null || !Number.isFinite(id) || id === selectedId) {
+        if (id === null || !Number.isFinite(id)) {
           deselect();
+          return;
+        }
+
+        // Клик по уже выбранному дому снова открывает карточку, а не сбрасывает выбор.
+        if (id === selectedId) {
+          setView("brief");
+          writeUrl("brief", id);
           return;
         }
 
@@ -5275,6 +5385,7 @@ export default function Map() {
 
     return () => {
       cancelled = true;
+      positionBadgeRef.current = null;
       if (basemapDecorTimer !== null) {
         window.clearTimeout(basemapDecorTimer);
         basemapDecorTimer = null;
@@ -5291,10 +5402,31 @@ export default function Map() {
   }, []);
 
   return (
-    <div className="relative h-full w-full">
+    <div
+      className="relative h-full w-full"
+      data-selected-building={selected ? String(selected.id) : undefined}
+    >
       <div ref={containerRef} className="map-gradient map-grade h-full w-full" />
       <div className="map-haze pointer-events-none absolute inset-x-0 top-0" aria-hidden />
       <div className="map-vignette pointer-events-none absolute inset-0" aria-hidden />
+      {selected && (
+        <div
+          ref={badgeRef}
+          data-index-badge={
+            typeof selected.index === "number" && Number.isFinite(selected.index)
+              ? selected.index.toFixed(1)
+              : "none"
+          }
+          className="pointer-events-none absolute left-0 top-0 z-20 select-none rounded-[3px] border border-white/15 bg-ink px-1.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-tight text-signal shadow-sm"
+          style={{ visibility: "hidden" }}
+          title="Индекс окружения"
+          aria-hidden
+        >
+          {typeof selected.index === "number" && Number.isFinite(selected.index)
+            ? selected.index.toFixed(1)
+            : "—"}
+        </div>
+      )}
       {perfEnabled && (
         <div
           ref={perfRef}
@@ -5308,8 +5440,6 @@ export default function Map() {
         onToggle={(key) =>
           setVisible((v) => ({ ...v, [key]: !v[key] }))
         }
-        theme={theme}
-        onThemeToggle={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
       />
       <SearchBox
         items={searchItems}
@@ -5317,11 +5447,19 @@ export default function Map() {
         onSearch={() => void loadSearchIndexRef.current?.()}
       />
       <BuildingSheet
-        building={selected}
-        onClose={() => deselectRef.current?.()}
+        building={view === "brief" ? selected : null}
+        onClose={closeBrief}
+        onOpenReport={openReport}
         contour={contour}
         onContourChange={setContour}
       />
+      {view === "report" && selected && (
+        <BuildingReport
+          building={selected}
+          onClose={closeReport}
+          onShare={shareSelectedReport}
+        />
+      )}
       {deepLinkError && (
         <div className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-xl dark:bg-amber-950/80 dark:text-amber-200">
           <div className="flex items-start gap-2">
