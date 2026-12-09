@@ -1,4 +1,4 @@
-:HL["/karta-okruzheniya/_next/static/chunks/1s5hug7iwnf_d.css","style"]
+:HL["/karta-okruzheniya/_next/static/chunks/40lr05zqf-md5.css","style"]
 :HL["/karta-okruzheniya/_next/static/media/1162af63fcaf8ea1.p.42z9vm7u0i9n-.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/karta-okruzheniya/_next/static/media/276a8f4fe816cb6b.p.2v2sz4qlut9s1.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/karta-okruzheniya/_next/static/media/3383ca8b946b84c9.p.3o02-8iknf6dl.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
@@ -11,4 +11,4 @@
 :HL["/karta-okruzheniya/_next/static/media/a036da9e181f7bda.p.17c61zbdzi3u-.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/karta-okruzheniya/_next/static/chunks/2ddmrojwgxvfe.css","style"]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"gkltgFdqWJdWtU11TMRLm","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"MyngdGKIT8Nxu9AJPuJQp","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
