@@ -155,7 +155,20 @@ if (typeof window !== "undefined") {
 
 // Палитры карты по темам. Тема зафиксирована светлой (тумблер убран),
 // структура оставлена, чтобы не переписывать палитры и слои одним пакетом.
+// MAP_THEME — световые условия и «ночные» ветки слоёв; выбор палитры подложки
+// живёт отдельно в PALETTE_KEY (см. ниже и эффект в Map).
 const MAP_THEME: Theme = "light";
+
+// Три светлые палитры: текущая «Холодная бумага» (light) и два варианта для
+// превью /themes. Ключ читается из ?theme= один раз после маунта, чтобы не
+// расходиться с SSR-разметкой статического экспорта.
+type PaletteKey = "light" | "sand" | "day";
+
+// Текущая палитра, выбранная компонентом Map (значение по умолчанию — light).
+let PALETTE_KEY: PaletteKey = "light";
+
+const paletteFromParam = (raw: string | null): PaletteKey =>
+  raw === "sand" || raw === "day" ? raw : "light";
 
 const MAP_THEMES = {
   light: {
@@ -287,6 +300,120 @@ const MAP_THEMES = {
     tree: "#2f6b4a",
     treeDark: "#1e4a33",
     shadow: "#000000",
+  },
+  // «Вечерняя диорама»: тёплая песочная бумага, светло-тёплые крыши домов,
+  // низкие стены приглушённого серо-зелёного камня. Всё остальное — как light.
+  sand: {
+    vlow: "#cfd0cb",
+    low: "#c6c8c3",
+    mid: "#bdc0bb",
+    high: "#b4b7b2",
+    vhigh: "#adb0aa",
+    selectedVlow: "#c8d3d1",
+    selectedLow: "#bcc8c6",
+    selectedMid: "#b0bdbb",
+    selectedHigh: "#a4b2b0",
+    selectedVhigh: "#98a7a5",
+    roofVlow: "#e4ded3",
+    roofLow: "#ded8cd",
+    roofMid: "#d8d2c7",
+    roofHigh: "#d2cdc2",
+    roofVhigh: "#ccc7bc",
+    roofDim: "#d7dbdb",
+    otherOverview: "#ccd3d8",
+    other: "#c6c4bc",
+    roofOtherOverview: "#d6dce0",
+    roofOther: "#cfd5da",
+    selected: "#7f9e9c",
+    selectedRoof: "#d9e2e0",
+    selectedBody: "#e9ece8",
+    dim: "#d3d8da",
+    halo: "#7f9e9c",
+    outlineCore: "#0b0b0b",
+    redzone: "#b98a80",
+    route: "#3e4c59",
+    routeCore: "#fbf6ec",
+    poiGreen: "#6f9e7e",
+    poiMetro: "#b85c64",
+    iso: "#8faac9",
+    pill: "bg-white/90 text-slate-700",
+    redPill: "bg-white/95 text-red-700",
+    redIcon: "#b91c1c",
+    land: "#efe7da",
+    landUse: "#e7ded0",
+    park: "#b9d0a6",
+    wood: "#a8c196",
+    water: "#a9cfe0",
+    waterLine: "#93bdd0",
+    roadMinor: "#fffaf2",
+    roadCasing: "#ddd3c4",
+    roadMajor: "#ffffff",
+    roadMajorCasing: "#d6cbbc",
+    roadMark: "#f7f2e8",
+    label: "#0b0b0b",
+    labelHalo: "#fffaf2",
+    labelWater: "#3f6270",
+    labelWaterHalo: "#ffffff",
+    tree: "#8fae86",
+    treeDark: "#7d9c76",
+    shadow: "#2f3a44",
+  },
+  // «Дневная пастель»: прохладная светлая бумага, почти белые крыши,
+  // мягкие пастельные зелень и вода. Всё остальное — как light.
+  day: {
+    vlow: "#dcdfdb",
+    low: "#d5d8d4",
+    mid: "#cdd0cc",
+    high: "#c5c8c4",
+    vhigh: "#b9bdb8",
+    selectedVlow: "#c8d3d1",
+    selectedLow: "#bcc8c6",
+    selectedMid: "#b0bdbb",
+    selectedHigh: "#a4b2b0",
+    selectedVhigh: "#98a7a5",
+    roofVlow: "#eef0ec",
+    roofLow: "#e9ebe7",
+    roofMid: "#e4e6e2",
+    roofHigh: "#dfe1dd",
+    roofVhigh: "#daddd9",
+    roofDim: "#d7dbdb",
+    otherOverview: "#ccd3d8",
+    other: "#c9cdd2",
+    roofOtherOverview: "#d6dce0",
+    roofOther: "#cfd5da",
+    selected: "#7f9e9c",
+    selectedRoof: "#d9e2e0",
+    selectedBody: "#c8d3d1",
+    dim: "#d3d8da",
+    halo: "#7f9e9c",
+    outlineCore: "#0b0b0b",
+    redzone: "#c09a92",
+    route: "#4a5560",
+    routeCore: "#faf9f4",
+    poiGreen: "#6f9e7e",
+    poiMetro: "#b85c64",
+    iso: "#8faac9",
+    pill: "bg-white/90 text-slate-700",
+    redPill: "bg-white/95 text-red-700",
+    redIcon: "#b91c1c",
+    land: "#f4f1ea",
+    landUse: "#ece9e2",
+    park: "#bed8b2",
+    wood: "#aecfa4",
+    water: "#b3d9e6",
+    waterLine: "#9cc7d6",
+    roadMinor: "#ffffff",
+    roadCasing: "#e2ddd4",
+    roadMajor: "#ffffff",
+    roadMajorCasing: "#d9d3c9",
+    roadMark: "#ffffff",
+    label: "#0b0b0b",
+    labelHalo: "#ffffff",
+    labelWater: "#3f6270",
+    labelWaterHalo: "#ffffff",
+    tree: "#9fbf95",
+    treeDark: "#8cae82",
+    shadow: "#2f3a44",
   },
 } as const;
 
@@ -2386,8 +2513,12 @@ const poiIconName = (theme: Theme, icon: IconKey) => `poi-${theme}-${icon}`;
 const poiLabelImageName = (theme: Theme, text: string) => `poi-label-${theme}-${text}`;
 
 // Капля 24×24 CSS px: тот же путь, что был в SVG-маркере (паритет внешнего вида).
-function makePoiIconImage(type: string, theme: Theme): ImageData {
-  const p = MAP_THEMES[theme];
+function makePoiIconImage(
+  type: string,
+  theme: Theme,
+  palette: Palette = MAP_THEMES[theme],
+): ImageData {
+  const p = palette;
   const color = poiColor(type, p);
   const icon = POI_TO_ICON[type] ?? "shop";
   const canvas = document.createElement("canvas");
@@ -2559,6 +2690,11 @@ export default function Map() {
   const [splash, setSplash] = useState<"show" | "fade" | "gone">("show");
   // Perf-1: оверлей диагностики включается только `?perf=1` (см. эффект ниже).
   const [perfEnabled, setPerfEnabled] = useState(false);
+  // Палитра карты: ?theme=sand|day выбирает вариант подложки, без параметра —
+  // текущая светлая «Холодная бумага». Значение читается после маунта:
+  // SSR-разметка статического экспорта не знает про query, иначе hydration
+  // mismatch. До готовности эффекта палитра — light (вид продукта по умолчанию).
+  const [paletteKey, setPaletteKey] = useState<PaletteKey>("light");
   const perfRef = useRef<HTMLDivElement | null>(null);
   // Бейдж индекса у выбранного дома: позиция считается через map.project,
   // поэтому координаты экрана не держим в React-состоянии.
@@ -2864,6 +3000,16 @@ export default function Map() {
     };
   }, [perfEnabled]);
 
+  // Выбор палитры — ровно один раз после маунта, чтобы статический экспорт
+  // не расходился с серверной разметкой (см. комментарий у состояния).
+  useEffect(() => {
+    const key = paletteFromParam(
+      new URLSearchParams(window.location.search).get("theme"),
+    );
+    PALETTE_KEY = key;
+    setPaletteKey(key);
+  }, []);
+
   useEffect(() => {
     if (!containerRef.current) return;
     const container = containerRef.current;
@@ -3013,7 +3159,7 @@ export default function Map() {
         pmtilesProtocolReady = true;
       }
 
-      const palette = MAP_THEMES[MAP_THEME];
+      const palette = MAP_THEMES[PALETTE_KEY];
 
       // POI — кэш в памяти по районам. Нужен только для ближайших POI
       // выбранного дома (пилюли «Метро · X мин»); на карте рисуются тайлы overlays.
@@ -3169,12 +3315,15 @@ export default function Map() {
 
       // Иконки/подписи POI — canvas-картинки, регистрируются в map.addImage.
       // Синхронно (canvas 2d), поэтому можно и по событию styleimagemissing.
-      const registerPoiImages = (t: Theme) => {
+      const registerPoiImages = (
+        t: Theme,
+        palette: Palette = MAP_THEMES[PALETTE_KEY],
+      ) => {
         if (!map || !map.isStyleLoaded()) return;
         for (const type of Object.keys(POI_TO_ICON)) {
           const name = poiIconName(t, POI_TO_ICON[type]);
           if (map.hasImage(name)) continue;
-          map.addImage(name, makePoiIconImage(type, t), {
+          map.addImage(name, makePoiIconImage(type, t, palette), {
             pixelRatio: POI_PIXEL_RATIO,
           });
         }
@@ -3823,7 +3972,7 @@ export default function Map() {
         labelMarkers.forEach((m) => m.remove());
         labelMarkers = [];
         labelMeta.length = 0;
-        const p = MAP_THEMES[MAP_THEME];
+        const p = MAP_THEMES[PALETTE_KEY];
         const zoom = map.getZoom();
         if (zoom < DECOR_MIN_ZOOM) return;
         const size = zoom >= 16 ? 13.5 : zoom >= 14.2 ? 12.5 : 11.5;
@@ -4122,9 +4271,13 @@ export default function Map() {
             (key) => POI_TO_ICON[key] === (iconMatch[2] as IconKey),
           );
           if (type) {
-            map.addImage(e.id, makePoiIconImage(type, iconMatch[1] as Theme), {
-              pixelRatio: POI_PIXEL_RATIO,
-            });
+            map.addImage(
+              e.id,
+              makePoiIconImage(type, iconMatch[1] as Theme, MAP_THEMES[PALETTE_KEY]),
+              {
+                pixelRatio: POI_PIXEL_RATIO,
+              },
+            );
           }
           return;
         }
@@ -4146,7 +4299,7 @@ export default function Map() {
 
       const rebuildOverlays = (sel: SelectedBuilding | null, vis: Visibility) => {
         if (!map) return;
-        const theme = MAP_THEMES[MAP_THEME];
+        const theme = MAP_THEMES[PALETTE_KEY];
         const themeName = MAP_THEME;
         redPins.forEach((m) => m.remove());
         redPins = [];
@@ -4258,9 +4411,9 @@ export default function Map() {
         rebuildOverlays(selectedRef.current, v);
       };
 
-      const addFacadeImages = (t: Theme) => {
+      const addFacadeImages = (t: Theme, palette: Palette = MAP_THEMES[PALETTE_KEY]) => {
         if (!map) return;
-        const p = MAP_THEMES[t];
+        const p = palette;
         const selectedStepColor: Record<FacadeStep, string> = {
           vlow: p.selectedVlow,
           low: p.selectedLow,
@@ -4532,7 +4685,7 @@ export default function Map() {
         if (lod === currentFacadeLod && dimNonHome === currentNonHomeDim) return;
         currentFacadeLod = lod;
         currentNonHomeDim = dimNonHome;
-        addFacadeImages(t);
+        addFacadeImages(t, MAP_THEMES[PALETTE_KEY]);
         // В светлой теме у слоя buildings обычные жилые и нежилые здания не имеют оконной
         // текстуры (а выбранный дом рисуется отдельным слоем buildings-selected-body + 3D hero-окна),
         // поэтому в light-теме и при zoom < 15.4 ("flat") не вешаем fill-extrusion-pattern на
@@ -4565,9 +4718,9 @@ export default function Map() {
         window.setTimeout(kick, 250);
       };
 
-      const applyMapStyle = (t: Theme) => {
+      const applyMapStyle = (t: Theme, palette: Palette = MAP_THEMES[PALETTE_KEY]) => {
         if (!map || !map.getLayer("buildings")) return;
-        const p = MAP_THEMES[t];
+        const p = palette;
         const dimHome = selectedId !== null;
         map.setLight(MAP_LIGHT[t]);
         map.setSky(MAP_FOG[t]);
@@ -4646,7 +4799,7 @@ export default function Map() {
         // У темы свой набор картинок — пере-применяем pattern принудительно.
         // Активную тему готовим заранее: pattern включается на zoomend уже в
         // готовом атласе, иначе первый кадр может пропустить слой.
-        addFacadeImages(t);
+        addFacadeImages(t, p);
         // POI: у темы свой цвет капель — обновляем картинки и icon-image.
         registerPoiImages(t);
         for (const def of POI_LAYER_DEFS) {
@@ -4777,7 +4930,7 @@ export default function Map() {
       const updateHomeDim = (dim: boolean) => {
         if (!map || appliedHomeDim === dim) return;
         appliedHomeDim = dim;
-        const p = MAP_THEMES[MAP_THEME];
+        const p = MAP_THEMES[PALETTE_KEY];
         map.setPaintProperty(
           "buildings",
           "fill-extrusion-color",
@@ -5524,7 +5677,7 @@ export default function Map() {
 
       map.on("load", () => {
         refreshBasemapDecorations();
-        applyMapStyle(MAP_THEME);
+        applyMapStyle(MAP_THEME, MAP_THEMES[PALETTE_KEY]);
         applyVisibilityRef.current?.(visibleRef.current);
         setIsoSourceRef.current?.(isoGeomRef.current);
         rebuildLabels();
@@ -5662,6 +5815,7 @@ export default function Map() {
   return (
     <div
       className="relative h-full w-full"
+      data-palette={paletteKey}
       data-selected-building={selected ? String(selected.id) : undefined}
     >
       <div ref={containerRef} className="map-gradient map-grade h-full w-full" />
