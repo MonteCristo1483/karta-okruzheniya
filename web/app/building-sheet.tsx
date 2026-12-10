@@ -15,6 +15,7 @@ import {
   shareUrlForReport,
 } from "./report-model";
 import type { SelectedBuilding } from "./report-model";
+import Spine from "./spine";
 
 // Реэкспорт контракта дома: map.tsx импортирует типы и порог отсюда,
 // поэтому точки импорта не меняются.
@@ -430,18 +431,16 @@ export default function BuildingSheet({
                   : "pb-5"
               }`}
             >
-              {/* Документная шапка: одна строка над адресом */}
+              {/* Документный корешок: общий для карточки и отчёта текст. */}
               <div
-                className="mb-2 flex touch-none select-none items-center gap-3"
+                className="mb-2 flex touch-none select-none items-center"
                 {...dragHandlers}
               >
-                <span className="shrink-0 font-mono text-[9px] uppercase leading-none tracking-[0.16em] text-ink/60">
-                  Карточка объекта
-                </span>
-                <span className="h-px flex-1 bg-ink/10" aria-hidden />
-                <span className="shrink-0 font-mono text-[9px] leading-none text-muted">
-                  {compactInfo ? "v2 · config/scoring.json" : "v1 · scoring.json"}
-                </span>
+                <Spine
+                  id={String(building.id)}
+                  version={compactInfo ? "v2" : "v1"}
+                  tone="light"
+                />
               </div>
               <div
                 className="relative flex touch-none select-none items-start justify-between gap-3"

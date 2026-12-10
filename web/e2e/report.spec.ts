@@ -89,3 +89,28 @@ test("Отчёт: карточка → «Полная информация» →
     timeout: 15_000,
   });
 });
+
+// Корешок связывает уровни: текст карточки и отчёта — один и тот же.
+test("Отчёт: корешок карточки и отчёта совпадает", async ({ page }) => {
+  await page.goto(`?building=${ID}`);
+
+  const sheet = page.locator("#building-sheet");
+  await expect(sheet).toHaveAttribute("data-sheet", "open", {
+    timeout: 15_000,
+  });
+
+  const cardSpine = sheet.getByTestId("spine");
+  await expect(cardSpine).toBeVisible();
+  const cardText = (await cardSpine.textContent())?.trim() ?? "";
+  expect(cardText).toMatch(
+    new RegExp(`^ОБЪЕКТ ${ID} · v[12] · (\\d{2}\\.\\d{2}\\.\\d{4}|дата неизвестна)$`),
+  );
+
+  await page.getByRole("button", { name: "Полная информация" }).click();
+
+  const report = reportDialog(page);
+  await expect(report).toBeVisible();
+  const reportText =
+    (await report.getByTestId("spine").textContent())?.trim() ?? "";
+  expect(reportText).toBe(cardText);
+});

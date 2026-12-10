@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import BuildingPortrait from "./building-portrait";
+import Spine from "./spine";
 import {
   PENALTY_LABELS,
   buildReportModel,
@@ -25,24 +26,8 @@ const HAIRLINE = "#242424";
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
 const DISPLAY = "var(--font-display-src, 'Unbounded', system-ui, sans-serif)";
 
-// Дата документа фиксируется при сборке (next.config.ts -> env) и уже
-// ISO-строкой приходит в бандл: new Date() в клиенте не нужен, hydration
-// mismatch исключён. Формат для интерфейса — DD.MM.YYYY.
-function formatReportDate(value: string | undefined): string {
-  const raw = (value ?? "").trim();
-  if (!raw) return "дата неизвестна";
-  // Готовая дата из сборки (DD.MM.YYYY) — возвращаем как есть.
-  if (/^\d{2}\.\d{2}\.\d{4}$/.test(raw)) return raw;
-  const parts = raw.split("-");
-  if (parts.length !== 3 || parts.some((part) => part === "")) {
-    return "дата неизвестна";
-  }
-  return `${parts[2]}.${parts[1]}.${parts[0]}`;
-}
-const REPORT_DATE = formatReportDate(
-  process.env.NEXT_PUBLIC_REPORT_DATE_DISPLAY ||
-    process.env.NEXT_PUBLIC_REPORT_DATE,
-);
+// Дата документа теперь живёт в общем корешке (spine.tsx) — одна и та же
+// строка на карточке и в отчёте.
 const DATA_SOURCE = "OSM · data.mos.ru · ГИС ЖКХ";
 
 const FOCUSABLE =
@@ -334,17 +319,23 @@ export default function BuildingReport({
       >
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between md:px-10">
           <div className="min-w-0">
-            <div
-              className="whitespace-nowrap text-[11px] uppercase tracking-[0.2em]"
-              style={{ color: INK }}
-            >
-              Инженерный отчёт
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
+              <span
+                className="whitespace-nowrap text-[11px] uppercase tracking-[0.2em]"
+                style={{ color: INK }}
+              >
+                Инженерный отчёт
+              </span>
+              <Spine
+                id={String(building.id)}
+                version={model.compact ? "v2" : "v1"}
+                tone="dark"
+              />
             </div>
             <div
-              className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10px]"
+              className="mt-0.5 text-[10px]"
               style={{ color: MUTED }}
             >
-              <span>{REPORT_DATE}</span>
               <span className="truncate">источник: {DATA_SOURCE}</span>
             </div>
           </div>
