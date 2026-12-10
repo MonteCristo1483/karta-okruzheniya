@@ -58,13 +58,13 @@ export default function SearchBox({
   return (
     <div className="absolute left-3 right-14 top-3 z-30 md:left-4 md:right-auto md:w-[clamp(260px,45vw,420px)] md:translate-x-0 xl:left-1/2 xl:w-[420px] xl:-translate-x-1/2">
       <div className="relative">
-        <div className="flex items-center gap-2 rounded-2xl bg-white/95 px-3 py-2.5 shadow-lg backdrop-blur dark:bg-slate-900/95">
+        <div className="flex items-center gap-2 rounded-xl border border-ink/10 bg-[#fffdf8]/95 px-3 py-2.5 shadow-panel backdrop-blur">
           <svg
             width="16"
             height="16"
             viewBox="0 0 24 24"
             fill="none"
-            className="shrink-0 text-slate-400"
+            className="shrink-0 text-muted"
             aria-hidden
           >
             <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" strokeWidth="2" />
@@ -94,7 +94,7 @@ export default function SearchBox({
             aria-label="Поиск дома по адресу"
             autoComplete="off"
             inputMode="search"
-            className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+            className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
           />
           {query && (
             <button
@@ -104,7 +104,7 @@ export default function SearchBox({
                 setOpen(false);
               }}
               aria-label="Очистить поиск"
-              className="shrink-0 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="shrink-0 rounded-full p-0.5 text-muted hover:bg-ink/5 hover:text-ink"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
                 <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -114,9 +114,9 @@ export default function SearchBox({
         </div>
 
         {open && query.trim().length >= 2 && (
-          <div className="absolute left-0 right-0 top-full mt-1 max-h-72 overflow-y-auto rounded-2xl bg-white/95 p-1.5 shadow-xl backdrop-blur dark:bg-slate-900/95">
+          <div className="absolute left-0 right-0 top-full mt-1 max-h-72 overflow-y-auto rounded-xl border border-ink/10 bg-[#fffdf8]/95 p-1.5 shadow-panel backdrop-blur">
             {results.length === 0 ? (
-              <div className="px-3 py-2 text-sm text-slate-500 dark:text-slate-400">
+              <div className="px-3 py-2 text-sm text-muted">
                 Ничего не найдено. Попробуйте «Пресненская 12».
               </div>
             ) : (
@@ -125,19 +125,19 @@ export default function SearchBox({
                   key={item.id}
                   type="button"
                   onClick={() => choose(item.id)}
-                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-ink/5"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                    <span className="block truncate text-sm font-medium text-ink">
                       {item.address}
                     </span>
                     {item.year !== null && (
-                      <span className="block text-xs text-slate-400 dark:text-slate-500">
+                      <span className="block font-mono text-xs text-muted">
                         {item.year} год
                       </span>
                     )}
                   </span>
-                  <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  <span className="shrink-0 rounded-[2px] bg-ink px-2 py-0.5 font-mono text-xs font-semibold text-[#faf4ea]">
                     {item.index === null ? "—" : item.index.toFixed(1)}
                   </span>
                 </button>

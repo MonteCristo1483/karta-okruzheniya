@@ -41,11 +41,11 @@ const VARIANTS: Variant[] = [
     tab: "C",
     name: "Холодная бумага",
     bg: ["#f7f2e8", "#f1ece1", "#e8e1d4"],
-    note: "Текущая палитра продукта: холодная бумажная земля, серо-зелёные дома и белые дороги. Вид по умолчанию без ?theme.",
+    note: "Текущая светлая палитра: холодная бумажная земля, серо-зелёные дома и белые дороги. Включается параметром ?theme=light.",
   },
 ];
 
-const themePrefix = (key: PaletteKey) => (key === "light" ? "" : `theme=${key}&`);
+const themePrefix = (key: PaletteKey) => `theme=${key}&`;
 const mapUrl = (key: PaletteKey) =>
   `${BASE_PATH}/?${themePrefix(key)}building=${BUILDING_ID}`;
 const productHref = () => "/";
@@ -77,7 +77,7 @@ export default function ThemesPage() {
           </h1>
           <p className="max-w-2xl text-sm text-slate-600">
             Три светлые палитры подложки и домов. Продукт по умолчанию —
-            «Холодная бумага»; остальные варианты включаются параметром{" "}
+            «Вечерняя диорама» (sand); остальные варианты включаются параметром{" "}
             <code className="font-mono text-xs">?theme=</code>.
           </p>
         </header>

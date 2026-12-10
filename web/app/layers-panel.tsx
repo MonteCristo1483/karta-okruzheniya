@@ -42,7 +42,7 @@ function LayerIcon({ d }: { d: string }) {
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="shrink-0 text-slate-400 dark:text-slate-500"
+      className="shrink-0 opacity-70"
       aria-hidden
     >
       <path d={d} />
@@ -79,10 +79,8 @@ export default function LayersPanel({
           return (
             <label
               key={key}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium shadow-sm backdrop-blur transition-colors md:px-3 md:py-1.5 md:text-[13px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-emerald-500/60 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-transparent ${
-                active
-                  ? "bg-white/85 text-slate-700 dark:bg-slate-900/80 dark:text-slate-200"
-                  : "bg-white/55 text-slate-500 dark:bg-slate-900/70 dark:text-slate-300"
+              className={`flex cursor-pointer items-center gap-1.5 rounded-xl border border-ink/10 px-2.5 py-1 text-[12px] font-medium shadow-sm backdrop-blur transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ink/20 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-transparent md:px-3 md:py-1.5 md:text-[13px] ${
+                active ? "bg-ink text-[#faf4ea]" : "bg-white/70 text-ink/60"
               }`}
             >
               <input
@@ -92,10 +90,10 @@ export default function LayersPanel({
                 className="peer sr-only"
               />
               <span
-                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-white transition-colors peer-checked:border-emerald-500 peer-checked:bg-emerald-500 ${
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border transition-colors ${
                   active
-                    ? "border-emerald-500 bg-emerald-500"
-                    : "border-slate-300 bg-white/60 text-transparent dark:border-slate-500 dark:bg-slate-800/80"
+                    ? "border-ink bg-ink text-signal"
+                    : "border-ink/20 bg-white/60 text-transparent"
                 }`}
                 aria-hidden
               >
@@ -103,7 +101,11 @@ export default function LayersPanel({
               </span>
               <LayerIcon d={ICON_PATHS[icon]} />
               <span>{label}</span>
-              <span className="font-mono text-[9px] font-medium uppercase tracking-[0.08em] text-slate-400 dark:text-slate-500">
+              <span
+                className={`font-mono text-[9px] font-medium uppercase tracking-[0.08em] ${
+                  active ? "text-signal" : "text-muted"
+                }`}
+              >
                 {code}
               </span>
             </label>

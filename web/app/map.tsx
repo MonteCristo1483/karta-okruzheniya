@@ -162,13 +162,14 @@ const MAP_THEME: Theme = "light";
 // Три светлые палитры: текущая «Холодная бумага» (light) и два варианта для
 // превью /themes. Ключ читается из ?theme= один раз после маунта, чтобы не
 // расходиться с SSR-разметкой статического экспорта.
+// Дефолт продукта — тёплая «sand»: фон UI совпадает с землёй карты.
 type PaletteKey = "light" | "sand" | "day";
 
-// Текущая палитра, выбранная компонентом Map (значение по умолчанию — light).
-let PALETTE_KEY: PaletteKey = "light";
+// Текущая палитра, выбранная компонентом Map (значение по умолчанию — sand).
+let PALETTE_KEY: PaletteKey = "sand";
 
 const paletteFromParam = (raw: string | null): PaletteKey =>
-  raw === "sand" || raw === "day" ? raw : "light";
+  raw === "light" || raw === "day" ? raw : "sand";
 
 const MAP_THEMES = {
   light: {
@@ -2694,7 +2695,7 @@ export default function Map() {
   // текущая светлая «Холодная бумага». Значение читается после маунта:
   // SSR-разметка статического экспорта не знает про query, иначе hydration
   // mismatch. До готовности эффекта палитра — light (вид продукта по умолчанию).
-  const [paletteKey, setPaletteKey] = useState<PaletteKey>("light");
+  const [paletteKey, setPaletteKey] = useState<PaletteKey>("sand");
   const perfRef = useRef<HTMLDivElement | null>(null);
   // Бейдж индекса у выбранного дома: позиция считается через map.project,
   // поэтому координаты экрана не держим в React-состоянии.
@@ -5829,7 +5830,7 @@ export default function Map() {
               ? selected.index.toFixed(1)
               : "none"
           }
-          className="pointer-events-none absolute left-0 top-0 z-20 select-none rounded-[3px] border border-white/15 bg-ink px-1.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-tight text-signal shadow-sm"
+          className="pointer-events-none absolute left-0 top-0 z-20 select-none rounded-[2px] border border-white/10 bg-ink px-1.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-tight text-signal"
           style={{ visibility: "hidden" }}
           title="Индекс окружения"
           aria-hidden
@@ -5891,14 +5892,14 @@ export default function Map() {
       )}
       {nonHomeNotice && (
         <div
-          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-xl dark:bg-amber-950/85 dark:text-amber-200"
+          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-xl border border-ink/10 bg-[#fdf7e8] px-4 py-3 text-sm text-ink shadow-panel"
           role="status"
         >
           <div>
             Нежилое здание. Индекс окружения считается только для жилых домов
           </div>
           {nonHomeNotice.status === "far" ? (
-            <div className="mt-2 text-xs font-semibold text-amber-900 dark:text-amber-100">
+            <div className="mt-2 text-xs font-semibold text-ink">
               Рядом нет жилых домов
             </div>
           ) : (
@@ -5909,7 +5910,7 @@ export default function Map() {
                 nonHomeNotice.status === "error"
               }
               onClick={() => void findNearestHomeRef.current?.(nonHomeNotice.point)}
-              className="mt-2.5 inline-flex items-center justify-center rounded-xl bg-amber-800 px-3.5 py-1.5 text-xs font-semibold text-amber-50 shadow-sm transition hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-200 dark:text-amber-950 dark:hover:bg-amber-100"
+              className="mt-2.5 inline-flex items-center justify-center rounded-xl bg-ink px-3.5 py-1.5 text-xs font-semibold text-[#faf4ea] shadow-sm transition hover:bg-[#242424] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {nonHomeNotice.status === "loading"
                 ? "ищу…"
@@ -5920,7 +5921,7 @@ export default function Map() {
       )}
       {notice && (
         <div
-          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-xl dark:bg-amber-950/80 dark:text-amber-200"
+          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-xl border border-ink/10 bg-[#fdf7e8] px-4 py-3 text-sm text-ink shadow-panel"
           role="status"
         >
           {notice}
@@ -5933,15 +5934,15 @@ export default function Map() {
       )}
       {splash !== "gone" && (
         <div
-          className={`absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-[#6a9d76] transition-opacity duration-300 ${
+          className={`absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-ink transition-opacity duration-300 ${
             splash === "fade" ? "opacity-0" : "opacity-100"
           }`}
           aria-hidden
         >
           <svg width="72" height="72" viewBox="0 0 512 512">
-            <circle cx="256" cy="256" r="130" fill="none" stroke="#ffffff" strokeWidth="64" />
+            <circle cx="256" cy="256" r="130" fill="none" stroke="#c0fe04" strokeWidth="64" />
           </svg>
-          <div className="text-lg font-semibold tracking-wide text-white">
+          <div className="text-lg font-semibold tracking-wide text-[#faf4ea]">
             Карта окружения
           </div>
         </div>
