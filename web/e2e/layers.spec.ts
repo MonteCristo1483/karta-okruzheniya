@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-// Кассета слоёв: две ленты-таба (категории и зона пешком), тумблер включает
-// всю категорию, пункт ленты только выбирает. Маршрутов в UI и в запросах нет.
+// Капсула-селектор: одна лента из 5 слотов (01–02 — группы слоёв POI,
+// 03–05 — зона пешком). В каждой группе максимум один слот, повторный
+// выбор активного — снимает. Маршрутов в UI и в запросах нет.
 const ID = 49553156;
 
 const layerVisibility = (page: Page, layer: string) =>
@@ -13,81 +14,80 @@ const layerVisibility = (page: Page, layer: string) =>
     layer,
   );
 
-test("Слои: кассета категорий, тумблер включает все 4 слоя", async ({
+const isoFeatures = (page: Page) =>
+  page.evaluate(() => {
+    const map = (
+      window as unknown as {
+        __map?: { querySourceFeatures: (id: string) => unknown[] };
+      }
+    ).__map;
+    return map ? map.querySourceFeatures("isochrone").length : 0;
+  });
+
+const option = (page: Page, name: string) =>
+  page.getByRole("option", { name, exact: true });
+
+test("Капсула: 5 слотов, 01 включает 4 POI, повторный выбор — снимает", async ({
   page,
 }) => {
   await page.goto("./");
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 
-  // Две ленты, в первой — ровно две категории.
-  await expect(page.getByRole("tablist")).toHaveCount(2);
-  const categories = page
-    .getByRole("tablist", { name: "Слои карты" })
-    .getByRole("tab");
-  await expect(categories).toHaveCount(2);
-  await expect(page.getByRole("tab", { name: "Инфраструктура" })).toHaveAttribute(
+  // Одна капсула-листбокс ровно с пятью слотами.
+  const capsule = page.getByRole("listbox", { name: "Селектор слоёв" });
+  await expect(capsule).toBeVisible();
+  await expect(page.getByRole("listbox")).toHaveCount(1);
+  await expect(page.getByRole("option")).toHaveCount(5);
+  await expect(page.getByRole("switch")).toHaveCount(0);
+
+  // По умолчанию активна «Среда и риски»: парки и красные зоны на карте.
+  await expect(option(page, "02 // Среда и риски")).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(page.getByRole("tab", { name: "Среда и риски" })).toHaveAttribute(
+  await expect(option(page, "01 // Инфраструктура")).toHaveAttribute(
     "aria-selected",
     "false",
   );
+  await expect(page.locator("[data-layer-state]")).toHaveText("2 слоя включено");
+  await expect(page.locator("[data-active-layer]")).toContainText("02 Среда");
+  await expect.poll(async () => layerVisibility(page, "poi-parks")).toBe("visible");
+  await expect.poll(async () => layerVisibility(page, "poi-metro")).toBe("none");
 
-  // По умолчанию инфраструктура включена не целиком: магазины выключены.
-  const toggle = page.getByRole("switch");
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await expect(page.locator("[data-category-state]")).toHaveText(
-    "3 из 4 · включить ещё",
-  );
-
-  // Клик по пункту — только выбор: состав и слои не меняются.
-  await page.getByRole("tab", { name: "Среда и риски" }).click();
-  await expect(page.getByRole("tab", { name: "Среда и риски" })).toHaveAttribute(
+  // 01 переключает группу: инфраструктура целиком включается, среда гаснет.
+  await option(page, "01 // Инфраструктура").click();
+  await expect(option(page, "01 // Инфраструктура")).toHaveAttribute(
     "aria-selected",
     "true",
   );
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator("[data-category-state]")).toHaveText(
-    "2 слоя · включено",
-  );
-  await expect(page.getByRole("checkbox")).toHaveCount(0);
-
-  // Стрелки переключают пункт ленты, не трогая видимость слоёв.
-  await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("tab", { name: "Инфраструктура" })).toHaveAttribute(
+  await expect(option(page, "02 // Среда и риски")).toHaveAttribute(
     "aria-selected",
-    "true",
+    "false",
   );
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(page.locator("[data-layer-state]")).toHaveText("4 слоя включено");
+  await expect(page.locator("[data-active-layer]")).toContainText("01 Инфра");
+  for (const layer of [
+    "poi-metro",
+    "poi-schools",
+    "poi-kindergartens",
+    "poi-shops",
+  ]) {
+    await expect.poll(async () => layerVisibility(page, layer)).toBe("visible");
+  }
+  await expect.poll(async () => layerVisibility(page, "poi-parks")).toBe("none");
 
-  // Тумблер включает категорию целиком, затем выключает.
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator("[data-category-state]")).toHaveText(
-    "4 слоя · включено",
+  // Повторный выбор активного слота снимает группу целиком.
+  await option(page, "01 // Инфраструктура").click();
+  await expect(option(page, "01 // Инфраструктура")).toHaveAttribute(
+    "aria-selected",
+    "false",
   );
-  await expect
-    .poll(async () => layerVisibility(page, "poi-metro"))
-    .toBe("visible");
-
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
-  await expect(page.locator("[data-category-state]")).toHaveText(
-    "4 слоя · выключено",
-  );
-  await expect
-    .poll(async () => layerVisibility(page, "poi-metro"))
-    .toBe("none");
-
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator("[data-category-state]")).toHaveText(
-    "4 слоя · включено",
-  );
+  await expect(page.locator("[data-layer-state]")).toHaveText("выключено");
+  await expect(page.locator("[data-active-layer]")).toContainText("Активно: нет");
+  await expect.poll(async () => layerVisibility(page, "poi-metro")).toBe("none");
 });
 
-test("Зона: «10 мин» включает изохрону, повторное нажатие — выключает", async ({
+test("Капсула: 04 включает зону 10 мин, повторное нажатие — выключает", async ({
   page,
 }) => {
   await page.goto(`?building=${ID}`);
@@ -100,48 +100,79 @@ test("Зона: «10 мин» включает изохрону, повторн�
     timeout: 20_000,
   });
 
-  const ten = page.getByRole("tab", { name: "10 мин" });
+  const ten = option(page, "04 // Зона 10 мин");
   await expect(ten).toHaveAttribute("aria-selected", "false");
   await ten.click();
   await expect(ten).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("[data-iso-state]")).toContainText("10 мин");
+  await expect(page.locator("[data-iso-state]")).toHaveText("полигон 10 мин");
+  await expect(page.locator("[data-active-layer]")).toContainText("04 Зона 10");
 
   // Полигон изохроны реально попал в источник карты.
   await expect
-    .poll(
-      async () =>
-        page.evaluate(() => {
-          const map = (
-            window as unknown as {
-              __map?: { querySourceFeatures: (id: string) => unknown[] };
-            }
-          ).__map;
-          return map ? map.querySourceFeatures("isochrone").length : 0;
-        }),
-      { timeout: 20_000, intervals: [250] },
-    )
+    .poll(async () => isoFeatures(page), { timeout: 20_000, intervals: [250] })
+    .toBeGreaterThan(0);
+
+  // Переключение внутри группы зон: 03 снимает 04.
+  await option(page, "03 // Зона 5 мин").click();
+  await expect(option(page, "03 // Зона 5 мин")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(ten).toHaveAttribute("aria-selected", "false");
+  await expect(page.locator("[data-iso-state]")).toHaveText("полигон 5 мин");
+  await expect
+    .poll(async () => isoFeatures(page), { timeout: 20_000, intervals: [250] })
     .toBeGreaterThan(0);
 
   // Повторное нажатие снимает зону.
-  await ten.click();
-  await expect(ten).toHaveAttribute("aria-selected", "false");
-  await expect(page.locator("[data-iso-state]")).toHaveText(
-    "зона пешком не выбрана",
+  await option(page, "03 // Зона 5 мин").click();
+  await expect(option(page, "03 // Зона 5 мин")).toHaveAttribute(
+    "aria-selected",
+    "false",
   );
+  await expect(page.locator("[data-iso-state]")).toHaveText("выключено");
   await expect
-    .poll(
-      async () =>
-        page.evaluate(() => {
-          const map = (
-            window as unknown as {
-              __map?: { querySourceFeatures: (id: string) => unknown[] };
-            }
-          ).__map;
-          return map ? map.querySourceFeatures("isochrone").length : 0;
-        }),
-      { timeout: 20_000, intervals: [250] },
-    )
+    .poll(async () => isoFeatures(page), { timeout: 20_000, intervals: [250] })
     .toBe(0);
+});
+
+test("Капсула: ←/→ и Home/End ведут выбор по слотам", async ({ page }) => {
+  await page.goto("./");
+  const infra = option(page, "01 // Инфраструктура");
+  await expect(infra).toBeVisible();
+
+  // Клик по 01 — фокус на слоте; стрелка вправо ведёт к соседнему 02.
+  await infra.click();
+  await expect(infra).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(option(page, "02 // Среда и риски")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(infra).toHaveAttribute("aria-selected", "false");
+
+  await page.keyboard.press("End");
+  await expect(option(page, "05 // Зона 15 мин")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.locator("[data-active-layer]")).toContainText(
+    "02 Среда · 05 Зона 15",
+  );
+
+  await page.keyboard.press("Home");
+  await expect(option(page, "01 // Инфраструктура")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  // Слои и зона — независимые группы: зона 15 остаётся включённой.
+  await expect(option(page, "05 // Зона 15 мин")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.locator("[data-active-layer]")).toContainText(
+    "01 Инфра · 05 Зона 15",
+  );
 });
 
 test("Маршруты: при выборе дома нет запросов data/routes", async ({ page }) => {
