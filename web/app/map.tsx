@@ -5863,6 +5863,7 @@ export default function Map() {
         building={view === "brief" ? selected : null}
         onClose={closeBrief}
         onOpenReport={openReport}
+        onSnap={syncSheetPadding}
         contour={contour}
         onContourChange={setContour}
       />
