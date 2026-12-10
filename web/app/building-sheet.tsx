@@ -16,6 +16,7 @@ import {
 } from "./report-model";
 import type { SelectedBuilding } from "./report-model";
 import Spine from "./spine";
+import methodology from "../config/methodology.json";
 
 // Реэкспорт контракта дома: map.tsx импортирует типы и порог отсюда,
 // поэтому точки импорта не меняются.
@@ -436,7 +437,7 @@ export default function BuildingSheet({
               >
                 <Spine
                   id={String(building.id)}
-                  version={compactInfo ? "v2" : "v1"}
+                  version={compactInfo ? methodology.version : "v1"}
                   tone="light"
                 />
               </div>

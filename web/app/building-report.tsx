@@ -15,6 +15,7 @@ import {
   shareUrlForReport,
 } from "./report-model";
 import type { CompactReason, ReportFactor, SelectedBuilding } from "./report-model";
+import methodology from "../config/methodology.json";
 
 // P3: инженерный отчёт. Визуал локальный (палитра/типографика), globals.css
 // не трогаем. Цифры и тексты — только из buildReportModel.
@@ -404,7 +405,7 @@ export default function BuildingReport({
               </span>
               <Spine
                 id={String(building.id)}
-                version={model.compact ? "v2" : "v1"}
+                version={model.compact ? methodology.version : "v1"}
                 tone="dark"
               />
             </div>
@@ -855,6 +856,20 @@ export default function BuildingReport({
                 <li>config/scoring.json</li>
               </ul>
             </Section>
+
+            {/* Методика подписана как данные: имя, версия, дата и честный
+                статус — собственная эвристика, не международный стандарт. */}
+            <div
+              data-testid="report-methodology"
+              className="mt-4 border-t pt-3 text-[10px] leading-relaxed"
+              style={{ borderColor: HAIRLINE, color: MUTED }}
+            >
+              <p>
+                {methodology.name} · методика {methodology.version} ·{" "}
+                {methodology.date} · {methodology.status}
+              </p>
+              <p className="mt-1">{methodology.disclaimer}</p>
+            </div>
 
             <p
               data-testid="report-disclaimer"

@@ -23,7 +23,7 @@ export default function Spine({
   tone,
 }: {
   id: string;
-  version: "v1" | "v2";
+  version: string;
   tone: "light" | "dark";
 }) {
   return (

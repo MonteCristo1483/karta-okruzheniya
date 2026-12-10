@@ -27,6 +27,7 @@ import { ICON_PATHS, type IconKey } from "./icons";
 import { MAP_FOG } from "./theme";
 import type { Theme } from "./theme";
 import { shareUrlForReport } from "./report-model";
+import methodology from "../config/methodology.json";
 
 // Пути относительные — статический экспорт живёт в подпапке
 // basePath (/karta-okruzheniya на GitHub Pages).
@@ -5635,7 +5636,7 @@ export default function Map() {
         // Версия методики — мелким моно в углу плашки: цифры не должны
         // читаться как «стандарт», это собственная эвристика v2.
         const version = document.createElement("span");
-        version.textContent = "v2";
+        version.textContent = methodology.version;
         version.style.cssText = [
           "flex: 0 0 auto",
           "font-size: 9px",
