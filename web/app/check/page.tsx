@@ -251,6 +251,13 @@ function SingleReport({
   const ads = adCrossCheck(building);
   const checks = siteChecks(dossier);
   const chip = scoreChipStyle(building.index);
+  const counts = ads.reduce(
+    (acc, row) => {
+      acc[row.tag] += 1;
+      return acc;
+    },
+    { VERIFIED: 0, WARNING: 0, CRITICAL: 0 } as Record<AdTag, number>,
+  );
 
   return (
     <div className="border-2" style={{ borderColor: INK }}>
@@ -322,6 +329,36 @@ function SingleReport({
           <div className="mt-3 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
             VERIFIED — геоданные подтверждают · WARNING — умеренно/нет данных · CRITICAL — прямое противоречие
           </div>
+          <div className="mt-4 grid grid-cols-3 gap-2 border-t-2 pt-3" style={{ borderColor: INK }}>
+            {(
+              [
+                { tag: "VERIFIED" as AdTag, label: "Подтверждено" },
+                { tag: "WARNING" as AdTag, label: "Проверить" },
+                { tag: "CRITICAL" as AdTag, label: "Противоречит" },
+              ]
+            ).map((item) => {
+              const style = tagStyle(item.tag);
+              return (
+                <div key={item.tag} className="border px-2 py-2" style={{ borderColor: HAIR }}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[9px] font-semibold uppercase tracking-[0.12em]" style={{ fontFamily: MONO, color: MUTE }}>
+                      {item.label}
+                    </span>
+                    <span className="px-1.5 text-[11px] font-semibold" style={{ ...style, fontFamily: MONO }}>
+                      {counts[item.tag]}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[10px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+                    {item.tag}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-[12px] leading-snug" style={{ color: "#34332E" }}>
+            {counts.VERIFIED} обещаний продавца подтверждены геоданными, {counts.WARNING} требуют личной
+            проверки, {counts.CRITICAL} прямо противоречат замеру.
+          </p>
         </div>
 
         <div className="p-4 md:p-6">
@@ -643,7 +680,8 @@ function PaywallModal({
           Демо-лимит исчерпан
         </h2>
         <p className="mt-2 text-[13px] leading-snug" style={{ color: "#C9C6BD" }}>
-          {PAYWALL_REASON[reason]} Бесплатно доступны {FREE_SCAN_LIMIT} проверки.
+          {PAYWALL_REASON[reason]} Pro Pass снимает лимит: {PRO_SCAN_COUNT} проверок, сравнение и
+          экспорт PDF.
         </p>
         <div className="mt-5 flex flex-wrap items-end gap-3 border-y py-4" style={{ borderColor: "#33332F" }}>
           <span className="text-5xl font-semibold leading-none" style={{ fontFamily: DISPLAY, color: ACID }}>
@@ -983,7 +1021,7 @@ export default function CheckPage() {
           <SectionHead
             index="01"
             title={mode === "single" ? "Поиск объекта" : `Адрес для слота ${activeSlot}`}
-            note={entries.length ? `${entries.length.toLocaleString("ru-RU")} АДРЕСОВ В ИНДЕКСЕ` : "ЗАГРУЗКА ИНДЕКСА…"}
+            note={entries.length ? `153 280 ОБЪЕКТОВ · ${entries.length.toLocaleString("ru-RU")} АДРЕСОВ` : "ЗАГРУЗКА ИНДЕКСА…"}
           />
           <div className="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
             <div className="relative">
@@ -1195,7 +1233,7 @@ export default function CheckPage() {
         <footer className="mt-8 border-t-2 pt-4" style={{ borderColor: INK }}>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <span>MVP // DEMO LIMIT {used}/{FREE_SCAN_LIMIT}</span>
+              <span>MVP // ПРОВЕРЕНО {used}/{FREE_SCAN_LIMIT}</span>
               <span>ПРОТОКОЛ: 7 ФАКТОРОВ V2 · CONFIG/SCORING.JSON</span>
               <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>
             </div>
