@@ -145,7 +145,7 @@ type DistrictManifest = {
   districts: DistrictEntry[];
 };
 
-// Сводка района для плашки: медиана индекса и число домов.
+// Сводка района для плашки: медиана индекса, доля домов с индексом ≥7 и число домов.
 type DistrictSummary = DistrictEntry & {
   homes: number;
   homesV2: number;
@@ -153,6 +153,8 @@ type DistrictSummary = DistrictEntry & {
   mean: number;
   p25: number;
   p75: number;
+  share7: number | null;
+  share5: number | null;
   status: string;
 };
 
@@ -3150,12 +3152,13 @@ export default function Map() {
           throw new Error("Манифест районов пуст или повреждён");
         }
         districts = manifest.districts;
-        // Сводка медиан — только для плашек: без неё карта работает как раньше.
+        // Сводка районов — только для плашек: без неё карта работает как раньше.
         try {
-          const summary = (await fetchJson(
-            DISTRICTS_SUMMARY_URL,
-          )) as DistrictSummary[];
-          if (Array.isArray(summary)) districtSummaries = summary;
+          const payload = await fetchJson(DISTRICTS_SUMMARY_URL);
+          const list = Array.isArray(payload)
+            ? payload
+            : (payload as { districts?: unknown })?.districts;
+          if (Array.isArray(list)) districtSummaries = list as DistrictSummary[];
         } catch (e) {
           console.warn("Сводка районов не загрузилась:", e);
         }
@@ -5569,15 +5572,18 @@ export default function Map() {
       };
 
       const makePlateEl = (d: DistrictSummary): HTMLButtonElement => {
-        const ok = d.status === "ok" && Number.isFinite(d.median);
-        const medianText = ok ? d.median.toFixed(1) : "нет данных";
+        const ok = d.status === "ok"
+          && Number.isFinite(d.median)
+          && Number.isFinite(d.share7);
+        const shareText = ok ? `${Math.round(d.share7 as number)}%` : null;
+        const medianText = ok ? (d.median as number).toFixed(1) : null;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.dataset.testid = "district-plate";
         btn.dataset.districtId = String(d.id);
         btn.setAttribute("aria-label", ok
-          ? `Район ${d.name}, медиана индекса ${medianText} из 10, ${d.homesV2} домов`
-          : `Район ${d.name}, медиана индекса нет данных, ${d.homesV2} домов`);
+          ? `Район ${d.name}, ${shareText} домов с индексом ≥7 из 10, медиана ${medianText}, ${d.homesV2} домов`
+          : `Район ${d.name}, нет данных, ${d.homesV2} домов`);
         btn.style.cssText = [
           "pointer-events: auto",
           "display: flex",
@@ -5622,32 +5628,56 @@ export default function Map() {
           "max-width: 132px",
         ].join(";");
 
+        const head = document.createElement("span");
+        head.style.cssText =
+          "display: flex; align-items: baseline; justify-content: space-between; gap: 8px;";
+
+        // Версия методики — мелким моно в углу плашки: цифры не должны
+        // читаться как «стандарт», это собственная эвристика v2.
+        const version = document.createElement("span");
+        version.textContent = "v2";
+        version.style.cssText = [
+          "flex: 0 0 auto",
+          "font-size: 9px",
+          "font-weight: 500",
+          "letter-spacing: 0.08em",
+          "color: rgba(11, 11, 11, 0.35)",
+        ].join(";");
+
+        head.append(name, version);
+
         const valueRow = document.createElement("span");
         valueRow.style.cssText =
           "display: flex; align-items: baseline; gap: 3px;";
-        const value = document.createElement("span");
         if (ok) {
-          value.textContent = medianText;
-          value.style.cssText =
-            "font-size: 16px; font-weight: 600; color: #0b0b0b; letter-spacing: -0.02em;";
-          const of = document.createElement("span");
-          of.textContent = "из 10";
-          of.style.cssText =
+          // Главное число плашки — доля домов с индексом ≥7: она отвечает
+          // «много ли здесь хороших дворов», медиана уходит во вторую строку.
+          const share = document.createElement("span");
+          share.textContent = shareText;
+          share.style.cssText =
+            "font-size: 17px; font-weight: 600; color: #0b0b0b; letter-spacing: -0.02em;";
+          const threshold = document.createElement("span");
+          threshold.textContent = "≥7";
+          threshold.style.cssText =
             "font-size: 9px; font-weight: 500; color: rgba(11, 11, 11, 0.45);";
-          valueRow.append(value, of);
+          valueRow.append(share, threshold);
+
+          const median = document.createElement("span");
+          median.textContent =
+            `медиана ${medianText} · ${d.homesV2} ${homesLabel(d.homesV2)}`;
+          median.style.cssText =
+            "font-size: 10px; font-weight: 500; color: rgba(11, 11, 11, 0.45);";
+
+          body.append(head, valueRow, median);
         } else {
-          value.textContent = medianText;
-          value.style.cssText =
+          const empty = document.createElement("span");
+          empty.textContent = "нет данных";
+          empty.style.cssText =
             "font-size: 10px; font-weight: 600; color: rgba(11, 11, 11, 0.45);";
-          valueRow.append(value);
+          valueRow.append(empty);
+          body.append(head, valueRow);
         }
 
-        const homes = document.createElement("span");
-        homes.textContent = `${d.homesV2} ${homesLabel(d.homesV2)}`;
-        homes.style.cssText =
-          "font-size: 9px; font-weight: 500; color: rgba(11, 11, 11, 0.45);";
-
-        body.append(name, valueRow, homes);
         btn.append(tick, body);
         btn.addEventListener("click", (event) => {
           event.stopPropagation();

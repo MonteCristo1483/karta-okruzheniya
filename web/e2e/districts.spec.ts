@@ -10,11 +10,16 @@ type DistrictSummary = {
   name: string;
   bbox: [number, number, number, number];
   homesV2: number;
+  share7: number | null;
+  status: string;
 };
 
-const SUMMARY = JSON.parse(
+const PARSED = JSON.parse(
   readFileSync(resolve(process.cwd(), "public", "districts-summary.json"), "utf8"),
-) as DistrictSummary[];
+) as DistrictSummary[] | { districts: DistrictSummary[] };
+const SUMMARY: DistrictSummary[] = Array.isArray(PARSED)
+  ? PARSED
+  : PARSED.districts;
 
 const CENTER: [number, number] = [37.62, 55.76];
 
@@ -48,6 +53,21 @@ test("Районы: плашки медианы на z12, перелёт по к
     .toBeGreaterThanOrEqual(5);
   const count = await plates.count();
   expect(count, "плашек не больше 12").toBeLessThanOrEqual(12);
+
+  // Плашка показывает долю домов с индексом ≥7: «≥7» и число 0..100 рядом.
+  const plateTexts = await plates.allTextContents();
+  const sharePlates = plateTexts.filter((text) => text.includes("≥7"));
+  expect(sharePlates.length, "на плашках есть пометка ≥7").toBeGreaterThan(0);
+  for (const text of sharePlates) {
+    // Текст плашки: «<район>v2<доля>%≥7медиана …». Долю берём из префикса
+    // перед «≥7», чтобы «v2» не приклеилась к числу.
+    const before = text.slice(0, text.indexOf("≥7"));
+    const match = before.match(/v2(\d{1,3})%$/);
+    expect(match, `доля с пометкой ≥7 в «${text}»`).toBeTruthy();
+    const number = Number(match![1]);
+    expect(number, `доля 0..100 в «${text}»`).toBeGreaterThanOrEqual(0);
+    expect(number, `доля 0..100 в «${text}»`).toBeLessThanOrEqual(100);
+  }
 
   const districtId = Number(await plates.first().getAttribute("data-district-id"));
   const district = SUMMARY.find((d) => d.id === districtId);

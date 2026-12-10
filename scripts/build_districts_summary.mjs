@@ -6,7 +6,8 @@
 //   web/public/data/buildings.pmtiles                 — z9..z14, layer "buildings",
 //                                                        props {index, address, height, year, breakdown}
 // Выход:
-//   web/public/districts-summary.json   — [{id,name,bbox,homes,homesV2,median,mean,p25,p75,status}]
+//   web/public/districts-summary.json   — {formulaVersion,generatedAt,
+//                                          districts:[{id,name,bbox,homes,homesV2,median,mean,p25,p75,share7,share5,status}]}
 //   web/public/district-outlines.geojson — FeatureCollection упрощённых контуров
 //
 // Правила:
@@ -15,6 +16,7 @@
 //   * район определяется point-in-polygon по центроиду (bbox-префильтр по 132 районам);
 //   * медиана/среднее/квартили считаются только по домам с v2-индексом, при homesV2 < 20 — null
 //     и status:"insufficient";
+//   * share7/share5 — доля v2-домов с индексом ≥7/≥5, целые проценты (0..100);
 //   * скоринг и config/scoring.json не участвуют.
 //
 // Запуск: node scripts/build_districts_summary.mjs
@@ -102,6 +104,8 @@ function readDistricts() {
       mean: null,
       p25: null,
       p75: null,
+      share7: null,
+      share5: null,
     });
   }
   return list;
@@ -298,6 +302,12 @@ function percentile(sorted, p) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo);
 }
 
+function shareAtLeast(values, threshold) {
+  if (!values.length) return null;
+  const hits = values.filter((v) => v >= threshold).length;
+  return Math.round((hits / values.length) * 100);
+}
+
 function finalize(districts) {
   for (const d of districts) {
     d.values.sort((a, b) => a - b);
@@ -306,9 +316,12 @@ function finalize(districts) {
       d.mean = round(d.values.reduce((s, v) => s + v, 0) / d.values.length);
       d.p25 = round(percentile(d.values, 0.25));
       d.p75 = round(percentile(d.values, 0.75));
+      d.share7 = shareAtLeast(d.values, 7);
+      d.share5 = shareAtLeast(d.values, 5);
       d.status = "ok";
     } else {
       d.median = d.mean = d.p25 = d.p75 = null;
+      d.share7 = d.share5 = null;
       d.status = "insufficient";
     }
   }
@@ -586,10 +599,18 @@ const summary = districts.map((d) => ({
   mean: d.mean,
   p25: d.p25,
   p75: d.p75,
+  share7: d.share7,
+  share5: d.share5,
   status: d.status,
 }));
 
-fs.writeFileSync(OUT_SUMMARY, JSON.stringify(summary) + "\n");
+const summaryDoc = {
+  formulaVersion: "v2",
+  generatedAt: new Date().toISOString(),
+  districts: summary,
+};
+
+fs.writeFileSync(OUT_SUMMARY, JSON.stringify(summaryDoc) + "\n");
 
 const outlines = buildOutlines(districts);
 fs.writeFileSync(OUT_OUTLINES, outlines.text + "\n");
@@ -632,8 +653,20 @@ if (overlaps.length) {
   console.log("overlap sample:", overlaps.slice(0, 5));
 }
 const nan = districts.filter((d) => d.median != null && (!Number.isFinite(d.median) || !Number.isFinite(d.mean)));
+const share7Values = districts.filter((d) => d.share7 != null).map((d) => d.share7);
+const share5Values = districts.filter((d) => d.share5 != null).map((d) => d.share5);
+const badShare = districts.filter(
+  (d) => d.homesV2 > 0 &&
+    (d.share7 == null || d.share5 == null ||
+      d.share7 < 0 || d.share7 > 100 || d.share5 < 0 || d.share5 > 100),
+);
 console.log("median range:", medians.length ? `${Math.min(...medians)}..${Math.max(...medians)}` : "n/a",
   "| non-finite:", nan.length);
+console.log("share7 range:", share7Values.length ? `${Math.min(...share7Values)}..${Math.max(...share7Values)}%` : "n/a",
+  "| share5 range:", share5Values.length ? `${Math.min(...share5Values)}..${Math.max(...share5Values)}%` : "n/a",
+  "| out of 0..100:", badShare.length);
+const byShare7 = districts.filter((d) => d.share7 != null).sort((a, b) => b.share7 - a.share7);
+console.log("top-5 by share7:", byShare7.slice(0, 5).map((d) => `${d.name} ${d.share7}% (${d.homesV2})`).join("; "));
 console.log("out of 2..9:", districts.filter((d) => d.median != null && (d.median < 2 || d.median > 9)).length);
 console.log("top-5 by median:", byMedian.slice(0, 5).map((d) => `${d.name} ${d.median} (${d.homesV2})`).join("; "));
 console.log("bottom-5 by median:", byMedian.slice(-5).reverse().map((d) => `${d.name} ${d.median} (${d.homesV2})`).join("; "));
@@ -647,6 +680,6 @@ console.log("summary bytes:", fileSize(OUT_SUMMARY),
   "| avg outline:", round(outlines.text.length / districts.length), "B");
 console.log("seconds:", round((Date.now() - t0) / 1000, 1));
 
-if (check.mismatch || nan.length || districts.some((d) => d.median != null && (d.median < 2 || d.median > 9))) {
+if (check.mismatch || nan.length || badShare.length || districts.some((d) => d.median != null && (d.median < 2 || d.median > 9))) {
   process.exitCode = 1;
 }
