@@ -750,6 +750,55 @@ export default function BuildingReport({
               )}
             </Section>
 
+            {model.greenNear !== null && (
+              <Section title="Зелень рядом" testId="report-green-near">
+                {model.greenNear.length > 0 ? (
+                  <>
+                    <ul>
+                      {model.greenNear.map((green, index) => (
+                        <li
+                          key={`${green.type}-${green.name ?? ""}-${index}`}
+                          className="flex items-baseline justify-between gap-3 border-b py-2"
+                          style={{ borderColor: HAIRLINE }}
+                        >
+                          <span
+                            className="min-w-0 text-sm leading-snug"
+                            style={{ color: INK }}
+                          >
+                            {green.name
+                              ? `${green.label} «${green.name}»`
+                              : green.label}
+                          </span>
+                          <span className="shrink-0 text-right">
+                            <span className="text-sm" style={{ color: INK }}>
+                              {Math.round(green.distance)} м
+                            </span>
+                            <span
+                              className="ml-2 text-[10px]"
+                              style={{ color: MUTED, fontFamily: MONO }}
+                            >
+                              {(green.area / 10000).toFixed(1)} га
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p
+                      className="mt-2 text-[10px] leading-relaxed"
+                      style={{ color: MUTED }}
+                    >
+                      тип определён по названию и форме полигона: в исходных
+                      данных OSM-теги не сохранены
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm" style={{ color: MUTED }}>
+                    В 600 м зелёных зон не нашли
+                  </p>
+                )}
+              </Section>
+            )}
+
             <Section title="Что проверить лично" testId="report-checks">
               <ul className="space-y-1.5">
                 {model.checks.map((check) => (

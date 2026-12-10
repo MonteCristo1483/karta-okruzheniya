@@ -19,6 +19,7 @@ import { ICON_PATHS, type IconKey } from "./icons";
 import { MAP_FOG } from "./theme";
 import type { Theme } from "./theme";
 import { shareUrlForReport } from "./report-model";
+import type { GreenNear } from "./report-model";
 
 // Пути относительные — статический экспорт живёт в подпапке
 // basePath (/karta-okruzheniya на GitHub Pages).
@@ -947,6 +948,138 @@ function footprintAreaM2(geom: Geometry): number {
     return geom.coordinates.reduce((acc, poly) => acc + polygonArea(poly), 0);
   }
   return 0;
+}
+
+// --- «Зелень рядом»: честная эвристика ------------------------------------
+// В basemap.pmtiles у слоя green остались только layer/class/name; исходные
+// OSM-теги потеряны. Тип объекта выводим из class, названия и формы полигона,
+// а в отчёте прямо помечаем это сноской.
+const GREEN_NEAR_RADIUS_M = 600;
+const GREEN_NEAR_LIMIT = 6;
+
+function greenLocalProjector(center: LonLatPair): (p: LonLatPair) => LonLatPair {
+  const [lon0, lat0] = center;
+  const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+  return ([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * 111320];
+}
+
+function greenPolygonRings(geom: Geometry): LonLatPair[][][] {
+  if (geom.type === "Polygon") return [geom.coordinates as LonLatPair[][]];
+  if (geom.type === "MultiPolygon") return geom.coordinates as unknown as LonLatPair[][][];
+  return [];
+}
+
+function ringPerimeterM(ring: LonLatPair[]): number {
+  if (ring.length < 2) return 0;
+  const project = greenLocalProjector(ring[0]);
+  let perimeter = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [ax, ay] = project(ring[i]);
+    const [bx, by] = project(ring[i + 1]);
+    perimeter += Math.hypot(bx - ax, by - ay);
+  }
+  return perimeter;
+}
+
+/** Вытянутость: perimeter² / (4π·площадь). Круг ≈ 1, полоса заметно больше. */
+function greenElongation(geom: Geometry, areaM2: number): number {
+  if (areaM2 <= 0) return 0;
+  let perimeter = 0;
+  for (const rings of greenPolygonRings(geom)) {
+    if (rings[0]) perimeter += ringPerimeterM(rings[0]);
+  }
+  return (perimeter * perimeter) / (4 * Math.PI * areaM2);
+}
+
+/** Расстояние от дома до ближайшей точки полигона; внутри зелени — 0. */
+function distanceToGreenM(geom: Geometry, center: LonLatPair): number {
+  const project = greenLocalProjector(center);
+  const insideRing = (ring: LonLatPair[]): boolean => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = project(ring[i]);
+      const [xj, yj] = project(ring[j]);
+      if (
+        (yi > 0) !== (yj > 0) &&
+        0 < ((xj - xi) * -yi) / (yj - yi) + xi
+      ) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  };
+  let best = Infinity;
+  for (const rings of greenPolygonRings(geom)) {
+    if (!rings.length) continue;
+    const outer = rings[0];
+    const inHole = rings
+      .slice(1)
+      .some((hole) => hole.length >= 4 && insideRing(hole));
+    if (outer.length >= 4 && insideRing(outer) && !inHole) return 0;
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length - 1; i++) {
+        const [ax, ay] = project(ring[i]);
+        const [bx, by] = project(ring[i + 1]);
+        const abx = bx - ax;
+        const aby = by - ay;
+        const len2 = abx * abx + aby * aby;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, -(ax * abx + ay * aby) / len2)) : 0;
+        const d = Math.hypot(ax + t * abx, ay + t * aby);
+        if (d < best) best = d;
+      }
+    }
+  }
+  return best;
+}
+
+function greenLocalBBox(
+  geom: Geometry,
+  center: LonLatPair,
+): [number, number, number, number] {
+  const project = greenLocalProjector(center);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const rings of greenPolygonRings(geom)) {
+    for (const ring of rings) {
+      for (const point of ring) {
+        const [x, y] = project(point);
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+    }
+  }
+  return [minX, minY, maxX, maxY];
+}
+
+function classifyGreen(
+  props: BasemapProps,
+  areaM2: number,
+  elongation: number,
+): { type: GreenNear["type"]; label: string } | null {
+  const hectares = areaM2 / 10000;
+  const name = typeof props.name === "string" ? props.name.trim() : "";
+  const lower = name.toLowerCase();
+  if (props.class === "wood") {
+    return { type: "wood", label: hectares >= 50 ? "Лесопарк" : "Роща" };
+  }
+  if (lower.includes("бульвар")) return { type: "boulevard", label: "Бульвар" };
+  if (lower.includes("сквер")) return { type: "square", label: "Сквер" };
+  if (lower.includes("парк")) return { type: "park", label: "Парк" };
+  if (name) {
+    return hectares >= 10
+      ? { type: "park", label: "Парк" }
+      : { type: "square", label: "Сквер" };
+  }
+  if (elongation > 3.5 && hectares < 10) {
+    return { type: "boulevard", label: "Бульвар" };
+  }
+  if (hectares >= 10) return { type: "park", label: "Парк (безымянный)" };
+  if (hectares >= 0.5) return { type: "yard", label: "Озеленение" };
+  return null;
 }
 
 function geometrySignature(geom: Geometry): string {
@@ -5891,6 +6024,117 @@ export default function Map() {
         );
 
       // Общая логика выбора: клик по зданию и открытие по ?building=<osm_id>.
+      // Зелень вокруг дома: querySourceFeatures по загруженным тайлам basemap.
+      // Ждём idle/догрузку источника: в момент выбора тайлы z14 ещё могут ехать.
+      const collectGreenNear = (center: [number, number]): GreenNear[] => {
+        if (!map) return [];
+        const candidates: {
+          green: GreenNear;
+          box: [number, number, number, number];
+          key: string;
+        }[] = [];
+        for (const feature of map.querySourceFeatures("basemap", {
+          sourceLayer: "green",
+        })) {
+          const props = (feature.properties ?? {}) as BasemapProps;
+          if (props.layer !== "green") continue;
+          const geometry = feature.geometry;
+          if (
+            !geometry ||
+            (geometry.type !== "Polygon" && geometry.type !== "MultiPolygon")
+          ) {
+            continue;
+          }
+          const area = footprintAreaM2(geometry);
+          if (!(area > 0)) continue;
+          const distance = distanceToGreenM(geometry, center);
+          if (!Number.isFinite(distance) || distance > GREEN_NEAR_RADIUS_M) {
+            continue;
+          }
+          const classified = classifyGreen(
+            props,
+            area,
+            greenElongation(geometry, area),
+          );
+          if (!classified) continue;
+          const name =
+            typeof props.name === "string" && props.name.trim()
+              ? props.name.trim()
+              : undefined;
+          candidates.push({
+            green: {
+              type: classified.type,
+              label: classified.label,
+              ...(name ? { name } : {}),
+              distance: Math.round(distance),
+              area: Math.round(area),
+            },
+            box: greenLocalBBox(geometry, center),
+            key: `${classified.type}|${name?.toLowerCase() ?? ""}`,
+          });
+        }
+        // Крупные полигоны tippecanoe режет по границам тайлов: куски одного
+        // объекта с пересекающимися bbox склеиваем, оставляя крупнейший.
+        const kept: typeof candidates = [];
+        for (const candidate of candidates.sort(
+          (a, b) => b.green.area - a.green.area,
+        )) {
+          const duplicate = kept.some(
+            (other) =>
+              other.key === candidate.key &&
+              !(
+                candidate.box[2] < other.box[0] ||
+                candidate.box[0] > other.box[2] ||
+                candidate.box[3] < other.box[1] ||
+                candidate.box[1] > other.box[3]
+              ),
+          );
+          if (!duplicate) kept.push(candidate);
+        }
+        return kept
+          .map((candidate) => candidate.green)
+          .sort((a, b) => a.distance - b.distance)
+          .slice(0, GREEN_NEAR_LIMIT);
+      };
+
+      const scheduleGreenNear = (
+        id: number,
+        center: [number, number],
+        token: number,
+      ) => {
+        if (!map || token !== captureToken || selectedId !== id) return;
+        let settled = false;
+        let timer = 0;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          if (map) {
+            map.off("sourcedata", run);
+            map.off("idle", run);
+          }
+          window.clearTimeout(timer);
+        };
+        const run = () => {
+          if (settled) return;
+          if (!map || token !== captureToken || selectedId !== id) {
+            finish();
+            return;
+          }
+          if (!map.isSourceLoaded("basemap")) return;
+          finish();
+          const current = selectedRef.current;
+          if (!current || current.id !== id) return;
+          updateSelected({
+            ...current,
+            greenNear: collectGreenNear(center),
+          });
+        };
+        map.once("idle", run);
+        map.on("sourcedata", run);
+        // Страховка, если idle уже прошёл: источник всё равно проверим.
+        timer = window.setTimeout(run, 2500);
+      };
+
       const selectById = (
         id: number,
         clickedFeature?: maplibregl.GeoJSONFeature,
@@ -6040,6 +6284,7 @@ export default function Map() {
         writeUrl(openView, id);
         routesRef.current = routesCacheRef.current[id] ?? null;
         rebuildOverlays(next, visibleRef.current);
+        scheduleGreenNear(id, center, token);
         // ROUTES-OFF: маршруты не грузим; вместо них — изохрона 5/10/15.
 
         setGlow(center);

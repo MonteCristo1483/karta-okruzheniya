@@ -37,6 +37,22 @@ export type Percentiles = Partial<
   Record<"road" | "railway" | "construction" | "industrial", number>
 >;
 
+export type GreenNearType = "wood" | "boulevard" | "square" | "park" | "yard";
+
+/**
+ * Зелёный объект в 600 м от дома. В подложке нет исходных OSM-тегов, поэтому
+ * type/label — эвристика по class, названию и форме полигона.
+ */
+export type GreenNear = {
+  type: GreenNearType;
+  label: string;
+  name?: string;
+  /** Расстояние от дома до ближайшей точки полигона, метры. */
+  distance: number;
+  /** Площадь полигона, м². */
+  area: number;
+};
+
 export type SelectedBuilding = {
   id: number;
   index: number | null;
@@ -61,6 +77,8 @@ export type SelectedBuilding = {
    * подряд, каждое отдельным элементом массива. null — контура нет.
    */
   footprint?: [number, number][][] | null;
+  /** Зелень в 600 м; undefined/null — ещё не собрана. */
+  greenNear?: GreenNear[] | null;
 };
 
 // Публичный адрес статического экспорта на GitHub Pages (basePath из next.config).
@@ -340,6 +358,8 @@ export type ReportModel = {
   hiddenCount: number;
   checks: string[];
   percentileLine: string | null;
+  /** Зелень в 600 м; null — для дома ещё не собрана. */
+  greenNear: GreenNear[] | null;
 };
 
 export function buildReportModel(b: SelectedBuilding): ReportModel {
@@ -559,5 +579,6 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
     hiddenCount,
     checks,
     percentileLine,
+    greenNear: b.greenNear ?? null,
   };
 }

@@ -114,3 +114,29 @@ test("Отчёт: корешок карточки и отчёта совпада
     (await report.getByTestId("spine").textContent())?.trim() ?? "";
   expect(reportText).toBe(cardText);
 });
+
+// «Зелень рядом»: список зелени в 600 м, тип — эвристика по имени и форме.
+test("Отчёт: «Зелень рядом» — пункт с типом, расстояние и сноска", async ({
+  page,
+}) => {
+  await page.goto("?building=28121119&view=report");
+
+  const report = reportDialog(page);
+  await expect(report).toBeVisible({ timeout: 15_000 });
+
+  const green = report.getByTestId("report-green-near");
+  await expect(green).toBeVisible({ timeout: 20_000 });
+  await expect(green.getByText("Зелень рядом")).toBeVisible();
+  await expect(
+    green
+      .locator("li")
+      .filter({ hasText: /Парк|Сквер|Бульвар|Озеленение|Роща|Лесопарк/ })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    green.getByText(
+      "тип определён по названию и форме полигона: в исходных данных OSM-теги не сохранены",
+    ),
+  ).toBeVisible();
+});
+
