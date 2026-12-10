@@ -51,6 +51,11 @@ export type GreenNear = {
   distance: number;
   /** Площадь полигона, м². */
   area: number;
+  /**
+   * Зум тайлов, из которых прочитана зелень (каскад 14→11, для отладки).
+   * Меньше 14 — контуры упрощены, об этом честно пишем в отчёте.
+   */
+  sourceZoom?: number;
 };
 
 export type SelectedBuilding = {

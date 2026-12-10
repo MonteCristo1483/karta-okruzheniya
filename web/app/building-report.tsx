@@ -750,9 +750,12 @@ export default function BuildingReport({
               )}
             </Section>
 
-            {model.greenNear !== null && (
-              <Section title="Зелень рядом" testId="report-green-near">
-                {model.greenNear.length > 0 ? (
+            <Section title="Зелень рядом" testId="report-green-near">
+              {model.greenNear === null ? (
+                <p className="text-sm" style={{ color: MUTED }}>
+                  Недостаточно данных о зелени
+                </p>
+              ) : model.greenNear.length > 0 ? (
                   <>
                     <ul>
                       {model.greenNear.map((green, index) => (
@@ -790,14 +793,23 @@ export default function BuildingReport({
                       тип определён по названию и форме полигона: в исходных
                       данных OSM-теги не сохранены
                     </p>
+                    {model.greenNear.some(
+                      (green) => (green.sourceZoom ?? 14) < 14,
+                    ) && (
+                      <p
+                        className="mt-1 text-[10px] leading-relaxed"
+                        style={{ color: MUTED }}
+                      >
+                        контуры упрощены на мелком масштабе
+                      </p>
+                    )}
                   </>
-                ) : (
-                  <p className="text-sm" style={{ color: MUTED }}>
-                    В 600 м зелёных зон не нашли
-                  </p>
-                )}
-              </Section>
-            )}
+              ) : (
+                <p className="text-sm" style={{ color: MUTED }}>
+                  В 600 м зелёных зон не нашли
+                </p>
+              )}
+            </Section>
 
             <Section title="Что проверить лично" testId="report-checks">
               <ul className="space-y-1.5">
