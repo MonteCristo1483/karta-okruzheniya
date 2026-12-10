@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import BuildingPortrait from "./building-portrait";
 import Spine from "./spine";
@@ -22,6 +22,9 @@ const BG = "#050505";
 const INK = "#F5F5F5";
 const MUTED = "#8A8A8A";
 const LIME = "#C0FE04";
+// Бумага — цвет данных в отчёте: значения факторов и числа. Лайм остаётся
+// только числу индекса и primary CTA.
+const PAPER = "#faf4ea";
 const HAIRLINE = "#242424";
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
 const DISPLAY = "var(--font-display-src, 'Unbounded', system-ui, sans-serif)";
@@ -33,17 +36,13 @@ const DATA_SOURCE = "OSM · data.mos.ru · ГИС ЖКХ";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// Появление: 480 мс fade + лёгкий scale; при reduced-motion — сразу.
-const ANIMATION_CSS = `
-@keyframes bld-report-in {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
-}
-.bld-report-panel { animation: bld-report-in 480ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
-@media (prefers-reduced-motion: reduce) {
-  .bld-report-panel { animation: none; }
-}
-`;
+// Морф отчёт ↔ карточка: документ разворачивается из прямоугольника карточки
+// (clip-path по её rect) и сворачивается обратно. 340 мс на открытие,
+// 260 мс на закрытие; при reduced-motion — обычное появление.
+const MORPH_OPEN_MS = 340;
+const MORPH_CLOSE_MS = 260;
+
+type SheetRect = { top: number; left: number; width: number; height: number };
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
@@ -124,7 +123,7 @@ function FactorRow({ factor }: { factor: ReportFactor }) {
       <div
         className="shrink-0 text-sm font-semibold"
         style={{
-          color: amount !== null && amount > 0.005 ? LIME : INK,
+          color: amount !== null && amount > 0.005 ? PAPER : INK,
         }}
       >
         {value}
@@ -149,7 +148,7 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
         {value !== null ? (
           <span
             className="shrink-0 text-[11px] font-semibold"
-            style={{ color: reason.tone === "good" ? LIME : MUTED }}
+            style={{ color: reason.tone === "good" ? PAPER : MUTED }}
           >
             {value.toFixed(2)}
           </span>
@@ -173,7 +172,8 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
               className="h-full"
               style={{
                 width: `${pct}%`,
-                backgroundColor: reason.tone === "good" ? LIME : MUTED,
+                backgroundColor:
+                  reason.tone === "good" ? "rgba(250,244,234,0.65)" : MUTED,
               }}
             />
           </div>
@@ -209,16 +209,82 @@ export default function BuildingReport({
   building,
   onClose,
   onShare,
+  originRect = null,
 }: {
   building: SelectedBuilding;
   onClose: () => void;
   onShare: () => Promise<boolean> | boolean;
+  originRect?: SheetRect | null;
 }) {
   const model = buildReportModel(building);
   const silhouette = model.silhouette;
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [shareState, setShareState] = useState<"idle" | "ok" | "fail">("idle");
+  const closingRef = useRef(false);
+
+  // Морф возможен только если известен rect карточки и пользователь не просил
+  // меньше движения. Иначе отчёт просто появляется целиком.
+  const canMorph =
+    originRect !== null &&
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const [morph, setMorph] = useState<"start" | "open" | "closing">(
+    canMorph ? "start" : "open",
+  );
+
+  useEffect(() => {
+    if (morph !== "start") return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setMorph("open"));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [morph]);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    if (!canMorph) {
+      onClose();
+      return;
+    }
+    closingRef.current = true;
+    setMorph("closing");
+    window.setTimeout(onClose, MORPH_CLOSE_MS);
+  }, [canMorph, onClose]);
+
+  // Esc обрабатываем на capture: морф закрытия должен успеть проиграться,
+  // поэтому событие не доходит до оконного обработчика карты.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      requestClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [requestClose]);
+
+  // inset по rect карточки в координатах вьюпорта (панель fixed inset-0).
+  const originInset = (() => {
+    if (!originRect || typeof window === "undefined") return null;
+    const right = Math.max(
+      0,
+      window.innerWidth - originRect.left - originRect.width,
+    );
+    const bottom = Math.max(
+      0,
+      window.innerHeight - originRect.top - originRect.height,
+    );
+    return `inset(${Math.round(originRect.top)}px ${Math.round(right)}px ${Math.round(bottom)}px ${Math.round(originRect.left)}px)`;
+  })();
+  const morphed = morph === "open";
+  const morphMs = morph === "closing" ? MORPH_CLOSE_MS : MORPH_OPEN_MS;
 
   // Фокус: при открытии — на кнопку закрытия, при закрытии — обратно на
   // элемент, с которого открыли (если он ещё виден), иначе на страницу.
@@ -299,20 +365,30 @@ export default function BuildingReport({
       onKeyDown={trapFocus}
       className="bld-report-panel fixed inset-0 z-50 overflow-y-auto overscroll-contain"
       style={{
-        backgroundColor: BG,
+        backgroundColor: morphed ? BG : "#fffdf8",
         color: INK,
         fontFamily: MONO,
-        borderRadius: 0,
+        borderRadius: morphed ? 0 : 16,
         boxShadow: "none",
+        clipPath: morphed ? "inset(0px)" : originInset ?? undefined,
+        transition: canMorph
+          ? `clip-path ${morphMs}ms cubic-bezier(.2,.8,.2,1), background-color ${morphMs}ms cubic-bezier(.2,.8,.2,1), border-radius ${morphMs}ms cubic-bezier(.2,.8,.2,1)`
+          : undefined,
       }}
     >
-      <style>{ANIMATION_CSS}</style>
-
-      <header
+      <div
+        style={{
+          opacity: morphed ? 1 : 0,
+          transition: canMorph
+            ? `opacity ${morph === "closing" ? 160 : 220}ms cubic-bezier(.2,.8,.2,1) ${morph === "closing" ? 0 : 80}ms`
+            : undefined,
+        }}
+      >
+        <header
         className="sticky top-0 z-20 border-b"
         style={{
           backgroundColor: "rgba(5,5,5,0.9)",
-          borderColor: "rgba(192,254,4,0.5)",
+          borderColor: HAIRLINE,
           backdropFilter: "blur(10px)",
           WebkitBackdropFilter: "blur(10px)",
         }}
@@ -342,7 +418,7 @@ export default function BuildingReport({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Назад к карте"
               title="Назад к карте"
               className="flex items-center gap-1.5 border px-3 py-2 text-[12px] font-semibold"
@@ -361,7 +437,7 @@ export default function BuildingReport({
               onClick={() => void share()}
               className="border px-3 py-2 text-[12px] font-semibold"
               style={{
-                borderColor: LIME,
+                borderColor: HAIRLINE,
                 borderRadius: 2,
                 backgroundColor: BG,
                 color: INK,
@@ -372,7 +448,7 @@ export default function BuildingReport({
             <button
               ref={closeRef}
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Закрыть"
               className="shrink-0 border p-2"
               style={{
@@ -398,7 +474,7 @@ export default function BuildingReport({
             {shareState === "ok" ? (
               <div
                 className="text-[11px]"
-                style={{ color: LIME }}
+                style={{ color: PAPER }}
                 role="status"
               >
                 Ссылка на отчёт скопирована
@@ -538,7 +614,7 @@ export default function BuildingReport({
                     {checksum.bonusSum.toFixed(1)} − штрафы{" "}
                     {Math.abs(checksum.penaltySum).toFixed(1)} =
                   </span>
-                  <span style={{ color: LIME }}>
+                  <span style={{ color: PAPER }}>
                     {(checksum.actual ?? checksum.computed).toFixed(1)}
                   </span>
                   {checksumTone && <span>{checksumTone}</span>}
@@ -575,7 +651,7 @@ export default function BuildingReport({
                     <div>
                       <div
                         className="mb-1 text-[11px] uppercase tracking-[0.12em]"
-                        style={{ color: LIME }}
+                        style={{ color: MUTED }}
                       >
                         Плюсы
                       </div>
@@ -729,6 +805,7 @@ export default function BuildingReport({
             </p>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

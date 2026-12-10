@@ -2686,6 +2686,14 @@ export default function Map() {
     status: "idle" | "loading" | "error" | "far";
   } | null>(null);
   const [view, setView] = useState<ViewLevel>("map");
+  // Прямоугольник карточки в момент открытия отчёта: от него разворачивается
+  // документ и к нему сворачивается обратно. Считается до скрытия карточки.
+  const [originRect, setOriginRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
   // Splash: "show" → "fade" (карта готова или 2 с) → "gone".
   const [splash, setSplash] = useState<"show" | "fade" | "gone">("show");
@@ -2864,6 +2872,20 @@ export default function Map() {
   const openReport = () => {
     const id = selectedRef.current?.id ?? null;
     if (id === null) return;
+    // Карточка ещё в DOM (view=report её скроет): снимаем rect для морфа.
+    const rect = document
+      .getElementById("building-sheet")
+      ?.getBoundingClientRect();
+    setOriginRect(
+      rect
+        ? {
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+          }
+        : null,
+    );
     setView("report");
     writeUrl("report", id);
     syncSheetPadding();
@@ -5870,6 +5892,7 @@ export default function Map() {
       {view === "report" && selected && (
         <BuildingReport
           building={selected}
+          originRect={originRect}
           onClose={closeReport}
           onShare={shareSelectedReport}
         />
