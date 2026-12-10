@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 
-// Boot-смоук: страница отдаётся, поиск и полоса чипов слоёв на месте, данных
+// Boot-смоук: страница отдаётся, поиск и кассеты слоёв/зон на месте, данных
 // хватило, чтобы не показать fatal-баннер. Карта/WebGL не проверяются.
-test("Boot: страница, поиск, 7 чипов слоёв, нет fatal-баннера", async ({
+test("Boot: страница, поиск, кассеты слоёв и зон, нет fatal-баннера", async ({
   page,
 }) => {
   const response = await page.goto("./");
@@ -10,19 +10,19 @@ test("Boot: страница, поиск, 7 чипов слоёв, нет fatal-
 
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 
-  const chips = page.getByRole("checkbox");
-  await expect(chips).toHaveCount(7);
-  for (const label of [
-    "Школы",
-    "Сады",
-    "Парки",
-    "Метро",
-    "Магазины",
-    "Красные зоны",
-    "Маршруты",
-  ]) {
-    await expect(page.getByRole("checkbox", { name: label })).toBeVisible();
+  // Две ленты: категории слоёв (2) и зона пешком (3 времени).
+  await expect(page.getByRole("tablist")).toHaveCount(2);
+  for (const label of ["Инфраструктура", "Среда и риски"]) {
+    await expect(page.getByRole("tab", { name: label })).toBeVisible();
   }
+  for (const label of ["5 мин", "10 мин", "15 мин"]) {
+    await expect(
+      page.getByRole("tab", { name: label, exact: true }),
+    ).toBeVisible();
+  }
+  // Маршрутов в UI больше нет; тумблер категории — role=switch.
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("switch")).toHaveCount(1);
 
   // Splash уходит максимум через 2 с + 350 мс фейда; fatal-баннер возможен
   // только после неудачной загрузки данных, то есть после этого момента.

@@ -10,7 +10,7 @@ import BuildingSheet, { RED_FLAG_PENALTY } from "./building-sheet";
 import { isCompactBreakdown } from "./building-sheet";
 import type { BuildingBreakdown, SelectedBuilding } from "./building-sheet";
 import BuildingReport from "./building-report";
-import LayersPanel, { DEFAULT_VISIBILITY } from "./layers-panel";
+import LayersPanel, { DEFAULT_VISIBILITY, type LayerKey } from "./layers-panel";
 import type { Visibility } from "./layers-panel";
 import SearchBox from "./search-box";
 import type { SearchItem } from "./search-box";
@@ -216,7 +216,8 @@ const MAP_THEMES = {
     routeCore: "#f2f6f9",
     poiGreen: "#6f9e7e",
     poiMetro: "#b85c64",
-    iso: "#8faac9",
+    // Приглушённый sage-голубой — читается на тёплой и на холодной бумаге.
+    iso: "#7fa3b8",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
     redIcon: "#b91c1c",
@@ -336,7 +337,8 @@ const MAP_THEMES = {
     routeCore: "#fbf6ec",
     poiGreen: "#6f9e7e",
     poiMetro: "#b85c64",
-    iso: "#8faac9",
+    // Приглушённый sage-голубой — читается на тёплой и на холодной бумаге.
+    iso: "#7fa3b8",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
     redIcon: "#b91c1c",
@@ -393,7 +395,8 @@ const MAP_THEMES = {
     routeCore: "#faf9f4",
     poiGreen: "#6f9e7e",
     poiMetro: "#b85c64",
-    iso: "#8faac9",
+    // Приглушённый sage-голубой — читается на тёплой и на холодной бумаге.
+    iso: "#7fa3b8",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
     redIcon: "#b91c1c",
@@ -2737,8 +2740,11 @@ export default function Map() {
   >({});
   // breakdown из routes/<id>.json (режим тайлов): undefined = не запрашивали.
   const breakdownCacheRef = useRef<Record<number, BuildingBreakdown | null>>({});
-  // Изохрона: минуты выбраны в карточке, геометрия — по файлу дома.
+  // Изохрона: минуты выбраны в ленте, геометрия — по файлу дома.
   const [contour, setContour] = useState<number | null>(null);
+  const [isoState, setIsoState] = useState<"idle" | "loading" | "ready" | "none">(
+    "idle",
+  );
   const isoShardCacheRef = useRef<
     Record<string, Promise<Record<string, IsochroneData> | null>>
   >({});
@@ -2824,6 +2830,8 @@ export default function Map() {
         id !== null && contour !== null ? data?.[String(contour)] ?? null : null;
       isoGeomRef.current = geom;
       setIsoSourceRef.current?.(geom);
+      // Честное состояние для панели: полигон есть / для дома не рассчитан.
+      setIsoState(contour === null ? "idle" : geom ? "ready" : "none");
     };
     if (id === null || contour === null) {
       apply(null);
@@ -2834,6 +2842,7 @@ export default function Map() {
       apply(null);
       return;
     }
+    setIsoState("loading");
     const key = `${districtId}/${id % 16}`;
     const shard =
       isoShardCacheRef.current[key] ??
@@ -2845,6 +2854,11 @@ export default function Map() {
       cancelled = true;
     };
   }, [selected?.id, contour]);
+
+  // Новый дом — новая зона: чужая изохрона не должна оставаться на карте.
+  useEffect(() => {
+    setContour(null);
+  }, [selected?.id]);
 
   // Padding карты под карточку после смены view: DOM панели обновляется
   // в этом же рендере, поэтому ждём два кадра и применяем easing.
@@ -3605,7 +3619,7 @@ export default function Map() {
               source: "isochrone",
               paint: {
                 "fill-color": palette.iso,
-                "fill-opacity": 0.14,
+                "fill-opacity": 0.12,
               },
             },
             {
@@ -3871,7 +3885,12 @@ export default function Map() {
               type: "line",
               source: "routes",
               filter: ["==", ["geometry-type"], "LineString"],
-              layout: { "line-cap": "round", "line-join": "round" },
+              layout: {
+                "line-cap": "round",
+                "line-join": "round",
+                // ROUTES-OFF: маршруты убраны из UI и не рисуются.
+                visibility: "none",
+              },
               paint: {
                 "line-color": palette.route,
                 "line-width": ["interpolate", ["linear"], ["zoom"], 14, 2, 17.5, 3.2],
@@ -3883,7 +3902,11 @@ export default function Map() {
               type: "line",
               source: "routes",
               filter: ["==", ["geometry-type"], "LineString"],
-              layout: { "line-cap": "round", "line-join": "round" },
+              layout: {
+                "line-cap": "round",
+                "line-join": "round",
+                visibility: "none",
+              },
               paint: {
                 "line-color": palette.routeCore,
                 "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.9, 17.5, 1.4],
@@ -4421,10 +4444,10 @@ export default function Map() {
           // Видимость красных зон = флаг слоя (LOD по зуму — в тайлах).
           syncRedzoneVisibility();
         }
+        // ROUTES-OFF: слой маршрутов всегда скрыт, данные не грузятся.
         if (map.getLayer("routes-line")) {
-          const rt = v.routes ? "visible" : "none";
-          map.setLayoutProperty("routes-line", "visibility", rt);
-          map.setLayoutProperty("routes-dots", "visibility", rt);
+          map.setLayoutProperty("routes-line", "visibility", "none");
+          map.setLayoutProperty("routes-dots", "visibility", "none");
         }
         for (const def of POI_LAYER_DEFS) {
           if (map.getLayer(def.id)) {
@@ -5650,7 +5673,7 @@ export default function Map() {
         writeUrl(openView, id);
         routesRef.current = routesCacheRef.current[id] ?? null;
         rebuildOverlays(next, visibleRef.current);
-        void loadRoutes(id);
+        // ROUTES-OFF: маршруты не грузим; вместо них — изохрона 5/10/15.
 
         setGlow(center);
         if (currentSelectedId !== id) {
@@ -5876,9 +5899,17 @@ export default function Map() {
       )}
       <LayersPanel
         visibility={visible}
-        onToggle={(key) =>
-          setVisible((v) => ({ ...v, [key]: !v[key] }))
+        onSetLayers={(keys: LayerKey[], value: boolean) =>
+          setVisible((v) => {
+            const next = { ...v };
+            for (const key of keys) next[key] = value;
+            return next;
+          })
         }
+        contour={contour}
+        onContourChange={setContour}
+        hasSelection={selected !== null}
+        isoStatus={isoState}
       />
       <SearchBox
         items={searchItems}
@@ -5890,8 +5921,6 @@ export default function Map() {
         onClose={closeBrief}
         onOpenReport={openReport}
         onSnap={syncSheetPadding}
-        contour={contour}
-        onContourChange={setContour}
       />
       {view === "report" && selected && (
         <BuildingReport

@@ -119,8 +119,6 @@ export default function BuildingSheet({
   building: SelectedBuilding | null;
   onClose: () => void;
   onOpenReport: () => void;
-  contour: number | null;
-  onContourChange: (minutes: number | null) => void;
   onSnap?: () => void;
 }) {
   const [snap, setSnap] = useState<Snap>("mid");
