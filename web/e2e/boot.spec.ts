@@ -1,14 +1,15 @@
 import { test, expect } from "@playwright/test";
 
-// Boot-смоук: страница отдаётся, поиск и панель слоёв на месте, данных
+// Boot-смоук: страница отдаётся, поиск и подменю слоёв на месте, данных
 // хватило, чтобы не показать fatal-баннер. Карта/WebGL не проверяются.
-test("Boot: открывается страница, есть поиск и 7 чипов, нет fatal-баннера", async ({
+test("Boot: страница, поиск, кнопка слоёв и 7 переключателей, нет fatal-баннера", async ({
   page,
 }) => {
   const response = await page.goto("./");
   expect(response?.status(), "GET / (главная)").toBe(200);
 
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
+  await page.getByRole("button", { name: /Слои/ }).click();
 
   const chips = page.getByRole("checkbox");
   await expect(chips).toHaveCount(7);
