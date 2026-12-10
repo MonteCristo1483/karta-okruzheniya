@@ -28,6 +28,21 @@ const BASEMAP_URL = "data/basemap.pmtiles";
 const OVERLAYS_URL = "data/overlays.pmtiles";
 const MANIFEST_URL = "data/districts/manifest.json";
 const INDEX_URL = "data/index.json.gz";
+// Контуры районов и сводка медиан для плашек индекса.
+const DISTRICT_OUTLINES_URL = "district-outlines.geojson";
+const DISTRICTS_SUMMARY_URL = "districts-summary.json";
+// Плашки живут только на обзорных зумах: у выбранного дома (16.4) их нет.
+const DISTRICT_PLATE_MIN_ZOOM = 9;
+const DISTRICT_PLATE_MAX_ZOOM = 13.4;
+// Бумажная этикетка района: охра контура, ink линии, лайм-засечка медианы.
+const DISTRICT_FILL_COLOR = "#c9b79a";
+const DISTRICT_INK = "#0b0b0b";
+const DISTRICT_LIME = "#c0fe04";
+const DISTRICT_PLATE_LIMIT = 12;
+const DISTRICT_PLATE_EDGE_PX = 60;
+const DISTRICT_PLATE_GAP_PX = 8;
+const DISTRICT_PLATE_SHADOW =
+  "0 -4px 24px -16px rgba(15, 23, 42, 0.18), 0 18px 48px -28px rgba(15, 23, 42, 0.32)";
 
 // Протокол pmtiles регистрируем один раз за жизнь вкладки. Не на уровне
 // модуля: static export пререндерится в Node, где нет window и MapLibre.
@@ -129,6 +144,26 @@ type DistrictManifest = {
   index: { role: string; path: string };
   districts: DistrictEntry[];
 };
+
+// Сводка района для плашки: медиана индекса и число домов.
+type DistrictSummary = DistrictEntry & {
+  homes: number;
+  homesV2: number;
+  median: number;
+  mean: number;
+  p25: number;
+  p75: number;
+  status: string;
+};
+
+// «1 дом», «3 дома», «12 домов» — подпись в третьей строке плашки.
+function homesLabel(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "дом";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "дома";
+  return "домов";
+}
 
 type CompactSearchIndex = {
   v: number;
@@ -2716,6 +2751,8 @@ export default function Map() {
   const deselectRef = useRef<(() => void) | null>(null);
   // Пересчёт padding карты под карточку (задаётся внутри init, где есть map).
   const applySheetPaddingRef = useRef<((duration?: number) => void) | null>(null);
+  // Пересборка плашек районов: скрывает их под открытой карточкой.
+  const rebuildPlatesRef = useRef<(() => void) | null>(null);
   const selectRef = useRef<
     | ((
         id: number,
@@ -2864,7 +2901,11 @@ export default function Map() {
   // в этом же рендере, поэтому ждём два кадра и применяем easing.
   const syncSheetPadding = () => {
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => applySheetPaddingRef.current?.());
+      requestAnimationFrame(() => {
+        applySheetPaddingRef.current?.();
+        // Карточка изменила размер — плашки, попавшие под неё, убираем.
+        rebuildPlatesRef.current?.();
+      });
     });
   };
 
@@ -3075,6 +3116,7 @@ export default function Map() {
       let poi!: GCollection<PoiProps>;
       const tileMode = true;
       let districts: DistrictEntry[] = [];
+      let districtSummaries: DistrictSummary[] = [];
       let buildingMeta: BuildingMeta[] = [];
       let metaById: Record<number, BuildingMeta> = {};
       let buildingCenters: Record<number, [number, number]> = {};
@@ -3164,6 +3206,15 @@ export default function Map() {
           throw new Error("Манифест районов пуст или повреждён");
         }
         districts = manifest.districts;
+        // Сводка медиан — только для плашек: без неё карта работает как раньше.
+        try {
+          const summary = (await fetchJson(
+            DISTRICTS_SUMMARY_URL,
+          )) as DistrictSummary[];
+          if (Array.isArray(summary)) districtSummaries = summary;
+        } catch (e) {
+          console.warn("Сводка районов не загрузилась:", e);
+        }
         // POI и красные зоны не тянем всем городом: файлы грузятся по видимым
         // районам ПОСЛЕ создания карты (ensure/refreshPoi и refreshRedzones).
       } catch (e) {
@@ -3413,6 +3464,12 @@ export default function Map() {
               maxzoom: 14,
             },
             glow: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+            // Контуры районов: статика public/, путь раскрывается под basePath.
+            districts: {
+              type: "geojson",
+              data: new URL(DISTRICT_OUTLINES_URL, window.location.href).href,
+              promoteId: "id",
+            },
             // Пилюли-подписи ближайших к выбранному дому POI.
             poiLabels: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
               // Отдельная геометрия выбранного дома и тонкого контура его крыши (~1.5 px).
@@ -3448,6 +3505,48 @@ export default function Map() {
           layers: [
             // Полноценная подложка: земля, парки, вода, улицы (локальный OSM).
             ...basemapLayers(palette),
+            // Контуры районов — тонкая охра и пунктир ink поверх подложки,
+            // под зданиями и POI. На уровне дома (z > 13.45) уходят.
+            {
+              id: "districts-fill",
+              type: "fill",
+              source: "districts",
+              minzoom: DISTRICT_PLATE_MIN_ZOOM,
+              maxzoom: DISTRICT_PLATE_MAX_ZOOM + 0.05,
+              paint: {
+                "fill-color": DISTRICT_FILL_COLOR,
+                "fill-opacity": [
+                  "case",
+                  ["boolean", ["feature-state", "selected"], false],
+                  0.12,
+                  0.06,
+                ],
+              },
+            },
+            {
+              id: "districts-line",
+              type: "line",
+              source: "districts",
+              minzoom: DISTRICT_PLATE_MIN_ZOOM,
+              maxzoom: DISTRICT_PLATE_MAX_ZOOM + 0.05,
+              layout: { "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": DISTRICT_INK,
+                "line-width": [
+                  "case",
+                  ["boolean", ["feature-state", "selected"], false],
+                  1.6,
+                  1,
+                ],
+                "line-opacity": [
+                  "case",
+                  ["boolean", ["feature-state", "selected"], false],
+                  0.6,
+                  0.25,
+                ],
+                "line-dasharray": [2, 2],
+              },
+            },
             {
               // Настоящий Neon: широкий размытый ореол (line-blur) поверх
               // магистралей и ж/д. LOD по классам (z8 trunk/primary, z12
@@ -5463,6 +5562,274 @@ export default function Map() {
       };
       applySheetPaddingRef.current = applySheetPadding;
 
+      // ── Плашки районов ─────────────────────────────────────────────────
+      // DOM-маркеры поверх карты (React-панелей не добавляем). Отбор ручной:
+      // районы в bbox карты → homesV2 desc → ≤12 → каллизия экранных bbox
+      // с зазором 8 px; центр ближе 60 px к краю холста — не ставим.
+      let plateMarkers: maplibregl.Marker[] = [];
+      let selectedDistrictId: number | null = null;
+
+      const clearPlates = () => {
+        for (const marker of plateMarkers) marker.remove();
+        plateMarkers = [];
+      };
+
+      const openSheetRect = (): DOMRect | null => {
+        const el = document.getElementById("building-sheet");
+        if (!el || el.getAttribute("data-sheet") !== "open") return null;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 ? rect : null;
+      };
+
+      const setDistrictSelected = (id: number | null) => {
+        if (selectedDistrictId === id) return;
+        if (selectedDistrictId !== null) {
+          map?.setFeatureState(
+            { source: "districts", id: selectedDistrictId },
+            { selected: false },
+          );
+        }
+        if (id !== null) {
+          map?.setFeatureState({ source: "districts", id }, { selected: true });
+        }
+        selectedDistrictId = id;
+      };
+
+      // Зум под bbox района: 512 px — мир на z0, запас 1.12 на питч 50°
+      // и поля плашек. Ниже 11.5 район теряется, выше 13.2 — уже дом.
+      const fitZoomForBbox = (bbox: [number, number, number, number]): number => {
+        const width = Math.max(1, map?.getContainer().clientWidth ?? 1);
+        const height = Math.max(1, map?.getContainer().clientHeight ?? 1);
+        const dx = Math.max(1e-6, bbox[2] - bbox[0]);
+        const mercY = (lat: number) =>
+          Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+        const dy = Math.max(1e-6, mercY(bbox[3]) - mercY(bbox[1]));
+        const zx = Math.log2((width * 0.9) / ((dx / 360) * 512 * 1.12));
+        const zy = Math.log2((height * 0.9) / ((dy / (2 * Math.PI)) * 512 * 1.12));
+        return Math.min(13.2, Math.max(11.5, Math.min(zx, zy)));
+      };
+
+      const flyToDistrict = (d: DistrictSummary) => {
+        if (!map) return;
+        setDistrictSelected(d.id);
+        map.flyTo({
+          center: [(d.bbox[0] + d.bbox[2]) / 2, (d.bbox[1] + d.bbox[3]) / 2],
+          zoom: fitZoomForBbox(d.bbox),
+          pitch: 50,
+          bearing: 0,
+          duration: 900,
+          curve: 1.4,
+          // padding под карточку: справа на десктопе, снизу на мобиле.
+          padding: sheetPadding(),
+        });
+      };
+
+      const makePlateEl = (d: DistrictSummary): HTMLButtonElement => {
+        const ok = d.status === "ok" && Number.isFinite(d.median);
+        const medianText = ok ? d.median.toFixed(1) : "нет данных";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.testid = "district-plate";
+        btn.dataset.districtId = String(d.id);
+        btn.setAttribute("aria-label", ok
+          ? `Район ${d.name}, медиана индекса ${medianText} из 10, ${d.homesV2} домов`
+          : `Район ${d.name}, медиана индекса нет данных, ${d.homesV2} домов`);
+        btn.style.cssText = [
+          "pointer-events: auto",
+          "display: flex",
+          "align-items: center",
+          "gap: 6px",
+          "padding: 4px 8px",
+          "border: 1px solid rgba(11, 11, 11, 0.12)",
+          "border-radius: 4px",
+          "background: rgba(255, 253, 248, 0.95)",
+          `box-shadow: ${DISTRICT_PLATE_SHADOW}`,
+          "cursor: pointer",
+          "text-align: left",
+          "font-family: ui-monospace, SFMono-Regular, 'IBM Plex Mono', monospace",
+          "line-height: 1",
+          "white-space: nowrap",
+        ].join(";");
+
+        const tick = document.createElement("span");
+        tick.style.cssText = [
+          "flex: 0 0 auto",
+          "width: 2px",
+          "height: 18px",
+          "border-radius: 1px",
+          `background: ${ok ? DISTRICT_LIME : "rgba(11, 11, 11, 0.25)"}`,
+        ].join(";");
+
+        const body = document.createElement("span");
+        body.style.cssText =
+          "display: flex; flex-direction: column; gap: 2px; min-width: 0;";
+
+        const name = document.createElement("span");
+        name.textContent =
+          d.name.length > 18 ? `${d.name.slice(0, 17)}…` : d.name;
+        name.style.cssText = [
+          "font-size: 9px",
+          "font-weight: 500",
+          "text-transform: uppercase",
+          "letter-spacing: 0.12em",
+          "color: rgba(11, 11, 11, 0.6)",
+          "overflow: hidden",
+          "text-overflow: ellipsis",
+          "max-width: 132px",
+        ].join(";");
+
+        const valueRow = document.createElement("span");
+        valueRow.style.cssText =
+          "display: flex; align-items: baseline; gap: 3px;";
+        const value = document.createElement("span");
+        if (ok) {
+          value.textContent = medianText;
+          value.style.cssText =
+            "font-size: 16px; font-weight: 600; color: #0b0b0b; letter-spacing: -0.02em;";
+          const of = document.createElement("span");
+          of.textContent = "из 10";
+          of.style.cssText =
+            "font-size: 9px; font-weight: 500; color: rgba(11, 11, 11, 0.45);";
+          valueRow.append(value, of);
+        } else {
+          value.textContent = medianText;
+          value.style.cssText =
+            "font-size: 10px; font-weight: 600; color: rgba(11, 11, 11, 0.45);";
+          valueRow.append(value);
+        }
+
+        const homes = document.createElement("span");
+        homes.textContent = `${d.homesV2} ${homesLabel(d.homesV2)}`;
+        homes.style.cssText =
+          "font-size: 9px; font-weight: 500; color: rgba(11, 11, 11, 0.45);";
+
+        body.append(name, valueRow, homes);
+        btn.append(tick, body);
+        btn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          flyToDistrict(d);
+        });
+        return btn;
+      };
+
+      const rebuildPlates = () => {
+        clearPlates();
+        if (!map || cancelled) return;
+        const zoom = map.getZoom();
+        if (zoom < DISTRICT_PLATE_MIN_ZOOM || zoom > DISTRICT_PLATE_MAX_ZOOM) {
+          return;
+        }
+        const containerRect = map.getContainer().getBoundingClientRect();
+        const width = containerRect.width;
+        const height = containerRect.height;
+        const bounds = map.getBounds();
+        const sheet = openSheetRect();
+        const sheetBox = sheet
+          ? {
+              x1: sheet.left - containerRect.left,
+              y1: sheet.top - containerRect.top,
+              x2: sheet.right - containerRect.left,
+              y2: sheet.bottom - containerRect.top,
+            }
+          : null;
+        // Верхний HUD: поиск и кассета слоёв (DOM-панели React).
+        const toBox = (rect: DOMRect) => ({
+          x1: rect.left - containerRect.left,
+          y1: rect.top - containerRect.top,
+          x2: rect.right - containerRect.left,
+          y2: rect.bottom - containerRect.top,
+        });
+        const hudRects: { x1: number; y1: number; x2: number; y2: number }[] = [];
+        const hudCapsule = document.querySelector('[role="listbox"]');
+        if (hudCapsule) hudRects.push(toBox(hudCapsule.getBoundingClientRect()));
+        const hudSearch = document
+          .querySelector("input")
+          ?.closest("div.absolute");
+        if (hudSearch) hudRects.push(toBox(hudSearch.getBoundingClientRect()));
+        const boxes: { x1: number; y1: number; x2: number; y2: number }[] = [];
+        const seen: Record<number, boolean> = {};
+        const candidates = districtSummaries
+          .filter((d) => {
+            if (seen[d.id]) return false;
+            seen[d.id] = true;
+            return (
+              d.bbox[2] >= bounds.getWest() &&
+              d.bbox[0] <= bounds.getEast() &&
+              d.bbox[3] >= bounds.getSouth() &&
+              d.bbox[1] <= bounds.getNorth()
+            );
+          })
+          .sort((a, b) => b.homesV2 - a.homesV2);
+
+        for (const d of candidates) {
+          if (plateMarkers.length >= DISTRICT_PLATE_LIMIT) break;
+          const center: [number, number] = [
+            (d.bbox[0] + d.bbox[2]) / 2,
+            (d.bbox[1] + d.bbox[3]) / 2,
+          ];
+          const p = map.project(center);
+          if (
+            p.x < DISTRICT_PLATE_EDGE_PX ||
+            p.y < DISTRICT_PLATE_EDGE_PX ||
+            p.x > width - DISTRICT_PLATE_EDGE_PX ||
+            p.y > height - DISTRICT_PLATE_EDGE_PX
+          ) {
+            continue;
+          }
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "pointer-events: none; z-index: 2;";
+          wrap.append(makePlateEl(d));
+          const marker = new maplibregl.Marker({
+            element: wrap,
+            anchor: "center",
+            // Плашка всегда лицом к экрану: без наклона и вращения.
+            pitchAlignment: "viewport",
+            rotationAlignment: "viewport",
+          })
+            .setLngLat(center)
+            .addTo(map);
+          const rect = wrap.getBoundingClientRect();
+          const box = {
+            x1: rect.left - containerRect.left,
+            y1: rect.top - containerRect.top,
+            x2: rect.right - containerRect.left,
+            y2: rect.bottom - containerRect.top,
+          };
+          const collides = boxes.some(
+            (b) =>
+              box.x1 < b.x2 + DISTRICT_PLATE_GAP_PX &&
+              box.x2 > b.x1 - DISTRICT_PLATE_GAP_PX &&
+              box.y1 < b.y2 + DISTRICT_PLATE_GAP_PX &&
+              box.y2 > b.y1 - DISTRICT_PLATE_GAP_PX,
+          );
+          const underSheet =
+            sheetBox !== null &&
+            box.x1 < sheetBox.x2 &&
+            box.x2 > sheetBox.x1 &&
+            box.y1 < sheetBox.y2 &&
+            box.y2 > sheetBox.y1;
+          // Плашки не прячутся под верхний HUD (поиск и кассета слоёв):
+          // перекрытая этикетка читается как обрезанная.
+          const underHud = hudRects.some(
+            (hudBox) =>
+              box.x1 < hudBox.x2 &&
+              box.x2 > hudBox.x1 &&
+              box.y1 < hudBox.y2 &&
+              box.y2 > hudBox.y1,
+          );
+          if (collides || underSheet || underHud) {
+            marker.remove();
+            continue;
+          }
+          boxes.push(box);
+          plateMarkers.push(marker);
+        }
+      };
+      rebuildPlatesRef.current = rebuildPlates;
+      map.on("moveend", rebuildPlates);
+      map.on("resize", rebuildPlates);
+
+
       const flyToBuilding = (
         center: [number, number],
         id: number,
@@ -5727,6 +6094,7 @@ export default function Map() {
         applyVisibilityRef.current?.(visibleRef.current);
         setIsoSourceRef.current?.(isoGeomRef.current);
         rebuildLabels();
+        rebuildPlates();
         // Публичная ссылка: ?building=<osm_id>, отчёт — &view=report.
         const params = new URLSearchParams(window.location.search);
         const param = params.get("building");
@@ -5843,6 +6211,7 @@ export default function Map() {
       cancelled = true;
       positionBadgeRef.current = null;
       applySheetPaddingRef.current = null;
+      rebuildPlatesRef.current = null;
       if (basemapDecorTimer !== null) {
         window.clearTimeout(basemapDecorTimer);
         basemapDecorTimer = null;
