@@ -18,10 +18,21 @@
   --color-ink: #0b0b0b;
 }
 
+/* Продуктовый слой HUD: семантика и форма (см. docs/design-bridge.md). */
+@theme {
+  --color-alarm: #f24723;
+  --color-muted: #717171;
+  --radius-hud: 12px;
+  /* Мягкая тень плавающих панелей — как у шторки, но слабее. */
+  --shadow-panel: 0 -4px 24px -16px rgba(15, 23, 42, 0.18),
+    0 18px 48px -28px rgba(15, 23, 42, 0.32);
+}
+
 :root {
-  --bg-top: #f7f2e8;
-  --bg-mid: #f1ece1;
-  --bg-bottom: #e8e1d4;
+  /* Тёплый фон UI = земля палитры sand. */
+  --bg-top: #faf4ea;
+  --bg-mid: #f3ebdd;
+  --bg-bottom: #ebe2d2;
 }
 
 [data-theme="dark"] {
@@ -72,9 +83,9 @@ body {
   height: 96px;
   background: linear-gradient(
     180deg,
-    rgba(243, 238, 228, 0.32) 0%,
-    rgba(243, 238, 228, 0.14) 45%,
-    rgba(243, 238, 228, 0) 100%
+    rgba(243, 235, 221, 0.32) 0%,
+    rgba(243, 235, 221, 0.14) 45%,
+    rgba(243, 235, 221, 0) 100%
   );
 }
 
@@ -103,4 +114,33 @@ body {
     rgba(4, 8, 16, 0) 54%,
     rgba(4, 8, 16, 0.28) 100%
   );
+}
+
+/* Контролы зума и компаса — бумажный HUD: hairline ink/10, радиус 10,
+   мягкая тень, иконки ink (селекторы сильнее стилей maplibre-gl.css). */
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group {
+  overflow: hidden;
+  border: 1px solid rgba(11, 11, 11, 0.1);
+  border-radius: 10px;
+  background: #fffdf8;
+}
+
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group:not(:empty) {
+  box-shadow: var(--shadow-panel);
+}
+
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group button {
+  background-color: transparent;
+}
+
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group button + button {
+  border-top: 1px solid rgba(11, 11, 11, 0.08);
+}
+
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group button:hover {
+  background-color: rgba(11, 11, 11, 0.04);
+}
+
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: brightness(0);
 }

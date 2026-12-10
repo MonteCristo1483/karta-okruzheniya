@@ -10,24 +10,47 @@ import BuildingSheet, { RED_FLAG_PENALTY } from "./building-sheet";
 import { isCompactBreakdown } from "./building-sheet";
 import type { BuildingBreakdown, SelectedBuilding } from "./building-sheet";
 import BuildingReport from "./building-report";
-import LayersPanel, { DEFAULT_VISIBILITY } from "./layers-panel";
+import LayersPanel, { DEFAULT_VISIBILITY, type LayerKey } from "./layers-panel";
 import type { Visibility } from "./layers-panel";
 import SearchBox from "./search-box";
 import type { SearchItem } from "./search-box";
-import { geometryCenter, haversineM, nearestPosition } from "./geo-utils";
+import {
+  cleanLonLatRing,
+  footprintAreaM2,
+  geometryCenter,
+  haversineM,
+  lonLatToTileXY,
+  nearestPosition,
+} from "./geo-utils";
+import { BASEMAP_URL, fetchGreenNear } from "./green-near";
 import { ICON_PATHS, type IconKey } from "./icons";
 import { MAP_FOG } from "./theme";
 import type { Theme } from "./theme";
 import { shareUrlForReport } from "./report-model";
+import methodology from "../config/methodology.json";
 
 // Пути относительные — статический экспорт живёт в подпапке
 // basePath (/karta-okruzheniya на GitHub Pages).
 const BUILDINGS_URL = "data/buildings.pmtiles";
-const BASEMAP_URL = "data/basemap.pmtiles";
 // Красные зоны, POI и деревья — единые тайлы на всю Москву (z8–16).
 const OVERLAYS_URL = "data/overlays.pmtiles";
 const MANIFEST_URL = "data/districts/manifest.json";
 const INDEX_URL = "data/index.json.gz";
+// Контуры районов и сводка медиан для плашек индекса.
+const DISTRICT_OUTLINES_URL = "district-outlines.geojson";
+const DISTRICTS_SUMMARY_URL = "districts-summary.json";
+// Плашки живут только на обзорных зумах: у выбранного дома (16.4) их нет.
+const DISTRICT_PLATE_MIN_ZOOM = 9;
+const DISTRICT_PLATE_MAX_ZOOM = 13.4;
+// Бумажная этикетка района: охра контура, ink линии, лайм-засечка медианы.
+const DISTRICT_FILL_COLOR = "#c9b79a";
+const DISTRICT_INK = "#0b0b0b";
+const DISTRICT_LIME = "#c0fe04";
+const DISTRICT_PLATE_LIMIT = 12;
+const DISTRICT_PLATE_EDGE_PX = 60;
+const DISTRICT_PLATE_GAP_PX = 8;
+const DISTRICT_PLATE_SHADOW =
+  "0 -4px 24px -16px rgba(15, 23, 42, 0.18), 0 18px 48px -28px rgba(15, 23, 42, 0.32)";
 
 // Протокол pmtiles регистрируем один раз за жизнь вкладки. Не на уровне
 // модуля: static export пререндерится в Node, где нет window и MapLibre.
@@ -106,15 +129,8 @@ function fetchPmtilesTile(tileUrl: string): Promise<ArrayBuffer> {
   return pending;
 }
 
-// Web Mercator (спецификация XYZ / slippy map): lon/lat → номер тайла.
-function lonLatToTileXY(lon: number, lat: number, zoom: number): [number, number] {
-  const n = 2 ** zoom;
-  const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
-  const rad = (clampedLat * Math.PI) / 180;
-  const x = Math.floor(((lon + 180) / 360) * n);
-  const y = Math.floor(((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n);
-  return [Math.min(n - 1, Math.max(0, x)), Math.min(n - 1, Math.max(0, y))];
-}
+// Web Mercator и площади контуров переехали в geo-utils.ts — ими пользуются
+// и карта, и чтение зелени из тайлов (green-near.ts).
 
 type ViewLevel = "map" | "brief" | "report";
 
@@ -129,6 +145,28 @@ type DistrictManifest = {
   index: { role: string; path: string };
   districts: DistrictEntry[];
 };
+
+// Сводка района для плашки: медиана индекса, доля домов с индексом ≥7 и число домов.
+type DistrictSummary = DistrictEntry & {
+  homes: number;
+  homesV2: number;
+  median: number;
+  mean: number;
+  p25: number;
+  p75: number;
+  share7: number | null;
+  share5: number | null;
+  status: string;
+};
+
+// «1 дом», «3 дома», «12 домов» — подпись в третьей строке плашки.
+function homesLabel(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "дом";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "дома";
+  return "домов";
+}
 
 type CompactSearchIndex = {
   v: number;
@@ -155,7 +193,21 @@ if (typeof window !== "undefined") {
 
 // Палитры карты по темам. Тема зафиксирована светлой (тумблер убран),
 // структура оставлена, чтобы не переписывать палитры и слои одним пакетом.
+// MAP_THEME — световые условия и «ночные» ветки слоёв; выбор палитры подложки
+// живёт отдельно в PALETTE_KEY (см. ниже и эффект в Map).
 const MAP_THEME: Theme = "light";
+
+// Три светлые палитры: текущая «Холодная бумага» (light) и два варианта для
+// превью /themes. Ключ читается из ?theme= один раз после маунта, чтобы не
+// расходиться с SSR-разметкой статического экспорта.
+// Дефолт продукта — тёплая «sand»: фон UI совпадает с землёй карты.
+type PaletteKey = "light" | "sand" | "day";
+
+// Текущая палитра, выбранная компонентом Map (значение по умолчанию — sand).
+let PALETTE_KEY: PaletteKey = "sand";
+
+const paletteFromParam = (raw: string | null): PaletteKey =>
+  raw === "light" || raw === "day" ? raw : "sand";
 
 const MAP_THEMES = {
   light: {
@@ -202,7 +254,8 @@ const MAP_THEMES = {
     routeCore: "#f2f6f9",
     poiGreen: "#6f9e7e",
     poiMetro: "#b85c64",
-    iso: "#8faac9",
+    // Приглушённый sage-голубой — читается на тёплой и на холодной бумаге.
+    iso: "#7fa3b8",
     pill: "bg-white/90 text-slate-700",
     redPill: "bg-white/95 text-red-700",
     redIcon: "#b91c1c",
@@ -287,6 +340,122 @@ const MAP_THEMES = {
     tree: "#2f6b4a",
     treeDark: "#1e4a33",
     shadow: "#000000",
+  },
+  // «Вечерняя диорама»: тёплая песочная бумага, светло-тёплые крыши домов,
+  // низкие стены приглушённого серо-зелёного камня. Всё остальное — как light.
+  sand: {
+    vlow: "#cfd0cb",
+    low: "#c6c8c3",
+    mid: "#bdc0bb",
+    high: "#b4b7b2",
+    vhigh: "#adb0aa",
+    selectedVlow: "#c8d3d1",
+    selectedLow: "#bcc8c6",
+    selectedMid: "#b0bdbb",
+    selectedHigh: "#a4b2b0",
+    selectedVhigh: "#98a7a5",
+    roofVlow: "#e4ded3",
+    roofLow: "#ded8cd",
+    roofMid: "#d8d2c7",
+    roofHigh: "#d2cdc2",
+    roofVhigh: "#ccc7bc",
+    roofDim: "#d7dbdb",
+    otherOverview: "#ccd3d8",
+    other: "#c6c4bc",
+    roofOtherOverview: "#d6dce0",
+    roofOther: "#cfd5da",
+    selected: "#7f9e9c",
+    selectedRoof: "#d9e2e0",
+    selectedBody: "#e9ece8",
+    dim: "#d3d8da",
+    halo: "#7f9e9c",
+    outlineCore: "#0b0b0b",
+    redzone: "#b98a80",
+    route: "#3e4c59",
+    routeCore: "#fbf6ec",
+    poiGreen: "#6f9e7e",
+    poiMetro: "#b85c64",
+    // Приглушённый sage-голубой — читается на тёплой и на холодной бумаге.
+    iso: "#7fa3b8",
+    pill: "bg-white/90 text-slate-700",
+    redPill: "bg-white/95 text-red-700",
+    redIcon: "#b91c1c",
+    land: "#efe7da",
+    landUse: "#e7ded0",
+    park: "#b9d0a6",
+    wood: "#a8c196",
+    water: "#a9cfe0",
+    waterLine: "#93bdd0",
+    roadMinor: "#fffaf2",
+    roadCasing: "#ddd3c4",
+    roadMajor: "#ffffff",
+    roadMajorCasing: "#d6cbbc",
+    roadMark: "#f7f2e8",
+    label: "#0b0b0b",
+    labelHalo: "#fffaf2",
+    labelWater: "#3f6270",
+    labelWaterHalo: "#ffffff",
+    tree: "#8fae86",
+    treeDark: "#7d9c76",
+    shadow: "#2f3a44",
+  },
+  // «Дневная пастель»: прохладная светлая бумага, почти белые крыши,
+  // мягкие пастельные зелень и вода. Всё остальное — как light.
+  day: {
+    vlow: "#dcdfdb",
+    low: "#d5d8d4",
+    mid: "#cdd0cc",
+    high: "#c5c8c4",
+    vhigh: "#b9bdb8",
+    selectedVlow: "#c8d3d1",
+    selectedLow: "#bcc8c6",
+    selectedMid: "#b0bdbb",
+    selectedHigh: "#a4b2b0",
+    selectedVhigh: "#98a7a5",
+    roofVlow: "#eef0ec",
+    roofLow: "#e9ebe7",
+    roofMid: "#e4e6e2",
+    roofHigh: "#dfe1dd",
+    roofVhigh: "#daddd9",
+    roofDim: "#d7dbdb",
+    otherOverview: "#ccd3d8",
+    other: "#c9cdd2",
+    roofOtherOverview: "#d6dce0",
+    roofOther: "#cfd5da",
+    selected: "#7f9e9c",
+    selectedRoof: "#d9e2e0",
+    selectedBody: "#c8d3d1",
+    dim: "#d3d8da",
+    halo: "#7f9e9c",
+    outlineCore: "#0b0b0b",
+    redzone: "#c09a92",
+    route: "#4a5560",
+    routeCore: "#faf9f4",
+    poiGreen: "#6f9e7e",
+    poiMetro: "#b85c64",
+    // Приглушённый sage-голубой — читается на тёплой и на холодной бумаге.
+    iso: "#7fa3b8",
+    pill: "bg-white/90 text-slate-700",
+    redPill: "bg-white/95 text-red-700",
+    redIcon: "#b91c1c",
+    land: "#f4f1ea",
+    landUse: "#ece9e2",
+    park: "#bed8b2",
+    wood: "#aecfa4",
+    water: "#b3d9e6",
+    waterLine: "#9cc7d6",
+    roadMinor: "#ffffff",
+    roadCasing: "#e2ddd4",
+    roadMajor: "#ffffff",
+    roadMajorCasing: "#d9d3c9",
+    roadMark: "#ffffff",
+    label: "#0b0b0b",
+    labelHalo: "#ffffff",
+    labelWater: "#3f6270",
+    labelWaterHalo: "#ffffff",
+    tree: "#9fbf95",
+    treeDark: "#8cae82",
+    shadow: "#2f3a44",
   },
 } as const;
 
@@ -726,62 +895,6 @@ const HERO_MIN_FOOTPRINT_AREA_M2 = 150;
 const HERO_MIN_FLOORS_FOR_AREA_CHECK = 5;
 
 type LonLatPair = [number, number];
-
-function cleanLonLatRing(ring: Position[]): LonLatPair[] {
-  const pts: LonLatPair[] = [];
-  for (const pt of ring) {
-    const lon = pt[0];
-    const lat = pt[1];
-    if (typeof lon !== "number" || typeof lat !== "number") continue;
-    const prev = pts[pts.length - 1];
-    if (!prev || Math.hypot(lon - prev[0], lat - prev[1]) > 1e-9) {
-      pts.push([lon, lat]);
-    }
-  }
-  if (pts.length > 1) {
-    const first = pts[0];
-    const last = pts[pts.length - 1];
-    if (Math.hypot(first[0] - last[0], first[1] - last[1]) < 1e-9) {
-      pts.pop();
-    }
-  }
-  if (pts.length >= 3) pts.push(pts[0]);
-  return pts;
-}
-
-function ringAreaM2(ring: LonLatPair[]): number {
-  if (ring.length < 4) return 0;
-  const [lon0, lat0] = ring[0];
-  const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
-  const ky = 110574;
-  let area2 = 0;
-  for (let i = 0; i < ring.length - 1; i++) {
-    const [lon1, lat1] = ring[i];
-    const [lon2, lat2] = ring[i + 1];
-    const x1 = (lon1 - lon0) * kx;
-    const y1 = (lat1 - lat0) * ky;
-    const x2 = (lon2 - lon0) * kx;
-    const y2 = (lat2 - lat0) * ky;
-    area2 += x1 * y2 - x2 * y1;
-  }
-  return Math.abs(area2) * 0.5;
-}
-
-function footprintAreaM2(geom: Geometry): number {
-  const polygonArea = (rings: Position[][]): number => {
-    let area = 0;
-    for (let i = 0; i < rings.length; i++) {
-      const a = ringAreaM2(cleanLonLatRing(rings[i]));
-      area += i === 0 ? a : -a;
-    }
-    return Math.max(0, area);
-  };
-  if (geom.type === "Polygon") return polygonArea(geom.coordinates);
-  if (geom.type === "MultiPolygon") {
-    return geom.coordinates.reduce((acc, poly) => acc + polygonArea(poly), 0);
-  }
-  return 0;
-}
 
 function geometrySignature(geom: Geometry): string {
   const ringKey = (ring: Position[]) =>
@@ -2386,8 +2499,12 @@ const poiIconName = (theme: Theme, icon: IconKey) => `poi-${theme}-${icon}`;
 const poiLabelImageName = (theme: Theme, text: string) => `poi-label-${theme}-${text}`;
 
 // Капля 24×24 CSS px: тот же путь, что был в SVG-маркере (паритет внешнего вида).
-function makePoiIconImage(type: string, theme: Theme): ImageData {
-  const p = MAP_THEMES[theme];
+function makePoiIconImage(
+  type: string,
+  theme: Theme,
+  palette: Palette = MAP_THEMES[theme],
+): ImageData {
+  const p = palette;
   const color = poiColor(type, p);
   const icon = POI_TO_ICON[type] ?? "shop";
   const canvas = document.createElement("canvas");
@@ -2554,11 +2671,24 @@ export default function Map() {
     status: "idle" | "loading" | "error" | "far";
   } | null>(null);
   const [view, setView] = useState<ViewLevel>("map");
+  // Прямоугольник карточки в момент открытия отчёта: от него разворачивается
+  // документ и к нему сворачивается обратно. Считается до скрытия карточки.
+  const [originRect, setOriginRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const [fatalError, setFatalError] = useState<string | null>(null);
   // Splash: "show" → "fade" (карта готова или 2 с) → "gone".
   const [splash, setSplash] = useState<"show" | "fade" | "gone">("show");
   // Perf-1: оверлей диагностики включается только `?perf=1` (см. эффект ниже).
   const [perfEnabled, setPerfEnabled] = useState(false);
+  // Палитра карты: ?theme=sand|day выбирает вариант подложки, без параметра —
+  // текущая светлая «Холодная бумага». Значение читается после маунта:
+  // SSR-разметка статического экспорта не знает про query, иначе hydration
+  // mismatch. До готовности эффекта палитра — light (вид продукта по умолчанию).
+  const [paletteKey, setPaletteKey] = useState<PaletteKey>("sand");
   const perfRef = useRef<HTMLDivElement | null>(null);
   // Бейдж индекса у выбранного дома: позиция считается через map.project,
   // поэтому координаты экрана не держим в React-состоянии.
@@ -2568,6 +2698,8 @@ export default function Map() {
   const deselectRef = useRef<(() => void) | null>(null);
   // Пересчёт padding карты под карточку (задаётся внутри init, где есть map).
   const applySheetPaddingRef = useRef<((duration?: number) => void) | null>(null);
+  // Пересборка плашек районов: скрывает их под открытой карточкой.
+  const rebuildPlatesRef = useRef<(() => void) | null>(null);
   const selectRef = useRef<
     | ((
         id: number,
@@ -2592,8 +2724,11 @@ export default function Map() {
   >({});
   // breakdown из routes/<id>.json (режим тайлов): undefined = не запрашивали.
   const breakdownCacheRef = useRef<Record<number, BuildingBreakdown | null>>({});
-  // Изохрона: минуты выбраны в карточке, геометрия — по файлу дома.
+  // Изохрона: минуты выбраны в ленте, геометрия — по файлу дома.
   const [contour, setContour] = useState<number | null>(null);
+  const [isoState, setIsoState] = useState<"idle" | "loading" | "ready" | "none">(
+    "idle",
+  );
   const isoShardCacheRef = useRef<
     Record<string, Promise<Record<string, IsochroneData> | null>>
   >({});
@@ -2679,6 +2814,8 @@ export default function Map() {
         id !== null && contour !== null ? data?.[String(contour)] ?? null : null;
       isoGeomRef.current = geom;
       setIsoSourceRef.current?.(geom);
+      // Честное состояние для панели: полигон есть / для дома не рассчитан.
+      setIsoState(contour === null ? "idle" : geom ? "ready" : "none");
     };
     if (id === null || contour === null) {
       apply(null);
@@ -2689,6 +2826,7 @@ export default function Map() {
       apply(null);
       return;
     }
+    setIsoState("loading");
     const key = `${districtId}/${id % 16}`;
     const shard =
       isoShardCacheRef.current[key] ??
@@ -2701,11 +2839,20 @@ export default function Map() {
     };
   }, [selected?.id, contour]);
 
+  // Новый дом — новая зона: чужая изохрона не должна оставаться на карте.
+  useEffect(() => {
+    setContour(null);
+  }, [selected?.id]);
+
   // Padding карты под карточку после смены view: DOM панели обновляется
   // в этом же рендере, поэтому ждём два кадра и применяем easing.
   const syncSheetPadding = () => {
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => applySheetPaddingRef.current?.());
+      requestAnimationFrame(() => {
+        applySheetPaddingRef.current?.();
+        // Карточка изменила размер — плашки, попавшие под неё, убираем.
+        rebuildPlatesRef.current?.();
+      });
     });
   };
 
@@ -2727,6 +2874,20 @@ export default function Map() {
   const openReport = () => {
     const id = selectedRef.current?.id ?? null;
     if (id === null) return;
+    // Карточка ещё в DOM (view=report её скроет): снимаем rect для морфа.
+    const rect = document
+      .getElementById("building-sheet")
+      ?.getBoundingClientRect();
+    setOriginRect(
+      rect
+        ? {
+            top: rect.top,
+            left: rect.left,
+            width: rect.width,
+            height: rect.height,
+          }
+        : null,
+    );
     setView("report");
     writeUrl("report", id);
     syncSheetPadding();
@@ -2864,6 +3025,16 @@ export default function Map() {
     };
   }, [perfEnabled]);
 
+  // Выбор палитры — ровно один раз после маунта, чтобы статический экспорт
+  // не расходился с серверной разметкой (см. комментарий у состояния).
+  useEffect(() => {
+    const key = paletteFromParam(
+      new URLSearchParams(window.location.search).get("theme"),
+    );
+    PALETTE_KEY = key;
+    setPaletteKey(key);
+  }, []);
+
   useEffect(() => {
     if (!containerRef.current) return;
     const container = containerRef.current;
@@ -2892,6 +3063,7 @@ export default function Map() {
       let poi!: GCollection<PoiProps>;
       const tileMode = true;
       let districts: DistrictEntry[] = [];
+      let districtSummaries: DistrictSummary[] = [];
       let buildingMeta: BuildingMeta[] = [];
       let metaById: Record<number, BuildingMeta> = {};
       let buildingCenters: Record<number, [number, number]> = {};
@@ -2981,6 +3153,16 @@ export default function Map() {
           throw new Error("Манифест районов пуст или повреждён");
         }
         districts = manifest.districts;
+        // Сводка районов — только для плашек: без неё карта работает как раньше.
+        try {
+          const payload = await fetchJson(DISTRICTS_SUMMARY_URL);
+          const list = Array.isArray(payload)
+            ? payload
+            : (payload as { districts?: unknown })?.districts;
+          if (Array.isArray(list)) districtSummaries = list as DistrictSummary[];
+        } catch (e) {
+          console.warn("Сводка районов не загрузилась:", e);
+        }
         // POI и красные зоны не тянем всем городом: файлы грузятся по видимым
         // районам ПОСЛЕ создания карты (ensure/refreshPoi и refreshRedzones).
       } catch (e) {
@@ -3013,7 +3195,7 @@ export default function Map() {
         pmtilesProtocolReady = true;
       }
 
-      const palette = MAP_THEMES[MAP_THEME];
+      const palette = MAP_THEMES[PALETTE_KEY];
 
       // POI — кэш в памяти по районам. Нужен только для ближайших POI
       // выбранного дома (пилюли «Метро · X мин»); на карте рисуются тайлы overlays.
@@ -3169,12 +3351,15 @@ export default function Map() {
 
       // Иконки/подписи POI — canvas-картинки, регистрируются в map.addImage.
       // Синхронно (canvas 2d), поэтому можно и по событию styleimagemissing.
-      const registerPoiImages = (t: Theme) => {
+      const registerPoiImages = (
+        t: Theme,
+        palette: Palette = MAP_THEMES[PALETTE_KEY],
+      ) => {
         if (!map || !map.isStyleLoaded()) return;
         for (const type of Object.keys(POI_TO_ICON)) {
           const name = poiIconName(t, POI_TO_ICON[type]);
           if (map.hasImage(name)) continue;
-          map.addImage(name, makePoiIconImage(type, t), {
+          map.addImage(name, makePoiIconImage(type, t, palette), {
             pixelRatio: POI_PIXEL_RATIO,
           });
         }
@@ -3227,6 +3412,12 @@ export default function Map() {
               maxzoom: 14,
             },
             glow: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+            // Контуры районов: статика public/, путь раскрывается под basePath.
+            districts: {
+              type: "geojson",
+              data: new URL(DISTRICT_OUTLINES_URL, window.location.href).href,
+              promoteId: "id",
+            },
             // Пилюли-подписи ближайших к выбранному дому POI.
             poiLabels: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
               // Отдельная геометрия выбранного дома и тонкого контура его крыши (~1.5 px).
@@ -3262,6 +3453,48 @@ export default function Map() {
           layers: [
             // Полноценная подложка: земля, парки, вода, улицы (локальный OSM).
             ...basemapLayers(palette),
+            // Контуры районов — тонкая охра и пунктир ink поверх подложки,
+            // под зданиями и POI. На уровне дома (z > 13.45) уходят.
+            {
+              id: "districts-fill",
+              type: "fill",
+              source: "districts",
+              minzoom: DISTRICT_PLATE_MIN_ZOOM,
+              maxzoom: DISTRICT_PLATE_MAX_ZOOM + 0.05,
+              paint: {
+                "fill-color": DISTRICT_FILL_COLOR,
+                "fill-opacity": [
+                  "case",
+                  ["boolean", ["feature-state", "selected"], false],
+                  0.12,
+                  0.06,
+                ],
+              },
+            },
+            {
+              id: "districts-line",
+              type: "line",
+              source: "districts",
+              minzoom: DISTRICT_PLATE_MIN_ZOOM,
+              maxzoom: DISTRICT_PLATE_MAX_ZOOM + 0.05,
+              layout: { "line-cap": "round", "line-join": "round" },
+              paint: {
+                "line-color": DISTRICT_INK,
+                "line-width": [
+                  "case",
+                  ["boolean", ["feature-state", "selected"], false],
+                  1.6,
+                  1,
+                ],
+                "line-opacity": [
+                  "case",
+                  ["boolean", ["feature-state", "selected"], false],
+                  0.6,
+                  0.25,
+                ],
+                "line-dasharray": [2, 2],
+              },
+            },
             {
               // Настоящий Neon: широкий размытый ореол (line-blur) поверх
               // магистралей и ж/д. LOD по классам (z8 trunk/primary, z12
@@ -3433,7 +3666,7 @@ export default function Map() {
               source: "isochrone",
               paint: {
                 "fill-color": palette.iso,
-                "fill-opacity": 0.14,
+                "fill-opacity": 0.12,
               },
             },
             {
@@ -3699,7 +3932,12 @@ export default function Map() {
               type: "line",
               source: "routes",
               filter: ["==", ["geometry-type"], "LineString"],
-              layout: { "line-cap": "round", "line-join": "round" },
+              layout: {
+                "line-cap": "round",
+                "line-join": "round",
+                // ROUTES-OFF: маршруты убраны из UI и не рисуются.
+                visibility: "none",
+              },
               paint: {
                 "line-color": palette.route,
                 "line-width": ["interpolate", ["linear"], ["zoom"], 14, 2, 17.5, 3.2],
@@ -3711,7 +3949,11 @@ export default function Map() {
               type: "line",
               source: "routes",
               filter: ["==", ["geometry-type"], "LineString"],
-              layout: { "line-cap": "round", "line-join": "round" },
+              layout: {
+                "line-cap": "round",
+                "line-join": "round",
+                visibility: "none",
+              },
               paint: {
                 "line-color": palette.routeCore,
                 "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.9, 17.5, 1.4],
@@ -3823,7 +4065,7 @@ export default function Map() {
         labelMarkers.forEach((m) => m.remove());
         labelMarkers = [];
         labelMeta.length = 0;
-        const p = MAP_THEMES[MAP_THEME];
+        const p = MAP_THEMES[PALETTE_KEY];
         const zoom = map.getZoom();
         if (zoom < DECOR_MIN_ZOOM) return;
         const size = zoom >= 16 ? 13.5 : zoom >= 14.2 ? 12.5 : 11.5;
@@ -4122,9 +4364,13 @@ export default function Map() {
             (key) => POI_TO_ICON[key] === (iconMatch[2] as IconKey),
           );
           if (type) {
-            map.addImage(e.id, makePoiIconImage(type, iconMatch[1] as Theme), {
-              pixelRatio: POI_PIXEL_RATIO,
-            });
+            map.addImage(
+              e.id,
+              makePoiIconImage(type, iconMatch[1] as Theme, MAP_THEMES[PALETTE_KEY]),
+              {
+                pixelRatio: POI_PIXEL_RATIO,
+              },
+            );
           }
           return;
         }
@@ -4146,7 +4392,7 @@ export default function Map() {
 
       const rebuildOverlays = (sel: SelectedBuilding | null, vis: Visibility) => {
         if (!map) return;
-        const theme = MAP_THEMES[MAP_THEME];
+        const theme = MAP_THEMES[PALETTE_KEY];
         const themeName = MAP_THEME;
         redPins.forEach((m) => m.remove());
         redPins = [];
@@ -4245,10 +4491,10 @@ export default function Map() {
           // Видимость красных зон = флаг слоя (LOD по зуму — в тайлах).
           syncRedzoneVisibility();
         }
+        // ROUTES-OFF: слой маршрутов всегда скрыт, данные не грузятся.
         if (map.getLayer("routes-line")) {
-          const rt = v.routes ? "visible" : "none";
-          map.setLayoutProperty("routes-line", "visibility", rt);
-          map.setLayoutProperty("routes-dots", "visibility", rt);
+          map.setLayoutProperty("routes-line", "visibility", "none");
+          map.setLayoutProperty("routes-dots", "visibility", "none");
         }
         for (const def of POI_LAYER_DEFS) {
           if (map.getLayer(def.id)) {
@@ -4258,9 +4504,9 @@ export default function Map() {
         rebuildOverlays(selectedRef.current, v);
       };
 
-      const addFacadeImages = (t: Theme) => {
+      const addFacadeImages = (t: Theme, palette: Palette = MAP_THEMES[PALETTE_KEY]) => {
         if (!map) return;
-        const p = MAP_THEMES[t];
+        const p = palette;
         const selectedStepColor: Record<FacadeStep, string> = {
           vlow: p.selectedVlow,
           low: p.selectedLow,
@@ -4532,7 +4778,7 @@ export default function Map() {
         if (lod === currentFacadeLod && dimNonHome === currentNonHomeDim) return;
         currentFacadeLod = lod;
         currentNonHomeDim = dimNonHome;
-        addFacadeImages(t);
+        addFacadeImages(t, MAP_THEMES[PALETTE_KEY]);
         // В светлой теме у слоя buildings обычные жилые и нежилые здания не имеют оконной
         // текстуры (а выбранный дом рисуется отдельным слоем buildings-selected-body + 3D hero-окна),
         // поэтому в light-теме и при zoom < 15.4 ("flat") не вешаем fill-extrusion-pattern на
@@ -4565,9 +4811,9 @@ export default function Map() {
         window.setTimeout(kick, 250);
       };
 
-      const applyMapStyle = (t: Theme) => {
+      const applyMapStyle = (t: Theme, palette: Palette = MAP_THEMES[PALETTE_KEY]) => {
         if (!map || !map.getLayer("buildings")) return;
-        const p = MAP_THEMES[t];
+        const p = palette;
         const dimHome = selectedId !== null;
         map.setLight(MAP_LIGHT[t]);
         map.setSky(MAP_FOG[t]);
@@ -4646,7 +4892,7 @@ export default function Map() {
         // У темы свой набор картинок — пере-применяем pattern принудительно.
         // Активную тему готовим заранее: pattern включается на zoomend уже в
         // готовом атласе, иначе первый кадр может пропустить слой.
-        addFacadeImages(t);
+        addFacadeImages(t, p);
         // POI: у темы свой цвет капель — обновляем картинки и icon-image.
         registerPoiImages(t);
         for (const def of POI_LAYER_DEFS) {
@@ -4777,7 +5023,7 @@ export default function Map() {
       const updateHomeDim = (dim: boolean) => {
         if (!map || appliedHomeDim === dim) return;
         appliedHomeDim = dim;
-        const p = MAP_THEMES[MAP_THEME];
+        const p = MAP_THEMES[PALETTE_KEY];
         map.setPaintProperty(
           "buildings",
           "fill-extrusion-color",
@@ -5264,6 +5510,301 @@ export default function Map() {
       };
       applySheetPaddingRef.current = applySheetPadding;
 
+      // ── Плашки районов ─────────────────────────────────────────────────
+      // DOM-маркеры поверх карты (React-панелей не добавляем). Отбор ручной:
+      // районы в bbox карты → homesV2 desc → ≤12 → каллизия экранных bbox
+      // с зазором 8 px; центр ближе 60 px к краю холста — не ставим.
+      let plateMarkers: maplibregl.Marker[] = [];
+      let selectedDistrictId: number | null = null;
+
+      const clearPlates = () => {
+        for (const marker of plateMarkers) marker.remove();
+        plateMarkers = [];
+      };
+
+      const openSheetRect = (): DOMRect | null => {
+        const el = document.getElementById("building-sheet");
+        if (!el || el.getAttribute("data-sheet") !== "open") return null;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 ? rect : null;
+      };
+
+      const setDistrictSelected = (id: number | null) => {
+        if (selectedDistrictId === id) return;
+        if (selectedDistrictId !== null) {
+          map?.setFeatureState(
+            { source: "districts", id: selectedDistrictId },
+            { selected: false },
+          );
+        }
+        if (id !== null) {
+          map?.setFeatureState({ source: "districts", id }, { selected: true });
+        }
+        selectedDistrictId = id;
+      };
+
+      // Зум под bbox района: 512 px — мир на z0, запас 1.12 на питч 50°
+      // и поля плашек. Ниже 11.5 район теряется, выше 13.2 — уже дом.
+      const fitZoomForBbox = (bbox: [number, number, number, number]): number => {
+        const width = Math.max(1, map?.getContainer().clientWidth ?? 1);
+        const height = Math.max(1, map?.getContainer().clientHeight ?? 1);
+        const dx = Math.max(1e-6, bbox[2] - bbox[0]);
+        const mercY = (lat: number) =>
+          Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+        const dy = Math.max(1e-6, mercY(bbox[3]) - mercY(bbox[1]));
+        const zx = Math.log2((width * 0.9) / ((dx / 360) * 512 * 1.12));
+        const zy = Math.log2((height * 0.9) / ((dy / (2 * Math.PI)) * 512 * 1.12));
+        return Math.min(13.2, Math.max(11.5, Math.min(zx, zy)));
+      };
+
+      const flyToDistrict = (d: DistrictSummary) => {
+        if (!map) return;
+        setDistrictSelected(d.id);
+        map.flyTo({
+          center: [(d.bbox[0] + d.bbox[2]) / 2, (d.bbox[1] + d.bbox[3]) / 2],
+          zoom: fitZoomForBbox(d.bbox),
+          pitch: 50,
+          bearing: 0,
+          duration: 900,
+          curve: 1.4,
+          // padding под карточку: справа на десктопе, снизу на мобиле.
+          padding: sheetPadding(),
+        });
+      };
+
+      const makePlateEl = (d: DistrictSummary): HTMLButtonElement => {
+        const ok = d.status === "ok"
+          && Number.isFinite(d.median)
+          && Number.isFinite(d.share7);
+        const shareText = ok ? `${Math.round(d.share7 as number)}%` : null;
+        const medianText = ok ? (d.median as number).toFixed(1) : null;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.testid = "district-plate";
+        btn.dataset.districtId = String(d.id);
+        btn.setAttribute("aria-label", ok
+          ? `Район ${d.name}, ${shareText} домов с индексом ≥7 из 10, медиана ${medianText}, ${d.homesV2} домов`
+          : `Район ${d.name}, нет данных, ${d.homesV2} домов`);
+        btn.style.cssText = [
+          "pointer-events: auto",
+          "display: flex",
+          "align-items: center",
+          "gap: 6px",
+          "padding: 4px 8px",
+          "border: 1px solid rgba(11, 11, 11, 0.12)",
+          "border-radius: 4px",
+          "background: rgba(255, 253, 248, 0.95)",
+          `box-shadow: ${DISTRICT_PLATE_SHADOW}`,
+          "cursor: pointer",
+          "text-align: left",
+          "font-family: ui-monospace, SFMono-Regular, 'IBM Plex Mono', monospace",
+          "line-height: 1",
+          "white-space: nowrap",
+        ].join(";");
+
+        const tick = document.createElement("span");
+        tick.style.cssText = [
+          "flex: 0 0 auto",
+          "width: 2px",
+          "height: 18px",
+          "border-radius: 1px",
+          `background: ${ok ? DISTRICT_LIME : "rgba(11, 11, 11, 0.25)"}`,
+        ].join(";");
+
+        const body = document.createElement("span");
+        body.style.cssText =
+          "display: flex; flex-direction: column; gap: 2px; min-width: 0;";
+
+        const name = document.createElement("span");
+        name.textContent =
+          d.name.length > 18 ? `${d.name.slice(0, 17)}…` : d.name;
+        name.style.cssText = [
+          "font-size: 9px",
+          "font-weight: 500",
+          "text-transform: uppercase",
+          "letter-spacing: 0.12em",
+          "color: rgba(11, 11, 11, 0.6)",
+          "overflow: hidden",
+          "text-overflow: ellipsis",
+          "max-width: 132px",
+        ].join(";");
+
+        const head = document.createElement("span");
+        head.style.cssText =
+          "display: flex; align-items: baseline; justify-content: space-between; gap: 8px;";
+
+        // Версия методики — мелким моно в углу плашки: цифры не должны
+        // читаться как «стандарт», это собственная эвристика v2.
+        const version = document.createElement("span");
+        version.textContent = methodology.version;
+        version.style.cssText = [
+          "flex: 0 0 auto",
+          "font-size: 9px",
+          "font-weight: 500",
+          "letter-spacing: 0.08em",
+          "color: rgba(11, 11, 11, 0.35)",
+        ].join(";");
+
+        head.append(name, version);
+
+        const valueRow = document.createElement("span");
+        valueRow.style.cssText =
+          "display: flex; align-items: baseline; gap: 3px;";
+        if (ok) {
+          // Главное число плашки — доля домов с индексом ≥7: она отвечает
+          // «много ли здесь хороших дворов», медиана уходит во вторую строку.
+          const share = document.createElement("span");
+          share.textContent = shareText;
+          share.style.cssText =
+            "font-size: 17px; font-weight: 600; color: #0b0b0b; letter-spacing: -0.02em;";
+          const threshold = document.createElement("span");
+          threshold.textContent = "≥7";
+          threshold.style.cssText =
+            "font-size: 9px; font-weight: 500; color: rgba(11, 11, 11, 0.45);";
+          valueRow.append(share, threshold);
+
+          const median = document.createElement("span");
+          median.textContent =
+            `медиана ${medianText} · ${d.homesV2} ${homesLabel(d.homesV2)}`;
+          median.style.cssText =
+            "font-size: 10px; font-weight: 500; color: rgba(11, 11, 11, 0.45);";
+
+          body.append(head, valueRow, median);
+        } else {
+          const empty = document.createElement("span");
+          empty.textContent = "нет данных";
+          empty.style.cssText =
+            "font-size: 10px; font-weight: 600; color: rgba(11, 11, 11, 0.45);";
+          valueRow.append(empty);
+          body.append(head, valueRow);
+        }
+
+        btn.append(tick, body);
+        btn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          flyToDistrict(d);
+        });
+        return btn;
+      };
+
+      const rebuildPlates = () => {
+        clearPlates();
+        if (!map || cancelled) return;
+        const zoom = map.getZoom();
+        if (zoom < DISTRICT_PLATE_MIN_ZOOM || zoom > DISTRICT_PLATE_MAX_ZOOM) {
+          return;
+        }
+        const containerRect = map.getContainer().getBoundingClientRect();
+        const width = containerRect.width;
+        const height = containerRect.height;
+        const bounds = map.getBounds();
+        const sheet = openSheetRect();
+        const sheetBox = sheet
+          ? {
+              x1: sheet.left - containerRect.left,
+              y1: sheet.top - containerRect.top,
+              x2: sheet.right - containerRect.left,
+              y2: sheet.bottom - containerRect.top,
+            }
+          : null;
+        // Верхний HUD: поиск и кассета слоёв (DOM-панели React).
+        const toBox = (rect: DOMRect) => ({
+          x1: rect.left - containerRect.left,
+          y1: rect.top - containerRect.top,
+          x2: rect.right - containerRect.left,
+          y2: rect.bottom - containerRect.top,
+        });
+        const hudRects: { x1: number; y1: number; x2: number; y2: number }[] = [];
+        const hudCapsule = document.querySelector('[role="listbox"]');
+        if (hudCapsule) hudRects.push(toBox(hudCapsule.getBoundingClientRect()));
+        const hudSearch = document
+          .querySelector("input")
+          ?.closest("div.absolute");
+        if (hudSearch) hudRects.push(toBox(hudSearch.getBoundingClientRect()));
+        const boxes: { x1: number; y1: number; x2: number; y2: number }[] = [];
+        const seen: Record<number, boolean> = {};
+        const candidates = districtSummaries
+          .filter((d) => {
+            if (seen[d.id]) return false;
+            seen[d.id] = true;
+            return (
+              d.bbox[2] >= bounds.getWest() &&
+              d.bbox[0] <= bounds.getEast() &&
+              d.bbox[3] >= bounds.getSouth() &&
+              d.bbox[1] <= bounds.getNorth()
+            );
+          })
+          .sort((a, b) => b.homesV2 - a.homesV2);
+
+        for (const d of candidates) {
+          if (plateMarkers.length >= DISTRICT_PLATE_LIMIT) break;
+          const center: [number, number] = [
+            (d.bbox[0] + d.bbox[2]) / 2,
+            (d.bbox[1] + d.bbox[3]) / 2,
+          ];
+          const p = map.project(center);
+          if (
+            p.x < DISTRICT_PLATE_EDGE_PX ||
+            p.y < DISTRICT_PLATE_EDGE_PX ||
+            p.x > width - DISTRICT_PLATE_EDGE_PX ||
+            p.y > height - DISTRICT_PLATE_EDGE_PX
+          ) {
+            continue;
+          }
+          const wrap = document.createElement("div");
+          wrap.style.cssText = "pointer-events: none; z-index: 2;";
+          wrap.append(makePlateEl(d));
+          const marker = new maplibregl.Marker({
+            element: wrap,
+            anchor: "center",
+            // Плашка всегда лицом к экрану: без наклона и вращения.
+            pitchAlignment: "viewport",
+            rotationAlignment: "viewport",
+          })
+            .setLngLat(center)
+            .addTo(map);
+          const rect = wrap.getBoundingClientRect();
+          const box = {
+            x1: rect.left - containerRect.left,
+            y1: rect.top - containerRect.top,
+            x2: rect.right - containerRect.left,
+            y2: rect.bottom - containerRect.top,
+          };
+          const collides = boxes.some(
+            (b) =>
+              box.x1 < b.x2 + DISTRICT_PLATE_GAP_PX &&
+              box.x2 > b.x1 - DISTRICT_PLATE_GAP_PX &&
+              box.y1 < b.y2 + DISTRICT_PLATE_GAP_PX &&
+              box.y2 > b.y1 - DISTRICT_PLATE_GAP_PX,
+          );
+          const underSheet =
+            sheetBox !== null &&
+            box.x1 < sheetBox.x2 &&
+            box.x2 > sheetBox.x1 &&
+            box.y1 < sheetBox.y2 &&
+            box.y2 > sheetBox.y1;
+          // Плашки не прячутся под верхний HUD (поиск и кассета слоёв):
+          // перекрытая этикетка читается как обрезанная.
+          const underHud = hudRects.some(
+            (hudBox) =>
+              box.x1 < hudBox.x2 &&
+              box.x2 > hudBox.x1 &&
+              box.y1 < hudBox.y2 &&
+              box.y2 > hudBox.y1,
+          );
+          if (collides || underSheet || underHud) {
+            marker.remove();
+            continue;
+          }
+          boxes.push(box);
+          plateMarkers.push(marker);
+        }
+      };
+      rebuildPlatesRef.current = rebuildPlates;
+      map.on("moveend", rebuildPlates);
+      map.on("resize", rebuildPlates);
+
+
       const flyToBuilding = (
         center: [number, number],
         id: number,
@@ -5325,6 +5866,23 @@ export default function Map() {
         );
 
       // Общая логика выбора: клик по зданию и открытие по ?building=<osm_id>.
+      // Зелень вокруг дома читаем из тайлов basemap.pmtiles напрямую
+      // (green-near.ts): кадр карты на z16.4 — около 300 м, а радиус 600 м,
+      // поэтому querySourceFeatures видел только зелень внутри кадра.
+      const scheduleGreenNear = (
+        id: number,
+        center: [number, number],
+        token: number,
+      ) => {
+        if (!map || token !== captureToken || selectedId !== id) return;
+        void fetchGreenNear(center).then((greenNear) => {
+          if (token !== captureToken || selectedId !== id) return;
+          const current = selectedRef.current;
+          if (!current || current.id !== id) return;
+          updateSelected({ ...current, greenNear });
+        });
+      };
+
       const selectById = (
         id: number,
         clickedFeature?: maplibregl.GeoJSONFeature,
@@ -5474,7 +6032,8 @@ export default function Map() {
         writeUrl(openView, id);
         routesRef.current = routesCacheRef.current[id] ?? null;
         rebuildOverlays(next, visibleRef.current);
-        void loadRoutes(id);
+        scheduleGreenNear(id, center, token);
+        // ROUTES-OFF: маршруты не грузим; вместо них — изохрона 5/10/15.
 
         setGlow(center);
         if (currentSelectedId !== id) {
@@ -5524,10 +6083,11 @@ export default function Map() {
 
       map.on("load", () => {
         refreshBasemapDecorations();
-        applyMapStyle(MAP_THEME);
+        applyMapStyle(MAP_THEME, MAP_THEMES[PALETTE_KEY]);
         applyVisibilityRef.current?.(visibleRef.current);
         setIsoSourceRef.current?.(isoGeomRef.current);
         rebuildLabels();
+        rebuildPlates();
         // Публичная ссылка: ?building=<osm_id>, отчёт — &view=report.
         const params = new URLSearchParams(window.location.search);
         const param = params.get("building");
@@ -5644,6 +6204,7 @@ export default function Map() {
       cancelled = true;
       positionBadgeRef.current = null;
       applySheetPaddingRef.current = null;
+      rebuildPlatesRef.current = null;
       if (basemapDecorTimer !== null) {
         window.clearTimeout(basemapDecorTimer);
         basemapDecorTimer = null;
@@ -5662,6 +6223,7 @@ export default function Map() {
   return (
     <div
       className="relative h-full w-full"
+      data-palette={paletteKey}
       data-selected-building={selected ? String(selected.id) : undefined}
     >
       <div ref={containerRef} className="map-gradient map-grade h-full w-full" />
@@ -5675,11 +6237,15 @@ export default function Map() {
               ? selected.index.toFixed(1)
               : "none"
           }
-          className="pointer-events-none absolute left-0 top-0 z-20 select-none rounded-[3px] border border-white/15 bg-ink px-1.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-tight text-signal shadow-sm"
+          className="pointer-events-none absolute left-0 top-0 z-20 flex select-none items-center gap-1.5 rounded-[4px] border border-ink/10 bg-[#fffdf8]/95 px-1.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-tight text-ink shadow-panel backdrop-blur"
           style={{ visibility: "hidden" }}
           title="Индекс окружения"
           aria-hidden
         >
+          <span
+            aria-hidden
+            className="h-[10px] w-[2px] shrink-0 rounded-[1px] bg-[#c0fe04]"
+          />
           {typeof selected.index === "number" && Number.isFinite(selected.index)
             ? selected.index.toFixed(1)
             : "—"}
@@ -5695,9 +6261,17 @@ export default function Map() {
       )}
       <LayersPanel
         visibility={visible}
-        onToggle={(key) =>
-          setVisible((v) => ({ ...v, [key]: !v[key] }))
+        onSetLayers={(keys: LayerKey[], value: boolean) =>
+          setVisible((v) => {
+            const next = { ...v };
+            for (const key of keys) next[key] = value;
+            return next;
+          })
         }
+        contour={contour}
+        onContourChange={setContour}
+        hasSelection={selected !== null}
+        isoStatus={isoState}
       />
       <SearchBox
         items={searchItems}
@@ -5708,12 +6282,12 @@ export default function Map() {
         building={view === "brief" ? selected : null}
         onClose={closeBrief}
         onOpenReport={openReport}
-        contour={contour}
-        onContourChange={setContour}
+        onSnap={syncSheetPadding}
       />
       {view === "report" && selected && (
         <BuildingReport
           building={selected}
+          originRect={originRect}
           onClose={closeReport}
           onShare={shareSelectedReport}
         />
@@ -5737,14 +6311,14 @@ export default function Map() {
       )}
       {nonHomeNotice && (
         <div
-          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-xl dark:bg-amber-950/85 dark:text-amber-200"
+          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-xl border border-ink/10 bg-[#fdf7e8] px-4 py-3 text-sm text-ink shadow-panel"
           role="status"
         >
           <div>
             Нежилое здание. Индекс окружения считается только для жилых домов
           </div>
           {nonHomeNotice.status === "far" ? (
-            <div className="mt-2 text-xs font-semibold text-amber-900 dark:text-amber-100">
+            <div className="mt-2 text-xs font-semibold text-ink">
               Рядом нет жилых домов
             </div>
           ) : (
@@ -5755,7 +6329,7 @@ export default function Map() {
                 nonHomeNotice.status === "error"
               }
               onClick={() => void findNearestHomeRef.current?.(nonHomeNotice.point)}
-              className="mt-2.5 inline-flex items-center justify-center rounded-xl bg-amber-800 px-3.5 py-1.5 text-xs font-semibold text-amber-50 shadow-sm transition hover:bg-amber-900 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-200 dark:text-amber-950 dark:hover:bg-amber-100"
+              className="mt-2.5 inline-flex items-center justify-center rounded-xl bg-ink px-3.5 py-1.5 text-xs font-semibold text-[#faf4ea] shadow-sm transition hover:bg-[#242424] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {nonHomeNotice.status === "loading"
                 ? "ищу…"
@@ -5766,7 +6340,7 @@ export default function Map() {
       )}
       {notice && (
         <div
-          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-800 shadow-xl dark:bg-amber-950/80 dark:text-amber-200"
+          className="absolute bottom-6 left-1/2 z-20 w-[min(92vw,420px)] -translate-x-1/2 rounded-xl border border-ink/10 bg-[#fdf7e8] px-4 py-3 text-sm text-ink shadow-panel"
           role="status"
         >
           {notice}
@@ -5779,15 +6353,15 @@ export default function Map() {
       )}
       {splash !== "gone" && (
         <div
-          className={`absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-[#6a9d76] transition-opacity duration-300 ${
+          className={`absolute inset-0 z-40 flex flex-col items-center justify-center gap-4 bg-ink transition-opacity duration-300 ${
             splash === "fade" ? "opacity-0" : "opacity-100"
           }`}
           aria-hidden
         >
           <svg width="72" height="72" viewBox="0 0 512 512">
-            <circle cx="256" cy="256" r="130" fill="none" stroke="#ffffff" strokeWidth="64" />
+            <circle cx="256" cy="256" r="130" fill="none" stroke="#c0fe04" strokeWidth="64" />
           </svg>
-          <div className="text-lg font-semibold tracking-wide text-white">
+          <div className="text-lg font-semibold tracking-wide text-[#faf4ea]">
             Карта окружения
           </div>
         </div>

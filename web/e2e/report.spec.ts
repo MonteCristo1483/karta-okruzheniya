@@ -89,3 +89,54 @@ test("Отчёт: карточка → «Полная информация» →
     timeout: 15_000,
   });
 });
+
+// Корешок связывает уровни: текст карточки и отчёта — один и тот же.
+test("Отчёт: корешок карточки и отчёта совпадает", async ({ page }) => {
+  await page.goto(`?building=${ID}`);
+
+  const sheet = page.locator("#building-sheet");
+  await expect(sheet).toHaveAttribute("data-sheet", "open", {
+    timeout: 15_000,
+  });
+
+  const cardSpine = sheet.getByTestId("spine");
+  await expect(cardSpine).toBeVisible();
+  const cardText = (await cardSpine.textContent())?.trim() ?? "";
+  expect(cardText).toMatch(
+    new RegExp(`^ОБЪЕКТ ${ID} · v[12] · (\\d{2}\\.\\d{2}\\.\\d{4}|дата неизвестна)$`),
+  );
+
+  await page.getByRole("button", { name: "Полная информация" }).click();
+
+  const report = reportDialog(page);
+  await expect(report).toBeVisible();
+  const reportText =
+    (await report.getByTestId("spine").textContent())?.trim() ?? "";
+  expect(reportText).toBe(cardText);
+});
+
+// «Зелень рядом»: список зелени в 600 м, тип — эвристика по имени и форме.
+test("Отчёт: «Зелень рядом» — пункт с типом, расстояние и сноска", async ({
+  page,
+}) => {
+  await page.goto("?building=28121119&view=report");
+
+  const report = reportDialog(page);
+  await expect(report).toBeVisible({ timeout: 15_000 });
+
+  const green = report.getByTestId("report-green-near");
+  await expect(green).toBeVisible({ timeout: 20_000 });
+  await expect(green.getByText("Зелень рядом")).toBeVisible();
+  await expect(
+    green
+      .locator("li")
+      .filter({ hasText: /Парк|Сквер|Бульвар|Озеленение|Роща|Лесопарк/ })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    green.getByText(
+      "тип определён по названию и форме полигона: в исходных данных OSM-теги не сохранены",
+    ),
+  ).toBeVisible();
+});
+

@@ -13,6 +13,7 @@ const buildDate = new Date().toISOString().slice(0, 10);
 const nextConfig: NextConfig = {
   output: "export",
   distDir: "dist",
+  devIndicators: false,
   basePath: "/karta-okruzheniya",
   assetPrefix: "/karta-okruzheniya",
   trailingSlash: true,

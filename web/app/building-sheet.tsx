@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   BONUS_LABELS,
   PENALTY_LABELS,
@@ -10,6 +15,8 @@ import {
   shareUrlForReport,
 } from "./report-model";
 import type { SelectedBuilding } from "./report-model";
+import Spine from "./spine";
+import methodology from "../config/methodology.json";
 
 // Реэкспорт контракта дома: map.tsx импортирует типы и порог отсюда,
 // поэтому точки импорта не меняются.
@@ -28,13 +35,13 @@ export type {
   SelectedBuilding,
 } from "./report-model";
 
-// Семантика кольца: < 5 — терракота, 5..7 — тёмный ink-зелёный,
-// >= 7 — тёмно-зелёный. Лайм остаётся только табу уровня и CTA.
+// Семантика кольца: < 5 — alarm, 5..7 — ink/70, >= 7 — тёмный ink-зелёный.
+// Лайм остаётся только табу уровня и стрелке CTA.
 function indexColor(index: number | null): string {
-  if (index === null) return "#c9ced3";
-  if (index < 5) return "#d98f86";
-  if (index < 7) return "#2f4a37";
-  return "#3f6b4a";
+  if (index === null) return "rgba(11,11,11,0.1)";
+  if (index < 5) return "#f24723";
+  if (index < 7) return "rgba(11,11,11,0.7)";
+  return "#2f4a37";
 }
 
 function Ring({ index, size = 84 }: { index: number | null; size?: number }) {
@@ -43,10 +50,9 @@ function Ring({ index, size = 84 }: { index: number | null; size?: number }) {
   const c = 2 * Math.PI * r;
   const frac = index === null ? 0 : Math.max(0, Math.min(1, index / 10));
   const fsMain = size > 60 ? 22 : 13;
-  const fsSub = size > 60 ? 10 : 7;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e2e8f0" strokeOpacity="0.8" strokeWidth={stroke} className="dark:stroke-slate-700 dark:stroke-opacity-40" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(11,11,11,0.1)" strokeWidth={stroke} />
       <circle
         cx={size / 2}
         cy={size / 2}
@@ -58,31 +64,69 @@ function Ring({ index, size = 84 }: { index: number | null; size?: number }) {
         strokeDasharray={`${frac * c} ${c}`}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
       />
-      <text x="50%" y="48%" textAnchor="middle" dominantBaseline="middle" className="fill-slate-800 dark:fill-slate-100" fontSize={fsMain} fontWeight="600" style={{ fontFamily: "var(--font-mono)" }}>
+      <text x="50%" y="48%" textAnchor="middle" dominantBaseline="middle" fill="#0b0b0b" fontSize={fsMain} fontWeight="600" style={{ fontFamily: "var(--font-mono)" }}>
         {index === null ? "—" : index.toFixed(1)}
       </text>
-      <text x="50%" y="66%" textAnchor="middle" className="fill-slate-400 dark:fill-slate-500" fontSize={fsSub} style={{ fontFamily: "var(--font-mono)" }}>
-        / 10
+      <text x="50%" y="66%" textAnchor="middle" fill="#717171" fontSize={size > 60 ? 10 : 8} style={{ fontFamily: "var(--font-mono)" }}>
+        /10
       </text>
     </svg>
   );
 }
 
-type Snap = "min" | "mid" | "max";
+// Четыре состояния мобильной шторки. Десктопный док (md:) от них не зависит:
+// на >=768px высота панели — auto, состояния только для свайпа.
+const SNAPS = ["stub", "mid", "high", "full"] as const;
+type Snap = (typeof SNAPS)[number];
+
+const SHEET_HEIGHT: Record<Snap, string> = {
+  stub: "72px",
+  mid: "45dvh",
+  high: "85dvh",
+  full: "100dvh",
+};
+
+const SNAP_LABEL: Record<Snap, string> = {
+  stub: "Корешок",
+  mid: "Наполовину",
+  high: "Высоко",
+  full: "На весь экран",
+};
+
+// Высота состояния в px — для расчёта ближайшего при отпускании.
+function snapHeightPx(snap: Snap, viewport: number): number {
+  if (snap === "stub") return 72;
+  if (snap === "high") return viewport * 0.85;
+  if (snap === "full") return viewport;
+  return viewport * 0.45;
+}
+
+type DragState = {
+  pointerId: number;
+  startY: number;
+  startT: number;
+  h0: number;
+  lastY: number;
+  lastT: number;
+  active: boolean;
+};
 
 export default function BuildingSheet({
   building,
   onClose,
   onOpenReport,
+  onSnap,
 }: {
   building: SelectedBuilding | null;
   onClose: () => void;
   onOpenReport: () => void;
-  contour: number | null;
-  onContourChange: (minutes: number | null) => void;
+  onSnap?: () => void;
 }) {
-  const touchStartY = useRef<number | null>(null);
   const [snap, setSnap] = useState<Snap>("mid");
+  const [drag, setDrag] = useState<{ h: number; y: number } | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const movedRef = useRef(false);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [notice, setNotice] = useState<"idle" | "copied" | "manual">("idle");
   const [shareUrl, setShareUrl] = useState("");
   const noticeTimer = useRef<number | null>(null);
@@ -156,98 +200,274 @@ export default function BuildingSheet({
     }
   };
 
-  // Мобильные высоты (<768px): 45% по умолчанию, свайп вверх → 85%,
-  // свайп вниз → минимальный вид. Десктоп (md:) — правый верхний док
-  // по контенту, max-h ограничивает длинный контент и скроллит его внутри.
-  const heightClass =
-    snap === "min"
-      ? "h-[92px]"
-      : snap === "max"
-        ? "h-[85dvh]"
-        : "h-[45dvh]";
-
-  const swipe = (dy: number) => {
-    if (dy > 60) setSnap((s) => (s === "max" ? "mid" : "min"));
-    else if (dy < -60) setSnap((s) => (s === "min" ? "mid" : "max"));
+  // ── Свайп шторки ──────────────────────────────────────────────────────
+  // Каждое состояние — фиксированная высота (CSS var --sheet-h). Во время
+  // drag высота и translateY обновляются без transition: верхняя кромка идёт
+  // один в один с пальцем, нижняя прибита к низу экрана. На отпускании —
+  // snap к ближайшей высоте (или на шаг в сторону быстрого жеста) за 200 ms.
+  const goTo = (next: Snap) => {
+    setSnap(next);
+    onSnap?.();
   };
+
+  const stepSnap = (dir: -1 | 1) => {
+    const cur = SNAPS.indexOf(snap);
+    const next = Math.max(0, Math.min(SNAPS.length - 1, cur + dir));
+    if (next !== cur) goTo(SNAPS[next]);
+  };
+
+  const onGripKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      stepSnap(1);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      stepSnap(-1);
+    }
+  };
+
+  const beginDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!building) return;
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    // Кнопки внутри шапки (крестик и т. п.) работают как обычно.
+    if (target.closest("button,[role='button']")) return;
+    // Контент уже прокручен: жест внутри него — это скролл, а не свайп.
+    if (scrollerRef.current && scrollerRef.current.scrollTop > 0) return;
+
+    const card = e.currentTarget.closest("[data-sheet-card]") as HTMLElement | null;
+    const h0 = card
+      ? Math.round(card.getBoundingClientRect().height)
+      : snapHeightPx(snap, window.innerHeight);
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startT: performance.now(),
+      h0,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      active: false,
+    };
+    movedRef.current = false;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const onDragMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    const dy = e.clientY - d.startY;
+    if (!d.active && Math.abs(dy) < 4) return;
+    d.active = true;
+    movedRef.current = true;
+
+    const vh = window.innerHeight;
+    const minH = snapHeightPx("stub", vh);
+    if (dy >= 0) {
+      // Вниз: высота текущего состояния, содержимое уезжает вниз за экран.
+      setDrag({ h: d.h0, y: Math.max(0, Math.min(dy, d.h0 - minH)) });
+    } else {
+      // Вверх: высота растёт, низ шторки остаётся прибитым к экрану.
+      setDrag({ h: Math.min(vh, d.h0 - dy), y: 0 });
+    }
+    d.lastY = e.clientY;
+    d.lastT = performance.now();
+  };
+
+  const endDrag = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // захват уже снят браузером
+    }
+
+    const vh = window.innerHeight;
+    const dy = e.clientY - d.startY;
+    const now = performance.now();
+    const dt = Math.max(1, now - d.lastT);
+    // Скорость последнего отрезка, px/ms; вниз — положительная.
+    const v = (e.clientY - d.lastY) / dt;
+    const cur = SNAPS.indexOf(snap);
+    let next = cur;
+
+    if (d.active) {
+      if (Math.abs(v) > 0.5) {
+        next = Math.max(0, Math.min(SNAPS.length - 1, cur + (v > 0 ? -1 : 1)));
+      } else {
+        const effH = Math.max(0, d.h0 - dy);
+        let best = 0;
+        let bestDiff = Infinity;
+        SNAPS.forEach((s, i) => {
+          const diff = Math.abs(snapHeightPx(s, vh) - effH);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            best = i;
+          }
+        });
+        next = best;
+      }
+    }
+
+    setDrag(null);
+    if (d.active) {
+      // Клик после drag (в том числе по корешку) не должен открывать шторку.
+      window.setTimeout(() => {
+        movedRef.current = false;
+      }, 0);
+      goTo(SNAPS[next]);
+    }
+  };
+
+  const dragHandlers = {
+    onPointerDown: beginDrag,
+    onPointerMove: onDragMove,
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+  };
+
+  const sheetStyle = {
+    "--sheet-h": drag ? `${Math.round(drag.h)}px` : SHEET_HEIGHT[snap],
+    transform: drag?.y ? `translateY(${drag.y}px)` : undefined,
+  } as CSSProperties;
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-10 transition-[height,transform] duration-300 ease-out ${heightClass} md:bottom-auto md:left-auto md:right-4 md:top-4 md:h-auto md:w-[clamp(340px,38vw,420px)] xl:w-[420px] ${
+      style={sheetStyle}
+      className={`pointer-events-none fixed inset-x-0 bottom-0 ${
+        snap === "full" ? "z-40 md:z-10" : "z-10"
+      } h-[var(--sheet-h)] transition-[height,transform] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] md:bottom-auto md:left-auto md:right-4 md:top-4 md:h-auto md:w-[clamp(340px,38vw,420px)] xl:w-[420px] ${
         building
           ? "translate-y-0"
           : "translate-y-full md:translate-y-0 md:translate-x-[calc(100%+32px)]"
-      }`}
+      } ${drag ? "transition-none" : ""}`}
     >
       <div
         id="building-sheet"
-        data-sheet={building ? "open" : "closed"}
-        className="pointer-events-auto mx-auto flex h-full w-full max-w-md flex-col overflow-hidden rounded-t-card border border-white/70 bg-white/92 font-ui text-slate-900 shadow-[0_-8px_32px_-16px_rgba(15,23,42,0.28),0_24px_64px_-28px_rgba(15,23,42,0.45)] backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/85 dark:text-slate-100 md:mx-0 md:h-auto md:max-h-[calc(100dvh-2rem)] md:max-w-none md:rounded-card"
+        data-sheet-card
+        data-sheet={building ? (snap === "stub" ? "stub" : "open") : "closed"}
+        data-sheet-state={building ? snap : "closed"}
+        className={`pointer-events-auto mx-auto flex h-full w-full max-w-md flex-col overflow-hidden border border-ink/10 bg-white/92 font-ui text-ink shadow-panel backdrop-blur-xl md:mx-0 md:h-auto md:max-h-[calc(100dvh-2rem)] md:max-w-none ${
+          snap === "full" ? "rounded-t-none md:rounded-card" : "rounded-t-card"
+        }`}
       >
+        {/* Ручка: drag-зона и клавиатурное управление высотой. */}
         <div
-          className="mx-auto mb-1 mt-2 h-1.5 w-12 shrink-0 touch-none rounded-full bg-slate-900/15 dark:bg-white/20 md:hidden"
-          onTouchStart={(e) => {
-            touchStartY.current = e.touches[0]?.clientY ?? null;
-          }}
-          onTouchEnd={(e) => {
-            const start = touchStartY.current;
-            touchStartY.current = null;
-            const end = e.changedTouches[0]?.clientY;
-            if (start != null && end != null) swipe(end - start);
-          }}
+          role="slider"
+          aria-label="Высота карточки"
+          aria-orientation="vertical"
+          aria-valuemin={0}
+          aria-valuemax={SNAPS.length - 1}
+          aria-valuenow={SNAPS.indexOf(snap)}
+          aria-valuetext={SNAP_LABEL[snap]}
+          tabIndex={0}
+          className="mx-auto mb-1 mt-2 h-1.5 w-12 shrink-0 cursor-grab touch-none select-none rounded-full bg-ink/15 active:cursor-grabbing md:hidden"
+          onKeyDown={onGripKeyDown}
+          {...dragHandlers}
         />
         {building && (
           <>
-            {/* Лаймовый таб уровня: подпись «Индекс окружения» на стекле */}
+            {/* Лаймовый таб уровня: документный чип 2 px, без pill */}
             <div
-              className={`shrink-0 px-5 pt-3 ${snap === "min" ? "hidden md:block" : "block"}`}
+              className={`shrink-0 px-5 pt-3 ${
+                snap === "stub" ? "hidden md:block" : "block"
+              }`}
             >
-              <span className="inline-flex items-center gap-1.5 rounded-pill bg-signal px-2.5 py-1 text-[10px] font-semibold uppercase leading-none tracking-[0.16em] text-ink">
-                <span className="h-1.5 w-1.5 rounded-full bg-ink/70" aria-hidden />
+              <span className="inline-flex items-center gap-1.5 rounded-[2px] bg-signal px-2.5 py-1 font-mono text-[10px] font-semibold uppercase leading-none tracking-[0.14em] text-ink">
+                <span className="h-1 w-1 rounded-full bg-ink" aria-hidden />
                 Индекс окружения
               </span>
             </div>
 
-            {/* Минимальный вид (мобильный): адрес + кольцо, тап — развернуть */}
+            {/* Корешок (stub): адрес одной строкой + кольцо + шеврон вверх.
+                Тап или свайп вверх — среднее состояние. */}
             <button
               type="button"
-              onClick={() => setSnap("mid")}
-              className={`flex shrink-0 items-center gap-3 px-5 pb-2 pt-2 text-left md:hidden ${snap === "min" ? "" : "hidden"}`}
+              onClick={() => {
+                if (movedRef.current) return;
+                goTo("mid");
+              }}
+              aria-expanded={snap !== "stub"}
+              aria-label="Развернуть карточку"
+              className={`flex w-full shrink-0 touch-none select-none items-center gap-3 px-5 text-left md:hidden ${
+                snap === "stub" ? "flex-1" : "hidden"
+              }`}
+              {...dragHandlers}
             >
-              <span className="line-clamp-2 min-w-0 flex-1 font-display text-base font-bold leading-snug tracking-tight text-slate-900 dark:text-slate-100">
+              <span className="line-clamp-1 min-w-0 flex-1 text-[13px] font-semibold leading-tight text-ink">
                 {building.address ?? "Адрес не указан"}
               </span>
-              <Ring index={score} size={44} />
+              <Ring index={score} size={40} />
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                fill="none"
+                aria-hidden
+                className="shrink-0 text-ink/50"
+              >
+                <path
+                  d="M1 9l6-6 6 6"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </button>
 
-            {/* Полный вид: скрыт в минимальном на мобильном, скролл внутри */}
+            {/* Полный вид: скрыт в корешке на мобильном, скролл внутри */}
             <div
-              className={`min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-2 md:block md:overflow-y-auto md:pt-3 ${snap === "min" ? "hidden" : ""}`}
+              ref={scrollerRef}
+              data-sheet-scroll
+              className={`min-h-0 flex-1 overflow-y-auto px-5 pt-2 md:block md:overflow-y-auto md:pt-3 ${
+                snap === "stub" ? "hidden" : ""
+              } ${
+                snap === "full"
+                  ? "pb-[max(20px,env(safe-area-inset-bottom))]"
+                  : "pb-5"
+              }`}
             >
-              <div className="relative flex items-start justify-between gap-3">
+              {/* Документный корешок: общий для карточки и отчёта текст. */}
+              <div
+                className="mb-2 flex touch-none select-none items-center"
+                {...dragHandlers}
+              >
+                <Spine
+                  id={String(building.id)}
+                  version={compactInfo ? methodology.version : "v1"}
+                  tone="light"
+                />
+              </div>
+              <div
+                className="relative flex touch-none select-none items-start justify-between gap-3"
+                {...dragHandlers}
+              >
                 <div className="min-w-0 flex-1">
-                  <h2 className="line-clamp-2 break-words font-display text-xl font-bold leading-tight tracking-tight text-slate-900 dark:text-slate-100">
+                  <h2 className="line-clamp-2 break-words font-display text-xl font-bold leading-tight tracking-tight text-ink">
                     {building.address ?? "Адрес не указан"}
                   </h2>
                   {building.year !== null && (
-                    <div className="mt-1 font-mono text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    <div className="mt-1 font-mono text-[11px] leading-relaxed text-ink/60">
                       Год постройки — {building.year}
                       <span
-                        className="ml-1 text-[10px] text-slate-400 dark:text-slate-500"
+                        className="ml-1 text-[10px] text-ink/40"
                         title="Источник: ГИС ЖКХ (dom.gosuslugi.ru)"
                       >
                         · ГИС ЖКХ
                       </span>
                     </div>
                   )}
-                  <div className="mt-2.5 text-base font-bold leading-tight text-slate-900 dark:text-slate-100">
+                  <div className="mt-2.5 text-[15px] font-semibold leading-tight text-ink">
                     {verdict?.title}
                   </div>
-                  <div className="mt-0.5 text-sm leading-snug text-slate-600 dark:text-slate-300">
+                  <div className="mt-0.5 text-[13px] leading-snug text-muted">
                     {verdict?.text}
                   </div>
                   {percentileLine && (
-                    <div className="mt-1 font-mono text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                    <div className="mt-1 font-mono text-[10px] leading-snug text-muted">
                       {percentileLine}
                     </div>
                   )}
@@ -258,7 +478,7 @@ export default function BuildingSheet({
                     type="button"
                     onClick={onClose}
                     aria-label="Закрыть"
-                    className="absolute -right-1 -top-1 rounded-full bg-slate-100 p-1.5 text-slate-500 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                    className="absolute -right-1 -top-1 rounded-[2px] border border-ink/10 bg-white/80 p-1.5 text-ink/50 transition-colors duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:bg-white hover:text-ink"
                   >
                     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
                       <path
@@ -273,19 +493,19 @@ export default function BuildingSheet({
               </div>
 
               {reasonLines.length > 0 && (
-                <ul className="mt-3 space-y-1.5">
+                <ul className="mt-2 divide-y divide-ink/[0.08]">
                   {reasonLines.map((reason) => (
                     <li
                       key={reason.key}
-                      className="flex items-start gap-2 text-sm leading-snug text-slate-700 dark:text-slate-200"
+                      className="flex items-start gap-2 py-2 text-[13px] leading-snug text-ink/80"
                     >
                       <span
-                        className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+                        className={`mt-[5px] h-[5px] w-[5px] shrink-0 rounded-[1px] ${
                           reason.tone === "good"
-                            ? "bg-emerald-400"
+                            ? "bg-ink"
                             : reason.tone === "bad"
-                              ? "bg-red-400"
-                              : "bg-slate-300 dark:bg-slate-600"
+                              ? "bg-alarm"
+                              : "bg-ink/25"
                         }`}
                       />
                       <span>{reason.text}</span>
@@ -297,7 +517,7 @@ export default function BuildingSheet({
               <button
                 type="button"
                 onClick={onOpenReport}
-                className="mt-4 flex w-full items-center justify-between gap-3 rounded-pill border border-white/10 bg-ink px-5 py-3.5 text-base font-semibold text-white transition-colors hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                className="mt-4 flex w-full items-center justify-between gap-3 rounded-[2px] bg-ink px-5 py-3.5 text-[15px] font-semibold text-[#faf4ea] transition-colors duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
               >
                 <span>Полная информация</span>
                 <span aria-hidden className="text-lg leading-none text-signal">
@@ -308,12 +528,12 @@ export default function BuildingSheet({
               <button
                 type="button"
                 onClick={() => void share()}
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-pill border border-slate-900/20 bg-white/70 px-5 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-white active:bg-slate-100 dark:border-white/20 dark:bg-white/5 dark:text-slate-100 dark:hover:bg-white/10"
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-[2px] border border-ink/15 bg-transparent px-5 py-3 text-sm font-semibold text-ink transition-colors duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:bg-ink/[0.04] active:bg-ink/[0.07]"
               >
                 <span>Поделиться</span>
               </button>
               {notice === "copied" && (
-                <div className="fixed bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-full bg-slate-800 px-4 py-2 text-sm font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-800">
+                <div className="fixed bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-[2px] bg-ink px-4 py-2 text-[13px] font-medium text-[#faf4ea] shadow-panel">
                   Ссылка и факты скопированы
                 </div>
               )}
@@ -332,7 +552,7 @@ export default function BuildingSheet({
               )}
               <p
                 data-testid="sheet-disclaimer"
-                className="mt-3 text-center text-[11px] leading-tight text-slate-400 dark:text-slate-500"
+                className="mt-3 text-center text-[11px] leading-tight text-muted"
               >
                 Справочная информация по открытым данным, не является замером
                 или оценкой стоимости.

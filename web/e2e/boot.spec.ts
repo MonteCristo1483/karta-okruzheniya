@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 
-// Boot-смоук: страница отдаётся, поиск и панель слоёв на месте, данных
-// хватило, чтобы не показать fatal-баннер. Карта/WebGL не проверяются.
-test("Boot: открывается страница, есть поиск и 7 чипов, нет fatal-баннера", async ({
+// Boot-смоук: страница отдаётся, поиск и капсула-селектор слоёв/зон на месте,
+// данных хватило, чтобы не показать fatal-баннер. Карта/WebGL не проверяются.
+test("Boot: страница, поиск, капсула слоёв и зон, нет fatal-баннера", async ({
   page,
 }) => {
   const response = await page.goto("./");
@@ -10,19 +10,22 @@ test("Boot: открывается страница, есть поиск и 7 ч
 
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 
-  const chips = page.getByRole("checkbox");
-  await expect(chips).toHaveCount(7);
+  // Одна капсула: два слоя и три времени пешком в общем листбоксе.
+  await expect(page.getByRole("listbox", { name: "Селектор слоёв" })).toBeVisible();
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("option")).toHaveCount(5);
   for (const label of [
-    "Школы",
-    "Сады",
-    "Парки",
-    "Метро",
-    "Магазины",
-    "Красные зоны",
-    "Маршруты",
+    "01 // Инфраструктура",
+    "02 // Среда и риски",
+    "03 // Зона 5 мин",
+    "04 // Зона 10 мин",
+    "05 // Зона 15 мин",
   ]) {
-    await expect(page.getByText(label, { exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
   }
+  // Маршрутов в UI больше нет; тумблеров и чекбоксов слоёв тоже.
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("switch")).toHaveCount(0);
 
   // Splash уходит максимум через 2 с + 350 мс фейда; fatal-баннер возможен
   // только после неудачной загрузки данных, то есть после этого момента.

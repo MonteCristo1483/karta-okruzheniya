@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import BuildingPortrait from "./building-portrait";
+import Spine from "./spine";
 import {
   PENALTY_LABELS,
   buildReportModel,
@@ -14,6 +15,7 @@ import {
   shareUrlForReport,
 } from "./report-model";
 import type { CompactReason, ReportFactor, SelectedBuilding } from "./report-model";
+import methodology from "../config/methodology.json";
 
 // P3: инженерный отчёт. Визуал локальный (палитра/типографика), globals.css
 // не трогаем. Цифры и тексты — только из buildReportModel.
@@ -21,44 +23,27 @@ const BG = "#050505";
 const INK = "#F5F5F5";
 const MUTED = "#8A8A8A";
 const LIME = "#C0FE04";
+// Бумага — цвет данных в отчёте: значения факторов и числа. Лайм остаётся
+// только числу индекса и primary CTA.
+const PAPER = "#faf4ea";
 const HAIRLINE = "#242424";
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
 const DISPLAY = "var(--font-display-src, 'Unbounded', system-ui, sans-serif)";
 
-// Дата документа фиксируется при сборке (next.config.ts -> env) и уже
-// ISO-строкой приходит в бандл: new Date() в клиенте не нужен, hydration
-// mismatch исключён. Формат для интерфейса — DD.MM.YYYY.
-function formatReportDate(value: string | undefined): string {
-  const raw = (value ?? "").trim();
-  if (!raw) return "дата неизвестна";
-  // Готовая дата из сборки (DD.MM.YYYY) — возвращаем как есть.
-  if (/^\d{2}\.\d{2}\.\d{4}$/.test(raw)) return raw;
-  const parts = raw.split("-");
-  if (parts.length !== 3 || parts.some((part) => part === "")) {
-    return "дата неизвестна";
-  }
-  return `${parts[2]}.${parts[1]}.${parts[0]}`;
-}
-const REPORT_DATE = formatReportDate(
-  process.env.NEXT_PUBLIC_REPORT_DATE_DISPLAY ||
-    process.env.NEXT_PUBLIC_REPORT_DATE,
-);
+// Дата документа теперь живёт в общем корешке (spine.tsx) — одна и та же
+// строка на карточке и в отчёте.
 const DATA_SOURCE = "OSM · data.mos.ru · ГИС ЖКХ";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// Появление: 480 мс fade + лёгкий scale; при reduced-motion — сразу.
-const ANIMATION_CSS = `
-@keyframes bld-report-in {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
-}
-.bld-report-panel { animation: bld-report-in 480ms cubic-bezier(0.22, 0.61, 0.36, 1) both; }
-@media (prefers-reduced-motion: reduce) {
-  .bld-report-panel { animation: none; }
-}
-`;
+// Морф отчёт ↔ карточка: документ разворачивается из прямоугольника карточки
+// (clip-path по её rect) и сворачивается обратно. 340 мс на открытие,
+// 260 мс на закрытие; при reduced-motion — обычное появление.
+const MORPH_OPEN_MS = 340;
+const MORPH_CLOSE_MS = 260;
+
+type SheetRect = { top: number; left: number; width: number; height: number };
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
@@ -139,7 +124,7 @@ function FactorRow({ factor }: { factor: ReportFactor }) {
       <div
         className="shrink-0 text-sm font-semibold"
         style={{
-          color: amount !== null && amount > 0.005 ? LIME : INK,
+          color: amount !== null && amount > 0.005 ? PAPER : INK,
         }}
       >
         {value}
@@ -164,7 +149,7 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
         {value !== null ? (
           <span
             className="shrink-0 text-[11px] font-semibold"
-            style={{ color: reason.tone === "good" ? LIME : MUTED }}
+            style={{ color: reason.tone === "good" ? PAPER : MUTED }}
           >
             {value.toFixed(2)}
           </span>
@@ -188,7 +173,8 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
               className="h-full"
               style={{
                 width: `${pct}%`,
-                backgroundColor: reason.tone === "good" ? LIME : MUTED,
+                backgroundColor:
+                  reason.tone === "good" ? "rgba(250,244,234,0.65)" : MUTED,
               }}
             />
           </div>
@@ -224,16 +210,82 @@ export default function BuildingReport({
   building,
   onClose,
   onShare,
+  originRect = null,
 }: {
   building: SelectedBuilding;
   onClose: () => void;
   onShare: () => Promise<boolean> | boolean;
+  originRect?: SheetRect | null;
 }) {
   const model = buildReportModel(building);
   const silhouette = model.silhouette;
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [shareState, setShareState] = useState<"idle" | "ok" | "fail">("idle");
+  const closingRef = useRef(false);
+
+  // Морф возможен только если известен rect карточки и пользователь не просил
+  // меньше движения. Иначе отчёт просто появляется целиком.
+  const canMorph =
+    originRect !== null &&
+    typeof window !== "undefined" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const [morph, setMorph] = useState<"start" | "open" | "closing">(
+    canMorph ? "start" : "open",
+  );
+
+  useEffect(() => {
+    if (morph !== "start") return;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setMorph("open"));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [morph]);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    if (!canMorph) {
+      onClose();
+      return;
+    }
+    closingRef.current = true;
+    setMorph("closing");
+    window.setTimeout(onClose, MORPH_CLOSE_MS);
+  }, [canMorph, onClose]);
+
+  // Esc обрабатываем на capture: морф закрытия должен успеть проиграться,
+  // поэтому событие не доходит до оконного обработчика карты.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      requestClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [requestClose]);
+
+  // inset по rect карточки в координатах вьюпорта (панель fixed inset-0).
+  const originInset = (() => {
+    if (!originRect || typeof window === "undefined") return null;
+    const right = Math.max(
+      0,
+      window.innerWidth - originRect.left - originRect.width,
+    );
+    const bottom = Math.max(
+      0,
+      window.innerHeight - originRect.top - originRect.height,
+    );
+    return `inset(${Math.round(originRect.top)}px ${Math.round(right)}px ${Math.round(bottom)}px ${Math.round(originRect.left)}px)`;
+  })();
+  const morphed = morph === "open";
+  const morphMs = morph === "closing" ? MORPH_CLOSE_MS : MORPH_OPEN_MS;
 
   // Фокус: при открытии — на кнопку закрытия, при закрытии — обратно на
   // элемент, с которого открыли (если он ещё виден), иначе на страницу.
@@ -314,44 +366,60 @@ export default function BuildingReport({
       onKeyDown={trapFocus}
       className="bld-report-panel fixed inset-0 z-50 overflow-y-auto overscroll-contain"
       style={{
-        backgroundColor: BG,
+        backgroundColor: morphed ? BG : "#fffdf8",
         color: INK,
         fontFamily: MONO,
-        borderRadius: 0,
+        borderRadius: morphed ? 0 : 16,
         boxShadow: "none",
+        clipPath: morphed ? "inset(0px)" : originInset ?? undefined,
+        transition: canMorph
+          ? `clip-path ${morphMs}ms cubic-bezier(.2,.8,.2,1), background-color ${morphMs}ms cubic-bezier(.2,.8,.2,1), border-radius ${morphMs}ms cubic-bezier(.2,.8,.2,1)`
+          : undefined,
       }}
     >
-      <style>{ANIMATION_CSS}</style>
-
-      <header
+      <div
+        style={{
+          opacity: morphed ? 1 : 0,
+          transition: canMorph
+            ? `opacity ${morph === "closing" ? 160 : 220}ms cubic-bezier(.2,.8,.2,1) ${morph === "closing" ? 0 : 80}ms`
+            : undefined,
+        }}
+      >
+        <header
         className="sticky top-0 z-20 border-b"
         style={{
           backgroundColor: "rgba(5,5,5,0.9)",
-          borderColor: "rgba(192,254,4,0.5)",
+          borderColor: HAIRLINE,
           backdropFilter: "blur(10px)",
           WebkitBackdropFilter: "blur(10px)",
         }}
       >
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between md:px-10">
           <div className="min-w-0">
-            <div
-              className="whitespace-nowrap text-[11px] uppercase tracking-[0.2em]"
-              style={{ color: INK }}
-            >
-              Инженерный отчёт
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
+              <span
+                className="whitespace-nowrap text-[11px] uppercase tracking-[0.2em]"
+                style={{ color: INK }}
+              >
+                Инженерный отчёт
+              </span>
+              <Spine
+                id={String(building.id)}
+                version={model.compact ? methodology.version : "v1"}
+                tone="dark"
+              />
             </div>
             <div
-              className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[10px]"
+              className="mt-0.5 text-[10px]"
               style={{ color: MUTED }}
             >
-              <span>{REPORT_DATE}</span>
               <span className="truncate">источник: {DATA_SOURCE}</span>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Назад к карте"
               title="Назад к карте"
               className="flex items-center gap-1.5 border px-3 py-2 text-[12px] font-semibold"
@@ -370,7 +438,7 @@ export default function BuildingReport({
               onClick={() => void share()}
               className="border px-3 py-2 text-[12px] font-semibold"
               style={{
-                borderColor: LIME,
+                borderColor: HAIRLINE,
                 borderRadius: 2,
                 backgroundColor: BG,
                 color: INK,
@@ -381,7 +449,7 @@ export default function BuildingReport({
             <button
               ref={closeRef}
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Закрыть"
               className="shrink-0 border p-2"
               style={{
@@ -407,7 +475,7 @@ export default function BuildingReport({
             {shareState === "ok" ? (
               <div
                 className="text-[11px]"
-                style={{ color: LIME }}
+                style={{ color: PAPER }}
                 role="status"
               >
                 Ссылка на отчёт скопирована
@@ -547,7 +615,7 @@ export default function BuildingReport({
                     {checksum.bonusSum.toFixed(1)} − штрафы{" "}
                     {Math.abs(checksum.penaltySum).toFixed(1)} =
                   </span>
-                  <span style={{ color: LIME }}>
+                  <span style={{ color: PAPER }}>
                     {(checksum.actual ?? checksum.computed).toFixed(1)}
                   </span>
                   {checksumTone && <span>{checksumTone}</span>}
@@ -584,7 +652,7 @@ export default function BuildingReport({
                     <div>
                       <div
                         className="mb-1 text-[11px] uppercase tracking-[0.12em]"
-                        style={{ color: LIME }}
+                        style={{ color: MUTED }}
                       >
                         Плюсы
                       </div>
@@ -683,6 +751,67 @@ export default function BuildingReport({
               )}
             </Section>
 
+            <Section title="Зелень рядом" testId="report-green-near">
+              {model.greenNear === null ? (
+                <p className="text-sm" style={{ color: MUTED }}>
+                  Недостаточно данных о зелени
+                </p>
+              ) : model.greenNear.length > 0 ? (
+                  <>
+                    <ul>
+                      {model.greenNear.map((green, index) => (
+                        <li
+                          key={`${green.type}-${green.name ?? ""}-${index}`}
+                          className="flex items-baseline justify-between gap-3 border-b py-2"
+                          style={{ borderColor: HAIRLINE }}
+                        >
+                          <span
+                            className="min-w-0 text-sm leading-snug"
+                            style={{ color: INK }}
+                          >
+                            {green.name
+                              ? `${green.label} «${green.name}»`
+                              : green.label}
+                          </span>
+                          <span className="shrink-0 text-right">
+                            <span className="text-sm" style={{ color: INK }}>
+                              {Math.round(green.distance)} м
+                            </span>
+                            <span
+                              className="ml-2 text-[10px]"
+                              style={{ color: MUTED, fontFamily: MONO }}
+                            >
+                              {(green.area / 10000).toFixed(1)} га
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p
+                      className="mt-2 text-[10px] leading-relaxed"
+                      style={{ color: MUTED }}
+                    >
+                      тип определён по названию и форме полигона: в исходных
+                      данных OSM-теги не сохранены
+                    </p>
+                    {model.greenNear.some(
+                      (green) => (green.sourceZoom ?? 14) < 14,
+                    ) && (
+                      <p
+                        className="mt-1 text-[10px] leading-relaxed"
+                        style={{ color: MUTED }}
+                      >
+                        контуры упрощены на мелком масштабе
+                      </p>
+                    )}
+                  </>
+              ) : (
+                <p className="text-sm" style={{ color: MUTED }}>
+                  В 600 м зелёных зон не нашли
+                </p>
+              )}
+            </Section>
+
             <Section title="Что проверить лично" testId="report-checks">
               <ul className="space-y-1.5">
                 {model.checks.map((check) => (
@@ -728,6 +857,20 @@ export default function BuildingReport({
               </ul>
             </Section>
 
+            {/* Методика подписана как данные: имя, версия, дата и честный
+                статус — собственная эвристика, не международный стандарт. */}
+            <div
+              data-testid="report-methodology"
+              className="mt-4 border-t pt-3 text-[10px] leading-relaxed"
+              style={{ borderColor: HAIRLINE, color: MUTED }}
+            >
+              <p>
+                {methodology.name} · методика {methodology.version} ·{" "}
+                {methodology.date} · {methodology.status}
+              </p>
+              <p className="mt-1">{methodology.disclaimer}</p>
+            </div>
+
             <p
               data-testid="report-disclaimer"
               className="mt-6 border-t pt-4 text-[11px] leading-relaxed"
@@ -738,6 +881,7 @@ export default function BuildingReport({
             </p>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
