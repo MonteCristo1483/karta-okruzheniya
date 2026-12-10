@@ -5852,11 +5852,15 @@ export default function Map() {
               ? selected.index.toFixed(1)
               : "none"
           }
-          className="pointer-events-none absolute left-0 top-0 z-20 select-none rounded-[2px] border border-white/10 bg-ink px-1.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-tight text-signal"
+          className="pointer-events-none absolute left-0 top-0 z-20 flex select-none items-center gap-1.5 rounded-[4px] border border-ink/10 bg-[#fffdf8]/95 px-1.5 py-1 font-mono text-[11px] font-semibold leading-none tracking-tight text-ink shadow-panel backdrop-blur"
           style={{ visibility: "hidden" }}
           title="Индекс окружения"
           aria-hidden
         >
+          <span
+            aria-hidden
+            className="h-[10px] w-[2px] shrink-0 rounded-[1px] bg-[#c0fe04]"
+          />
           {typeof selected.index === "number" && Number.isFinite(selected.index)
             ? selected.index.toFixed(1)
             : "—"}

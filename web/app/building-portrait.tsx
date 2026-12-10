@@ -164,24 +164,6 @@ function RectPortrait({
     h: FLOOR_H * 0.5,
   };
 
-  // Соседние объёмы: серые боксы слева и справа, слегка за домом.
-  const neighbours = [
-    {
-      x0: -W * 0.5,
-      x1: -W * 0.14,
-      y0: D * 0.9,
-      y1: D * 1.2,
-      h: H * 0.4,
-    },
-    {
-      x0: W * 1.42,
-      x1: W * 1.8,
-      y0: D * 0.15,
-      y1: D * 0.56,
-      h: H * 0.3,
-    },
-  ];
-
   const uid = `bp${Math.abs(Math.trunc(id)) || 0}`;
 
   // Сырая аксонометрия 2:1 — для расчёта границ и масштаба.
@@ -197,14 +179,6 @@ function RectPortrait({
     addRaw(W, 0, z);
     addRaw(W, D, z);
     addRaw(0, D, z);
-  }
-  for (const box of neighbours) {
-    for (const z of [0, box.h]) {
-      addRaw(box.x0, box.y0, z);
-      addRaw(box.x1, box.y0, z);
-      addRaw(box.x1, box.y1, z);
-      addRaw(box.x0, box.y1, z);
-    }
   }
   for (const z of [H, H + tech.h]) {
     addRaw(tech.x0, tech.y0, z);
@@ -432,28 +406,6 @@ function RectPortrait({
     proj(0, 0, H),
   ]);
 
-  // Соседи: три видимые грани у каждого.
-  const neighbourBoxes = neighbours.map((box) => ({
-    left: pointsAttr([
-      proj(box.x0, box.y0, 0),
-      proj(box.x0, box.y1, 0),
-      proj(box.x0, box.y1, box.h),
-      proj(box.x0, box.y0, box.h),
-    ]),
-    front: pointsAttr([
-      proj(box.x0, box.y0, 0),
-      proj(box.x1, box.y0, 0),
-      proj(box.x1, box.y0, box.h),
-      proj(box.x0, box.y0, box.h),
-    ]),
-    top: pointsAttr([
-      proj(box.x0, box.y0, box.h),
-      proj(box.x1, box.y0, box.h),
-      proj(box.x1, box.y1, box.h),
-      proj(box.x0, box.y1, box.h),
-    ]),
-  }));
-
   // Лаймовый контур силуэта целиком.
   const silhouette = [
     proj(0, D, 0),
@@ -543,34 +495,7 @@ function RectPortrait({
           fill={`url(#${uid}-ring)`}
         />
 
-        {/* Соседняя застройка — без лайма, за домом. */}
-        {neighbourBoxes.map((box, i) => (
-          <g key={`nb-${i}`}>
-            <polygon
-              points={box.front}
-              fill={i === 0 ? "#151515" : "#191919"}
-              stroke="#242424"
-              strokeWidth="1"
-              vectorEffect="non-scaling-stroke"
-            />
-            <polygon
-              points={box.left}
-              fill={i === 0 ? "#111111" : "#151515"}
-              stroke="#242424"
-              strokeWidth="1"
-              vectorEffect="non-scaling-stroke"
-            />
-            <polygon
-              points={box.top}
-              fill={i === 0 ? "#1A1A1A" : "#1E1E1E"}
-              stroke="#242424"
-              strokeWidth="1"
-              vectorEffect="non-scaling-stroke"
-            />
-          </g>
-        ))}
-
-        {/* Пунктирное кольцо — поверх соседей, но под домом. */}
+        {/* Пунктирное кольцо — поверх фона, но под домом. */}
         <ellipse
           cx={ringCenter[0]}
           cy={ringCenter[1]}
@@ -895,23 +820,6 @@ function FootprintPortrait({
     area > 200 &&
     area / (bw * bd) >= 0.72;
 
-  const nbH = clamp(H * 0.35, 6, 18);
-  const neighbours = [
-    {
-      x0: -bw / 2 - bw * 0.34,
-      x1: -bw / 2 - bw * 0.08,
-      y0: bd / 2 - bd * 0.5,
-      y1: bd / 2 - bd * 0.12,
-      h: nbH,
-    },
-    {
-      x0: bw / 2 + bw * 0.08,
-      x1: bw / 2 + bw * 0.34,
-      y0: -bd / 2 + bd * 0.12,
-      y1: -bd / 2 + bd * 0.5,
-      h: nbH * 0.8,
-    },
-  ];
   const tech = rectish
     ? {
         x0: minX + bw * 0.14,
@@ -928,21 +836,11 @@ function FootprintPortrait({
     (x + y) * FP_SIN30 - z,
   ];
 
-  // Вписываем всю сцену (дом, соседи, кольцо) в 640×640 с полями.
+  // Вписываем всю сцену (дом, техобъём, кольцо) в 640×640 с полями.
   const fit: LocalPt[] = [];
   for (const { ring } of ringInfo) {
     for (const [x, y] of ring) {
       fit.push(rawProj(x, y, 0), rawProj(x, y, H));
-    }
-  }
-  for (const box of neighbours) {
-    for (const [bx, by] of [
-      [box.x0, box.y0],
-      [box.x1, box.y0],
-      [box.x1, box.y1],
-      [box.x0, box.y1],
-    ] as LocalPt[]) {
-      fit.push(rawProj(bx, by, 0), rawProj(bx, by, box.h));
     }
   }
   if (tech) {
@@ -1215,48 +1113,6 @@ function FootprintPortrait({
         ry={ringRy}
         fill={`url(#${uid}-ring)`}
       />
-
-      {/* Соседи — два объёма по краям bbox, без лайма. */}
-      {neighbours.map((box, i) => (
-        <g key={`nb-${i}`}>
-          <polygon
-            points={pointsAttr([
-              proj(box.x1, box.y0, 0),
-              proj(box.x1, box.y1, 0),
-              proj(box.x1, box.y1, box.h),
-              proj(box.x1, box.y0, box.h),
-            ])}
-            fill={i === 0 ? "#151515" : "#191919"}
-            stroke="#242424"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
-          />
-          <polygon
-            points={pointsAttr([
-              proj(box.x0, box.y1, 0),
-              proj(box.x1, box.y1, 0),
-              proj(box.x1, box.y1, box.h),
-              proj(box.x0, box.y1, box.h),
-            ])}
-            fill={i === 0 ? "#111111" : "#151515"}
-            stroke="#242424"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
-          />
-          <polygon
-            points={pointsAttr([
-              proj(box.x0, box.y0, box.h),
-              proj(box.x1, box.y0, box.h),
-              proj(box.x1, box.y1, box.h),
-              proj(box.x0, box.y1, box.h),
-            ])}
-            fill={i === 0 ? "#1A1A1A" : "#1E1E1E"}
-            stroke="#242424"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
-          />
-        </g>
-      ))}
 
       <ellipse
         cx={nearRing[0]}
