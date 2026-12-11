@@ -1,0 +1,921 @@
+// Данные терминала /check: поиск по адресам и полный «рентген» дома.
+//
+// Отдельный модуль без React: те же данные, что у карты (компактный индекс
+// 153 280 адресов + районы). Терминал рендерится и на главной (/), и на
+// /check/, поэтому файлы читаются от корня сайта (basePath), а не от адреса
+// страницы. Bbox районов пересекаются, поэтому район дома ищется сверкой
+// buildingId в buildings-index.json кандидатов.
+
+import { PMTiles } from "pmtiles";
+import { fetchGreenNear } from "../green-near";
+import { buildReportModel } from "../report-model";
+import type {
+  BuildingBreakdown,
+  GreenNear,
+  Percentiles,
+  SelectedBuilding,
+} from "../report-model";
+import { computeSynthetic } from "./synthetic";
+import { assetUrl } from "../asset-base";
+import type {
+  SyntheticIndices,
+  SyntheticPenalties,
+  SyntheticRoutes,
+  SyntheticZone,
+} from "./synthetic";
+
+export type { SyntheticIndices } from "./synthetic";
+
+export const FREE_SCAN_LIMIT = 2;
+export const PRO_PRICE_RUB = 290;
+export const PRO_SCAN_COUNT = 20;
+
+export type CompactIndex = {
+  v: number;
+  ids: number[];
+  lon: number[];
+  lat: number[];
+  addr: (string | null)[];
+};
+
+export type DistrictInfo = {
+  id: number;
+  name: string;
+  bbox: [number, number, number, number];
+};
+
+type Manifest = {
+  v: number;
+  index: { role: string; path: string };
+  districts: DistrictInfo[];
+};
+
+// [id, lon, lat, address, index, year, road, railway, construction, industrial]
+// Последние четыре — перцентили штрафов, как их считает build_tiles.py.
+export type IndexRow = [
+  number,
+  number,
+  number,
+  string | null,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+];
+
+export type SearchEntry = {
+  id: number;
+  address: string;
+  lon: number;
+  lat: number;
+  norm: string;
+};
+
+export type DossierFactor = {
+  key: string;
+  label: string;
+  weight: number;
+  directionText: string;
+  value: number | null;
+  /** high — 0.55+, low — 0.25+, иначе mid; null — нет данных. */
+  level: "high" | "mid" | "low" | null;
+  good: boolean;
+  missing: string | null;
+};
+
+export type BuildingDossier = {
+  building: SelectedBuilding;
+  district: DistrictInfo;
+  districtName: string;
+  /** Доля домов района с меньшим индексом, 0..100. */
+  overallPercentile: number | null;
+  districtHomes: number;
+  factors: DossierFactor[];
+  greenNear: GreenNear[] | null;
+  /** 5 синтетических индексов по геометрии района; null — не хватило контура. */
+  synthetic: SyntheticIndices | null;
+};
+
+export type BuildContext = {
+  row: IndexRow;
+  district: DistrictInfo;
+  rows: IndexRow[];
+  feature: RawBuildingFeature;
+  buildings: RawBuildingFeature[];
+  redzones: SyntheticZone[] | null;
+  routes: SyntheticRoutes;
+  penalties: SyntheticPenalties;
+};
+
+type RawFactor = {
+  value?: number | null;
+  status?: string;
+};
+
+type RawBreakdown = {
+  v?: number;
+  i?: number | null;
+  f?: (number | null)[];
+  fl?: string[];
+  v2?: {
+    index?: number | null;
+    flags?: string[];
+    factors?: Record<string, RawFactor>;
+  };
+  base?: number;
+  index?: number | null;
+  version?: number;
+  bonuses?: BuildingBreakdown["bonuses"];
+  penalties?: BuildingBreakdown["penalties"];
+};
+
+type RawRoutesBuilding = {
+  categories?: Record<
+    string,
+    { minutes?: number; distance_m?: number; geometry?: { coordinates?: unknown } }
+  >;
+  breakdown?: RawBreakdown;
+};
+
+export type RawBuildingFeature = {
+  properties: {
+    id: number;
+    index?: number | null;
+    address?: string | null;
+    year?: number | null;
+    height?: number | null;
+    is_home?: boolean | number | string;
+    breakdown?: unknown;
+  };
+  geometry: {
+    type: "Polygon" | "MultiPolygon";
+    coordinates: number[][][] | number[][][][];
+  };
+};
+
+const FACTOR_KEYS = [
+  "transport",
+  "industry",
+  "access",
+  "green",
+  "home",
+  "density",
+  "wind",
+] as const;
+
+const FACTOR_META: Record<
+  string,
+  { label: string; weight: number; sign: 1 | -1 }
+> = {
+  transport: { label: "Транспорт", weight: 27, sign: -1 },
+  industry: { label: "Промышленность", weight: 18, sign: -1 },
+  access: { label: "Доступность", weight: 18, sign: 1 },
+  green: { label: "Зелень", weight: 13.5, sign: 1 },
+  home: { label: "Дом", weight: 9, sign: 1 },
+  density: { label: "Плотность", weight: 4.5, sign: -1 },
+  wind: { label: "Ветер", weight: 10, sign: -1 },
+};
+
+const FLAG_LETTER: Record<string, string> = {
+  transport: "t",
+  industry: "i",
+  access: "a",
+  green: "g",
+  home: "h",
+  density: "d",
+  wind: "w",
+};
+
+const FLAG_MESSAGE: Record<string, string> = {
+  t: "нет данных по транспорту",
+  i: "промышленный источник не классифицирован",
+  a: "доступность не рассчитана",
+  g: "нет площади парков",
+  h: "нет данных о доме",
+  d: "нет данных по плотности",
+  w: "нет данных по ветру",
+};
+
+// Адреса в данных короткие («к1», «с3»), человек пишет «корп. 1», «стр 3».
+// Нормализация общая для индекса и запроса: ё→е, регистр, лишние знаки,
+// затем «к 1» → «к1» и «с 3» → «с3».
+export function normalizeAddress(value: string): string {
+  const collapsed = value
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/корпус|корп\.?|кор\.?/g, " к ")
+    .replace(/строение|стр\.?/g, " с ")
+    .replace(/[^a-zа-я0-9]+/gi, " ")
+    .trim();
+  return collapsed.replace(/\b([кс])\s+(\d+)/g, "$1$2");
+}
+
+let manifestPromise: Promise<Manifest> | null = null;
+let indexPromise: Promise<CompactIndex> | null = null;
+let entriesPromise: Promise<SearchEntry[]> | null = null;
+let pointByIdPromise: Promise<Map<number, [number, number]>> | null = null;
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`);
+  return (await res.json()) as T;
+}
+
+async function fetchGzipJson<T>(url: string): Promise<T> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`);
+  const compressed = await res.arrayBuffer();
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error("Браузер не умеет распаковывать gzip-индекс");
+  }
+  const stream = new Blob([compressed])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
+  return (await new Response(stream).json()) as T;
+}
+
+export function loadManifest(): Promise<Manifest> {
+  if (!manifestPromise) {
+    manifestPromise = fetchJson<Manifest>(assetUrl("data/districts/manifest.json"))
+      .then((manifest) => {
+        if (
+          manifest.v !== 1 ||
+          !Array.isArray(manifest.districts) ||
+          manifest.districts.length === 0
+        ) {
+          throw new Error("Манифест районов пуст или повреждён");
+        }
+        return manifest;
+      })
+      .catch((error: unknown) => {
+        manifestPromise = null;
+        throw error;
+      });
+  }
+  return manifestPromise;
+}
+
+function loadIndex(): Promise<CompactIndex> {
+  if (!indexPromise) {
+    indexPromise = fetchGzipJson<CompactIndex>(assetUrl("data/index.json.gz"))
+      .then((index) => {
+        const lengths = [
+          index.ids?.length,
+          index.lon?.length,
+          index.lat?.length,
+          index.addr?.length,
+        ];
+        if (
+          index.v !== 1 ||
+          lengths.some((length) => !Number.isInteger(length)) ||
+          new Set(lengths).size !== 1 ||
+          index.ids.length === 0
+        ) {
+          throw new Error("Компактный индекс пуст или повреждён");
+        }
+        return index;
+      })
+      .catch((error: unknown) => {
+        indexPromise = null;
+        throw error;
+      });
+  }
+  return indexPromise;
+}
+
+function loadPointById(): Promise<Map<number, [number, number]>> {
+  if (!pointByIdPromise) {
+    pointByIdPromise = loadIndex().then((index) => {
+      const map = new Map<number, [number, number]>();
+      for (let i = 0; i < index.ids.length; i++) {
+        map.set(index.ids[i], [index.lon[i], index.lat[i]]);
+      }
+      return map;
+    });
+  }
+  return pointByIdPromise;
+}
+
+/** Все адреса индекса с нормализованной формой — один раз на сессию. */
+export function loadSearchEntries(): Promise<SearchEntry[]> {
+  if (!entriesPromise) {
+    entriesPromise = loadIndex()
+      .then((index) => {
+        const entries: SearchEntry[] = [];
+        for (let i = 0; i < index.ids.length; i++) {
+          const address = index.addr[i];
+          if (!address) continue;
+          entries.push({
+            id: index.ids[i],
+            address,
+            lon: index.lon[i],
+            lat: index.lat[i],
+            norm: normalizeAddress(address),
+          });
+        }
+        return entries;
+      })
+      .catch((error: unknown) => {
+        entriesPromise = null;
+        throw error;
+      });
+  }
+  return entriesPromise;
+}
+
+export function searchAddresses(
+  entries: SearchEntry[],
+  query: string,
+  limit = 8,
+): SearchEntry[] {
+  const q = normalizeAddress(query);
+  if (q.length < 2) return [];
+  const tokens = q.split(" ").filter(Boolean);
+  const scored: { entry: SearchEntry; score: number }[] = [];
+  for (const entry of entries) {
+    if (!tokens.every((token) => entry.norm.includes(token))) continue;
+    let score = 0;
+    if (entry.norm.startsWith(q)) score += 4;
+    if (tokens.every((token) => entry.norm.split(" ").includes(token))) score += 2;
+    // Короткий адрес — более точное совпадение.
+    score += Math.max(0, 1 - entry.address.length / 120);
+    scored.push({ entry, score });
+  }
+  return scored
+    .sort((a, b) => b.score - a.score || a.entry.address.length - b.entry.address.length)
+    .slice(0, limit)
+    .map((item) => item.entry);
+}
+
+export function searchEntryById(
+  entries: SearchEntry[],
+  id: number,
+): SearchEntry | null {
+  for (const entry of entries) if (entry.id === id) return entry;
+  return null;
+}
+
+type DistrictData = {
+  info: DistrictInfo;
+  rows: IndexRow[];
+  rowById: Map<number, IndexRow>;
+  geojson: Promise<RawBuildingFeature[]>;
+};
+
+const districtCache = new Map<number, Promise<DistrictData>>();
+
+// redzones и шард маршрутов — по району/шарду, не по дому.
+const redzonesCache = new Map<number, Promise<SyntheticZone[] | null>>();
+const routesShardCache = new Map<string, Promise<Record<string, RawRoutesBuilding> | null>>();
+
+function loadRedzones(districtId: number): Promise<SyntheticZone[] | null> {
+  const cached = redzonesCache.get(districtId);
+  if (cached) return cached;
+  const pending = fetchJson<{ features?: SyntheticZone[] }>(
+    assetUrl(`data/districts/${districtId}/redzones.geojson`),
+  )
+    .then((file) => (Array.isArray(file.features) && file.features.length ? file.features : null))
+    .catch(() => null);
+  redzonesCache.set(districtId, pending);
+  return pending;
+}
+
+function loadRoutesShard(
+  districtId: number,
+  buildingId: number,
+): Promise<Record<string, RawRoutesBuilding> | null> {
+  const shard = buildingId % 16;
+  const key = `${districtId}/${shard}`;
+  const cached = routesShardCache.get(key);
+  if (cached) return cached;
+  const pending = fetchGzipJson<Record<string, RawRoutesBuilding>>(
+    assetUrl(`data/routes/${districtId}/${shard}.json.gz`),
+  ).catch(() => null);
+  routesShardCache.set(key, pending);
+  return pending;
+}
+
+async function loadDistrict(info: DistrictInfo): Promise<DistrictData> {
+  const cached = districtCache.get(info.id);
+  if (cached) return cached;
+  const pending = (async () => {
+    const [rows, geojson] = await Promise.all([
+      fetchJson<IndexRow[]>(assetUrl(`data/districts/${info.id}/buildings-index.json`)),
+      fetchJson<{ features?: RawBuildingFeature[] }>(
+        assetUrl(`data/districts/${info.id}/buildings.geojson`),
+      ),
+    ]);
+    const rowById = new Map<number, IndexRow>();
+    for (const row of rows) rowById.set(row[0], row);
+    return {
+      info,
+      rows,
+      rowById,
+      geojson: Promise.resolve(geojson.features ?? []),
+    };
+  })();
+  districtCache.set(info.id, pending);
+  pending.catch(() => {
+    if (districtCache.get(info.id) === pending) districtCache.delete(info.id);
+  });
+  return pending;
+}
+
+function bboxContains(
+  bbox: [number, number, number, number],
+  point: [number, number],
+  pad = 0,
+): boolean {
+  return (
+    point[0] >= bbox[0] - pad &&
+    point[0] <= bbox[2] + pad &&
+    point[1] >= bbox[1] - pad &&
+    point[1] <= bbox[3] + pad
+  );
+}
+
+/**
+ * Район дома: bbox районов пересекаются, поэтому недостаточно «точка внутри» —
+ * проверяем buildingId в buildings-index.json кандидатов. Загруженные районы
+ * кэшируются: сравнение двух домов одного района не тянет файлы повторно.
+ */
+async function findDistrictForBuilding(
+  id: number,
+  point: [number, number],
+): Promise<DistrictData> {
+  const manifest = await loadManifest();
+  const tryCandidates = async (candidates: DistrictInfo[]) => {
+    for (const info of candidates) {
+      const data = await loadDistrict(info).catch(() => null);
+      if (data && data.rowById.has(id)) return data;
+    }
+    return null;
+  };
+  const exact = manifest.districts.filter((d) => bboxContains(d.bbox, point));
+  const found = await tryCandidates(exact);
+  if (found) return found;
+  // Центр дома у границы района может выпасть из собственного bbox.
+  const padded = manifest.districts.filter(
+    (d) => !exact.includes(d) && bboxContains(d.bbox, point, 0.002),
+  );
+  const near = await tryCandidates(padded);
+  if (near) return near;
+  throw new Error("Не удалось определить район дома");
+}
+
+function numeric(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function isHome(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+/**
+ * breakdown в districts/*.geojson хранит v2 как объект factors; отчёт ждёт
+ * компактный {v:2, i, f:[7], fl}. Переводим здесь, не меняя формул.
+ */
+export function toCompactBreakdown(value: unknown): BuildingBreakdown | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as RawBreakdown;
+  if (typeof raw.v === "number" && Array.isArray(raw.f)) return raw as BuildingBreakdown;
+  const v2 = raw.v2;
+  if (!v2) return raw as BuildingBreakdown;
+  const factors = FACTOR_KEYS.map((key) => {
+    const factor = v2.factors?.[key];
+    return typeof factor?.value === "number" && Number.isFinite(factor.value)
+      ? factor.value
+      : null;
+  });
+  const flags = (v2.flags ?? []).map((flag) => {
+    const [name, ...rest] = flag.split(":");
+    const letter = FLAG_LETTER[name];
+    return letter ? [letter, ...rest].join(":") : flag;
+  });
+  return {
+    ...raw,
+    v: 2,
+    i: numeric(v2.index) ?? numeric(raw.index),
+    f: factors,
+    fl: flags,
+  } as BuildingBreakdown;
+}
+
+function ringsFromGeometry(
+  geometry: RawBuildingFeature["geometry"],
+): [number, number][][] | null {
+  const polygons =
+    geometry.type === "Polygon"
+      ? [geometry.coordinates as number[][][]]
+      : (geometry.coordinates as number[][][][]);
+  const rings: [number, number][][] = [];
+  for (const polygon of polygons) {
+    if (!Array.isArray(polygon)) continue;
+    for (const ring of polygon) {
+      if (!Array.isArray(ring) || ring.length < 3) continue;
+      const points: [number, number][] = [];
+      for (const point of ring) {
+        const lon = numeric(point?.[0]);
+        const lat = numeric(point?.[1]);
+        if (lon === null || lat === null) continue;
+        points.push([lon, lat]);
+      }
+      if (points.length < 4) continue;
+      const first = points[0];
+      const last = points[points.length - 1];
+      if (first[0] !== last[0] || first[1] !== last[1]) {
+        points.push([first[0], first[1]]);
+      }
+      rings.push(points);
+    }
+  }
+  return rings.length ? rings : null;
+}
+
+const PERCENTILE_KEYS = ["road", "railway", "construction", "industrial"] as const;
+
+function percentilesFromRow(row: IndexRow): Percentiles | null {
+  const percentiles: Percentiles = {};
+  let any = false;
+  PERCENTILE_KEYS.forEach((key, index) => {
+    const value = row[6 + index];
+    if (typeof value === "number" && Number.isFinite(value)) {
+      percentiles[key] = value;
+      any = true;
+    }
+  });
+  return any ? percentiles : null;
+}
+
+/** Доля домов района с меньшим индексом — «выше N% домов района». */
+export function overallPercentileOf(
+  rows: IndexRow[],
+  score: number | null,
+): { percentile: number | null; homes: number } {
+  const values: number[] = [];
+  for (const row of rows) {
+    const value = row[4];
+    if (typeof value === "number" && Number.isFinite(value)) values.push(value);
+  }
+  if (score === null || values.length === 0) {
+    return { percentile: null, homes: values.length };
+  }
+  const better = values.filter((value) => value < score).length;
+  return {
+    percentile: Math.round((better / values.length) * 100),
+    homes: values.length,
+  };
+}
+
+function factorsFromBreakdown(building: SelectedBuilding): DossierFactor[] {
+  const model = buildReportModel(building);
+  const reasons = model.compactInfo?.reasons ?? [];
+  return FACTOR_KEYS.map((key) => {
+    const reason = reasons.find((item) => item.key === key);
+    const meta = FACTOR_META[key];
+    const value = reason?.value ?? null;
+    const level =
+      reason?.gap || value === null
+        ? null
+        : value >= 0.55
+          ? "high"
+          : value <= 0.25
+            ? "low"
+            : "mid";
+    const good =
+      level !== null &&
+      level !== "mid" &&
+      (meta.sign > 0 ? level === "high" : level === "low");
+    return {
+      key,
+      label: meta.label,
+      weight: meta.weight,
+      directionText: meta.sign > 0 ? "чем больше — тем лучше" : "чем меньше — тем лучше",
+      value,
+      level,
+      good,
+      missing: reason?.gap ? reason.missing ?? "нет данных" : null,
+    };
+  });
+}
+
+let greenArchive: PMTiles | null = null;
+
+function getCheckGreenArchive(): PMTiles {
+  if (!greenArchive) {
+    greenArchive = new PMTiles(assetUrl("data/basemap.pmtiles"));
+  }
+  return greenArchive;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = globalThis.setTimeout(() => resolve(null), ms);
+    promise.then(
+      (value) => {
+        globalThis.clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        globalThis.clearTimeout(timer);
+        resolve(null);
+      },
+    );
+  });
+}
+
+function buildDossier(
+  context: BuildContext,
+  greenNear: GreenNear[] | null,
+): BuildingDossier {
+  const { row, district, rows, feature, buildings, redzones, routes, penalties } = context;
+  const id = numeric(feature.properties.id) ?? row[0];
+  const center: [number, number] = [row[1], row[2]];
+  const breakdown = toCompactBreakdown(feature.properties.breakdown);
+  const index = numeric(feature.properties.index) ?? numeric(row[4]);
+  const rawHeight = numeric(feature.properties.height);
+  const height = rawHeight !== null && rawHeight > 0 ? rawHeight : null;
+  const { percentile, homes } = overallPercentileOf(rows, index);
+  const building: SelectedBuilding = {
+    id,
+    index,
+    address: feature.properties.address ?? row[3] ?? null,
+    year: numeric(feature.properties.year) ?? numeric(row[5]),
+    breakdown,
+    percentiles: percentilesFromRow(row),
+    height,
+    isHome: isHome(feature.properties.is_home) || feature.properties.is_home === undefined,
+    center,
+    district: district.name,
+    footprint: ringsFromGeometry(feature.geometry),
+    greenNear,
+  };
+  const synthetic = computeSynthetic({
+    center,
+    rings: building.footprint ?? null,
+    heightM: height,
+    targetId: id,
+    buildings,
+    redzones,
+    routes,
+    penalties,
+  });
+  return {
+    building,
+    district,
+    districtName: district.name,
+    overallPercentile: percentile,
+    districtHomes: homes,
+    factors: factorsFromBreakdown(building),
+    greenNear,
+    synthetic,
+  };
+}
+
+/**
+ * Полный объект для отчёта и сравнения: 7 факторов v2, перцентили района,
+ * контур дома и зелень в 600 м. Зелень — та же эвристика, что на карте;
+ * нет ответа за 6 с — отчёт честно покажет «Недостаточно данных».
+ */
+export async function loadBuildingDossier(id: number): Promise<BuildingDossier> {
+  const pointById = await loadPointById();
+  const point = pointById.get(id);
+  if (!point) throw new Error("Дом не найден в индексе адресов");
+  const districtData = await findDistrictForBuilding(id, point);
+  const row = districtData.rowById.get(id);
+  if (!row) throw new Error("Дом не найден в районе");
+  const features = await districtData.geojson;
+  const feature = features.find((item) => item.properties.id === id);
+  if (!feature) throw new Error("Контур дома не найден");
+  const center: [number, number] = [row[1], row[2]];
+  const [greenNear, redzones, routesShard] = await Promise.all([
+    withTimeout(fetchGreenNear(center, undefined, getCheckGreenArchive()), 6000),
+    loadRedzones(districtData.info.id),
+    loadRoutesShard(districtData.info.id, id),
+  ]);
+  const routes = routesShard?.[String(id)] ?? null;
+  const penalties = (routes?.breakdown?.penalties ??
+    toCompactBreakdown(feature.properties.breakdown)?.penalties ??
+    null) as SyntheticPenalties;
+  return buildDossier(
+    {
+      row,
+      district: districtData.info,
+      rows: districtData.rows,
+      feature,
+      buildings: features,
+      redzones,
+      routes,
+      penalties,
+    },
+    greenNear,
+  );
+}
+
+// --- Анти-риелтор: обещание в объявлении vs замер -------------------------
+
+const AD_CLAIMS: Record<string, string> = {
+  transport: "Тихий зелёный двор, окна не на дорогу",
+  industry: "Экологически чистый район, рядом только парк",
+  access: "Метро и вся инфраструктура в шаговой доступности",
+  green: "Парк и скверы прямо под окнами",
+  home: "Дом после капремонта, современная серия",
+  density: "Камерный дом, соседей мало",
+  wind: "Чистый воздух круглый год",
+};
+
+export type AdTag = "VERIFIED" | "WARNING" | "CRITICAL";
+
+export type AdRow = {
+  key: string;
+  label: string;
+  claim: string;
+  measured: string;
+  value: number | null;
+  tag: AdTag;
+};
+
+/**
+ * Сверка типичного объявления с реальным замером по 7 факторам v2.
+ * Пороги severity — презентация: формула остаётся в config/scoring.json.
+ */
+export function adCrossCheck(building: SelectedBuilding): AdRow[] {
+  const model = buildReportModel(building);
+  const reasons = model.compactInfo?.reasons ?? [];
+  return reasons.map((reason) => {
+    const meta = FACTOR_META[reason.key] ?? {
+      label: reason.label,
+      weight: reason.weight,
+      sign: 1 as const,
+    };
+    const value = reason.value;
+    let tag: AdTag = "WARNING";
+    if (!reason.gap && value !== null && reason.level !== null) {
+      if (reason.tone === "good") tag = "VERIFIED";
+      else if (reason.tone === "bad") {
+        const critical =
+          meta.sign > 0 ? value <= 0.25 : value >= 0.55;
+        tag = critical ? "CRITICAL" : "WARNING";
+      }
+    }
+    const measured = value !== null && !reason.gap
+      ? `${reason.text} · замер ${value.toFixed(2)}`
+      : reason.text;
+    return {
+      key: reason.key,
+      label: meta.label,
+      claim: AD_CLAIMS[reason.key] ?? reason.label,
+      measured,
+      value: reason.gap ? null : value,
+      tag,
+    };
+  });
+}
+
+const SITE_CHECKS: Record<string, string> = {
+  transport:
+    "Встаньте у окна в час пик: слышно ли магистраль? Спросите, какие окна выходят на дорогу.",
+  industry:
+    "Уточните, что за предприятие рядом и работает ли оно ночью; сверьтесь с розой ветров.",
+  access:
+    "Пройдите маршрут до метро в час пик и засеките время: «5 минут» в объявлении считают по прямой.",
+  green:
+    "Найдите ближайший сквер пешком — есть ли где гулять с ребёнком и собакой.",
+  home:
+    "Запросите год капремонта и состояние стояков: дом старой серии.",
+  density:
+    "Посмотрите двор вечером: парковка, машины под окнами, плотность соседей.",
+  wind:
+    "Сверьте сторону окон с предприятием: при ветре с его стороны выбросы идут на дом.",
+};
+
+/** Чек-лист «что проверить лично» — только под минусы и пробелы этого дома. */
+export function siteChecks(dossier: BuildingDossier): string[] {
+  const checks: string[] = [];
+  const model = buildReportModel(dossier.building);
+  const reasons = model.compactInfo?.reasons ?? [];
+  for (const reason of reasons) {
+    const bad = reason.tone === "bad";
+    if ((bad || reason.gap) && SITE_CHECKS[reason.key]) {
+      checks.push(SITE_CHECKS[reason.key]);
+    }
+  }
+  if (dossier.building.year === null) {
+    checks.push("Уточните год постройки и этажность: в геоданных их нет.");
+  }
+  if (checks.length === 0) {
+    checks.push("Посмотрите двор вечером, парковку и входную группу.");
+  }
+  return Array.from(new Set(checks)).slice(0, 6);
+}
+
+// --- Сравнение A vs B ------------------------------------------------------
+
+export type CompareFactor = {
+  key: string;
+  label: string;
+  weight: number;
+  a: number | null;
+  b: number | null;
+  delta: number | null;
+  /** Кто выигрывает по фактору с учётом направления. */
+  favor: "A" | "B" | "tie";
+  impact: number;
+};
+
+export type Comparison = {
+  winner: "A" | "B" | "tie";
+  scoreDelta: number | null;
+  factors: CompareFactor[];
+  headline: string;
+  text: string;
+};
+
+function factorFavor(
+  key: string,
+  a: number | null,
+  b: number | null,
+): { favor: "A" | "B" | "tie"; impact: number } {
+  const meta = FACTOR_META[key];
+  if (a === null || b === null) return { favor: "tie", impact: 0 };
+  const diff = (a - b) * meta.sign;
+  const impact = Math.abs(a - b) * meta.weight;
+  if (Math.abs(diff) < 0.03) return { favor: "tie", impact };
+  return { favor: diff > 0 ? "A" : "B", impact };
+}
+
+export function compareDossiers(a: BuildingDossier, b: BuildingDossier): Comparison {
+  const factors: CompareFactor[] = a.factors.map((factor) => {
+    const other = b.factors.find((item) => item.key === factor.key);
+    const bValue = other?.value ?? null;
+    const delta =
+      factor.value !== null && bValue !== null ? factor.value - bValue : null;
+    const { favor, impact } = factorFavor(factor.key, factor.value, bValue);
+    return {
+      key: factor.key,
+      label: factor.label,
+      weight: factor.weight,
+      a: factor.value,
+      b: bValue,
+      delta,
+      favor,
+      impact,
+    };
+  });
+
+  const aIndex = a.building.index;
+  const bIndex = b.building.index;
+  const scoreDelta =
+    aIndex !== null && bIndex !== null ? aIndex - bIndex : null;
+  let winner: "A" | "B" | "tie" = "tie";
+  if (scoreDelta !== null && Math.abs(scoreDelta) >= 0.1) {
+    winner = scoreDelta > 0 ? "A" : "B";
+  } else {
+    const aWins = factors.filter((item) => item.favor === "A").length;
+    const bWins = factors.filter((item) => item.favor === "B").length;
+    if (aWins !== bWins) winner = aWins > bWins ? "A" : "B";
+  }
+
+  const top = factors
+    .filter((item) => item.favor !== "tie" && (winner === "tie" || item.favor === winner))
+    .sort((x, y) => y.impact - x.impact)
+    .slice(0, 3)
+    .map((item) => item.label.toLowerCase());
+
+  const formatScore = (value: number | null) =>
+    value === null ? "нет данных" : value.toFixed(1);
+  const addressOf = (dossier: BuildingDossier) =>
+    dossier.building.address ?? `дом ${dossier.building.id}`;
+
+  let headline = "Паритет: дома близки по геоданным";
+  let text =
+    "Индексы и факторы почти совпали — решайте по квартире, цене и состоянию дома.";
+  if (winner !== "tie") {
+    const lead = winner === "A" ? a : b;
+    const trail = winner === "A" ? b : a;
+    const delta =
+      scoreDelta === null
+        ? null
+        : Math.abs(scoreDelta);
+    headline = `Первой смотреть ${winner}: ${lead.building.address ?? lead.building.id}`;
+    text =
+      `Индекс ${formatScore(lead.building.index)} против ${formatScore(trail.building.index)}` +
+      (delta !== null ? ` — разрыв ${delta.toFixed(1)} балла.` : ".") +
+      (top.length
+        ? ` ${winner} сильнее по факторам: ${top.join(", ")}.`
+        : "") +
+      ` Второй адрес — как запасной вариант, если цена или квартира важнее окружения.`;
+  }
+
+  return { winner, scoreDelta, factors, headline, text };
+}
+
+export const PRESET_IDS = [
+  { id: 28121119, tag: "01 // СИТИ" },
+  { id: 105651752, tag: "02 // ТОП БАЛЛ" },
+  { id: 310686398, tag: "03 // СЛАБЫЕ ФАКТОРЫ" },
+] as const;

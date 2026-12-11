@@ -8,7 +8,8 @@ import { useEffect, useState } from "react";
 // Статических страниц на дом больше нет: на Москве это ~100 тыс. файлов и
 // ~700 МБ. Здесь нет ни данных, ни карточки — только чтение параметра и
 // переход на карту, где дом сразу открывается отчётом
-// (?building=<id>&view=report, см. map.tsx).
+// (?building=<id>&view=report, см. map.tsx). Терминал на главной читает
+// тот же ?building=, но отчёт — функция карты, поэтому ведём на /map/.
 export default function SharePage() {
   const router = useRouter();
   const [missing, setMissing] = useState(false);
@@ -17,7 +18,7 @@ export default function SharePage() {
     const params = new URLSearchParams(window.location.search);
     const raw = (params.get("b") ?? params.get("id") ?? "").trim();
     if (/^\d+$/.test(raw)) {
-      router.replace(`/?building=${raw}&view=report`);
+      router.replace(`/map/?building=${raw}&view=report`);
       return;
     }
     setMissing(true);
@@ -39,7 +40,7 @@ export default function SharePage() {
             вернитесь к ссылке.
           </p>
           <Link
-            href="/"
+            href="/map"
             className="mt-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-emerald-600"
           >
             Открыть карту

@@ -47,10 +47,10 @@ const VARIANTS: Variant[] = [
 
 const themePrefix = (key: PaletteKey) => `theme=${key}&`;
 const mapUrl = (key: PaletteKey) =>
-  `${BASE_PATH}/?${themePrefix(key)}building=${BUILDING_ID}`;
+  `${BASE_PATH}/map/?${themePrefix(key)}building=${BUILDING_ID}`;
 const productHref = () => "/";
 const reportHref = (key: PaletteKey) =>
-  `/?${themePrefix(key)}building=${BUILDING_ID}&view=report`;
+  `${BASE_PATH}/map/?${themePrefix(key)}building=${BUILDING_ID}&view=report`;
 
 export default function ThemesPage() {
   const [active, setActive] = useState<PaletteKey>("sand");
