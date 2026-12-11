@@ -11,7 +11,7 @@ const reportDialog = (page: Page) => page.getByTestId("building-report");
 test("Отчёт: deep link открывает отчёт с индексом или «Недостаточно данных»", async ({
   page,
 }) => {
-  await page.goto(`?building=${ID}&view=report`);
+  await page.goto(`map/?building=${ID}&view=report`);
 
   const report = reportDialog(page);
   await expect(report).toBeVisible({ timeout: 15_000 });
@@ -36,7 +36,7 @@ test("Отчёт: deep link открывает отчёт с индексом и
 test("Отчёт: Esc закрывает отчёт, дом остаётся выбранным на карте", async ({
   page,
 }) => {
-  await page.goto(`?building=${ID}&view=report`);
+  await page.goto(`map/?building=${ID}&view=report`);
 
   const report = reportDialog(page);
   await expect(report).toBeVisible({ timeout: 15_000 });
@@ -65,7 +65,7 @@ test("Отчёт: Esc закрывает отчёт, дом остаётся в�
 test("Отчёт: карточка → «Полная информация» → «Назад к карте»", async ({
   page,
 }) => {
-  await page.goto(`?building=${ID}`);
+  await page.goto(`map/?building=${ID}`);
 
   const sheet = page.locator("#building-sheet");
   await expect(sheet).toHaveAttribute("data-sheet", "open", {
@@ -92,7 +92,7 @@ test("Отчёт: карточка → «Полная информация» →
 
 // Корешок связывает уровни: текст карточки и отчёта — один и тот же.
 test("Отчёт: корешок карточки и отчёта совпадает", async ({ page }) => {
-  await page.goto(`?building=${ID}`);
+  await page.goto(`map/?building=${ID}`);
 
   const sheet = page.locator("#building-sheet");
   await expect(sheet).toHaveAttribute("data-sheet", "open", {
@@ -119,7 +119,7 @@ test("Отчёт: корешок карточки и отчёта совпада
 test("Отчёт: «Зелень рядом» — пункт с типом, расстояние и сноска", async ({
   page,
 }) => {
-  await page.goto("?building=28121119&view=report");
+  await page.goto("map/?building=28121119&view=report");
 
   const report = reportDialog(page);
   await expect(report).toBeVisible({ timeout: 15_000 });

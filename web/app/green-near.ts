@@ -5,6 +5,7 @@ import type { Geometry } from "geojson";
 import { footprintAreaM2, lonLatToTileXY } from "./geo-utils";
 import type { LonLatPair } from "./geo-utils";
 import type { GreenNear } from "./report-model";
+import { assetUrl } from "./asset-base";
 
 // Путь относительный — статический экспорт живёт в подпапке
 // basePath (/karta-okruzheniya на GitHub Pages). Тот же архив, что у
@@ -39,7 +40,7 @@ let greenArchive: PMTiles | null = null;
 
 function getGreenArchive(): PMTiles {
   if (!greenArchive) {
-    greenArchive = new PMTiles(new URL(BASEMAP_URL, window.location.href).href);
+    greenArchive = new PMTiles(new URL(assetUrl(BASEMAP_URL), window.location.origin).href);
   }
   return greenArchive;
 }

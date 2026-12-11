@@ -27,6 +27,7 @@ import { ICON_PATHS, type IconKey } from "./icons";
 import { MAP_FOG } from "./theme";
 import type { Theme } from "./theme";
 import { shareUrlForReport } from "./report-model";
+import { assetUrl } from "./asset-base";
 import methodology from "../config/methodology.json";
 
 // Пути относительные — статический экспорт живёт в подпапке
@@ -67,7 +68,7 @@ const pmtilesRamCache = new globalThis.Map<string, Promise<ArrayBuffer>>();
 // Новый экспорт сжимает индекс, маршруты и изохроны как gzip-файлы,
 // а не HTTP Content-Encoding. Используем встроенный браузерный декодер.
 async function fetchGzipJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await fetch(assetUrl(url));
   if (!res.ok) throw new Error(`HTTP ${res.status} по ${url}`);
   if (typeof DecompressionStream === "undefined") {
     throw new Error("Браузер не поддерживает gzip-декодирование");
@@ -178,7 +179,7 @@ type CompactSearchIndex = {
 
 // Воркер maplibre отдаём статикой из public/ — bundlers не резолвят
 // его динамический URL (Turbopack и webpack одинаково).
-maplibregl.setWorkerUrl("maplibre-gl-worker.mjs");
+maplibregl.setWorkerUrl(assetUrl("maplibre-gl-worker.mjs"));
 
 // В MapLibre v6 по умолчанию один web-воркер на страницу: декод тайлов всех
 // источников (buildings/basemap/overlays) идёт в очередь. Включаем 4 на
@@ -3050,7 +3051,7 @@ export default function Map() {
         let lastErr: unknown = null;
         for (let attempt = 0; attempt < 2; attempt++) {
           try {
-            const res = await fetch(url);
+            const res = await fetch(assetUrl(url));
             if (!res.ok) throw new Error(`HTTP ${res.status} по ${url}`);
             return await res.json();
           } catch (e) {
@@ -3136,8 +3137,8 @@ export default function Map() {
 
       try {
         const [buildingsHead, basemapHead] = await Promise.all([
-          fetch(BUILDINGS_URL, { method: "HEAD" }),
-          fetch(BASEMAP_URL, { method: "HEAD" }),
+          fetch(assetUrl(BUILDINGS_URL), { method: "HEAD" }),
+          fetch(assetUrl(BASEMAP_URL), { method: "HEAD" }),
         ]);
         if (
           !buildingsHead.ok ||
@@ -3400,14 +3401,14 @@ export default function Map() {
               // Тайлы нарезаны до z14 (-d14): с z14.1 MapLibre делает
               // мгновенный overzoom уже загруженного тайла z14 и не шлёт
               // запросы за z15–16 — подлёт к дому без «квадратов».
-              url: `pmtiles://${new URL(BASEMAP_URL, window.location.href).href}`,
+              url: `pmtiles://${new URL(assetUrl(BASEMAP_URL), window.location.origin).href}`,
               minzoom: 6,
               maxzoom: 14,
             },
             // Зоны, POI и деревья — единые тайлы z8–14 без разрезов по районам.
             overlays: {
               type: "vector",
-              url: `pmtiles://${new URL(OVERLAYS_URL, window.location.href).href}`,
+              url: `pmtiles://${new URL(assetUrl(OVERLAYS_URL), window.location.origin).href}`,
               minzoom: 8,
               maxzoom: 14,
             },
@@ -3415,7 +3416,7 @@ export default function Map() {
             // Контуры районов: статика public/, путь раскрывается под basePath.
             districts: {
               type: "geojson",
-              data: new URL(DISTRICT_OUTLINES_URL, window.location.href).href,
+              data: new URL(assetUrl(DISTRICT_OUTLINES_URL), window.location.origin).href,
               promoteId: "id",
             },
             // Пилюли-подписи ближайших к выбранному дому POI.
@@ -3439,7 +3440,7 @@ export default function Map() {
             buildings: {
               type: "vector",
               // addProtocol ждёт абсолютный URL, страница живёт в подпапке.
-              url: `pmtiles://${new URL(BUILDINGS_URL, window.location.href).href}`,
+              url: `pmtiles://${new URL(assetUrl(BUILDINGS_URL), window.location.origin).href}`,
               minzoom: 9,
               // Данные до z14: на z14.1–18 — overzoom тайла z14 из RAM.
               maxzoom: 14,
@@ -4252,7 +4253,7 @@ export default function Map() {
       // Предохранитель от безумных bounds (низкий зум/полюса).
       const PREFETCH_MAX_SPAN = 32;
       const pmtilesTileUrl = (base: string, z: number, x: number, y: number) =>
-        `pmtiles://${new URL(base, window.location.href).href}/${z}/${x}/${y}`;
+        `pmtiles://${new URL(assetUrl(base), window.location.origin).href}/${z}/${x}/${y}`;
 
       const collectPrefetchUrls = (): string[] => {
         if (!map) return [];

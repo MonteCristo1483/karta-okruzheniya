@@ -1,9 +1,10 @@
 // Данные терминала /check: поиск по адресам и полный «рентген» дома.
 //
 // Отдельный модуль без React: те же данные, что у карты (компактный индекс
-// 153 280 адресов + районы), но файлы читаются относительно /check/, а не
-// корня приложения. Bbox районов пересекаются, поэтому район дома ищется
-// сверкой buildingId в buildings-index.json кандидатов.
+// 153 280 адресов + районы). Терминал рендерится и на главной (/), и на
+// /check/, поэтому файлы читаются от корня сайта (basePath), а не от адреса
+// страницы. Bbox районов пересекаются, поэтому район дома ищется сверкой
+// buildingId в buildings-index.json кандидатов.
 
 import { PMTiles } from "pmtiles";
 import { fetchGreenNear } from "../green-near";
@@ -15,6 +16,7 @@ import type {
   SelectedBuilding,
 } from "../report-model";
 import { computeSynthetic } from "./synthetic";
+import { assetUrl } from "../asset-base";
 import type {
   SyntheticIndices,
   SyntheticPenalties,
@@ -208,13 +210,6 @@ export function normalizeAddress(value: string): string {
     .replace(/[^a-zа-я0-9]+/gi, " ")
     .trim();
   return collapsed.replace(/\b([кс])\s+(\d+)/g, "$1$2");
-}
-
-function assetUrl(relative: string): string {
-  const href = window.location.href;
-  const base = href.endsWith("/") ? href : `${href}/`;
-  // Страница живёт на /<basePath>/check/, ассеты — на /<basePath>/data/.
-  return new URL(`../${relative}`, base).href;
 }
 
 let manifestPromise: Promise<Manifest> | null = null;

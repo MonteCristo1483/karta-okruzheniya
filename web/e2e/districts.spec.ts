@@ -27,7 +27,7 @@ test("Районы: плашки медианы на z12, перелёт по к
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("./");
+  await page.goto("map/");
   await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
     timeout: 20_000,
   });

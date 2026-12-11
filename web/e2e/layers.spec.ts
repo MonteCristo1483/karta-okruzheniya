@@ -30,7 +30,7 @@ const option = (page: Page, name: string) =>
 test("Капсула: 5 слотов, 01 включает 4 POI, повторный выбор — снимает", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto("map/");
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 
   // Одна капсула-листбокс ровно с пятью слотами.
@@ -90,7 +90,7 @@ test("Капсула: 5 слотов, 01 включает 4 POI, повторн�
 test("Капсула: 04 включает зону 10 мин, повторное нажатие — выключает", async ({
   page,
 }) => {
-  await page.goto(`?building=${ID}`);
+  await page.goto(`map/?building=${ID}`);
   await expect(page.locator("#building-sheet")).toHaveAttribute(
     "data-sheet",
     "open",
@@ -137,7 +137,7 @@ test("Капсула: 04 включает зону 10 мин, повторное
 });
 
 test("Капсула: ←/→ и Home/End ведут выбор по слотам", async ({ page }) => {
-  await page.goto("./");
+  await page.goto("map/");
   const infra = option(page, "01 // Инфраструктура");
   await expect(infra).toBeVisible();
 
@@ -181,7 +181,7 @@ test("Маршруты: при выборе дома нет запросов dat
     if (request.url().includes("/data/routes/")) routeRequests.push(request.url());
   });
 
-  await page.goto(`?building=${ID}`);
+  await page.goto(`map/?building=${ID}`);
   await expect(page.locator("#building-sheet")).toHaveAttribute(
     "data-sheet",
     "open",

@@ -5,8 +5,8 @@ import { test, expect } from "@playwright/test";
 test("Boot: страница, поиск, капсула слоёв и зон, нет fatal-баннера", async ({
   page,
 }) => {
-  const response = await page.goto("./");
-  expect(response?.status(), "GET / (главная)").toBe(200);
+  const response = await page.goto("map/");
+  expect(response?.status(), "GET /map/ (карта)").toBe(200);
 
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 

@@ -8,7 +8,7 @@ const ID = 28121119;
 test("Зум выбора: deep link даёт 16.4 и карточка не накрывает дом", async ({
   page,
 }) => {
-  await page.goto(`?building=${ID}`);
+  await page.goto(`map/?building=${ID}`);
 
   const sheet = page.locator("#building-sheet");
   await expect(sheet).toHaveAttribute("data-sheet", "open", {

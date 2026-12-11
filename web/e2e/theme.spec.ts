@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
 test("Тема: переключателя нет, глобального data-theme=dark нет", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto("map/");
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 
   await expect(
