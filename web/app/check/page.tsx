@@ -6,7 +6,7 @@
 // живёт отдельно от карты и не меняет её файлы.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import BuildingPortrait from "../building-portrait";
 import BuildingReport from "../building-report";
 import {
@@ -35,6 +35,14 @@ import type {
   CompareFactor,
   SearchEntry,
 } from "./data-loader";
+import { compareFavor, compareSynthetic } from "./synthetic";
+import type {
+  FacadeDir,
+  FacadeSector,
+  FacadeStatus,
+  SyntheticCompareRow,
+  SyntheticIndices,
+} from "./synthetic";
 
 const INK = "#111210";
 const PAPER = "#F3F1EC";
@@ -235,6 +243,449 @@ function FactorTable({ dossier }: { dossier: BuildingDossier }) {
   );
 }
 
+const DIR_ARROW: Record<FacadeDir, string> = { N: "↑", E: "→", S: "↓", W: "←" };
+
+function facadeChipStyle(status: FacadeStatus): CSSProperties {
+  if (status === "CRITICAL") return { background: RED, color: PAPER };
+  if (status === "OPTIMAL") return { background: ACID, color: INK };
+  return { background: INK, color: PAPER };
+}
+
+function adviceText(sector: FacadeSector): string {
+  if (sector.advice === "TAKE") return "Куда брать окна";
+  if (sector.advice === "AVOID") return "Какую сторону избегать";
+  return "С оговоркой";
+}
+
+function fmtMeters(value: number | null): string {
+  return value === null ? "—" : `${Math.round(value)} м`;
+}
+
+function SyntheticCard({
+  index,
+  title,
+  note,
+  children,
+  className,
+}: {
+  index: string;
+  title: string;
+  note?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`border-2 p-3 md:p-4 ${className ?? ""}`}
+      style={{ borderColor: INK, background: "#FFFDF8" }}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b pb-2" style={{ borderColor: HAIR }}>
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="text-[9px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
+            {index}
+          </span>
+          <span className="text-[10px] font-semibold uppercase leading-tight tracking-[0.08em] md:text-[11px]" style={{ fontFamily: MONO }}>
+            {title}
+          </span>
+        </div>
+        {note && (
+          <span className="text-[8px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+            {note}
+          </span>
+        )}
+      </div>
+      <div className="mt-3">{children}</div>
+    </div>
+  );
+}
+
+function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
+  const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir) ?? null;
+  const worst = synthetic.facade.find((sector) => sector.dir === synthetic.worstDir) ?? null;
+  return (
+    <SyntheticCard
+      index="01"
+      title="FACADE // 360° SECTOR RADAR"
+      note="СЕВЕР / ВОСТОК / ЮГ / ЗАПАД"
+      className="md:col-span-2"
+    >
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {synthetic.facade.map((sector) => {
+          const noisy = sector.noisyM;
+          return (
+            <div
+              key={sector.dir}
+              className="border p-2.5"
+              style={{
+                borderColor: sector.status === "CRITICAL" ? RED : HAIR,
+                background: sector.status === "CRITICAL" ? "rgba(255,51,0,0.06)" : "transparent",
+              }}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-semibold" style={{ fontFamily: MONO }}>
+                  {DIR_ARROW[sector.dir]} {sector.dir}
+                </span>
+                <span
+                  className="px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.08em]"
+                  style={{ ...facadeChipStyle(sector.status), fontFamily: MONO }}
+                >
+                  {sector.status}
+                </span>
+              </div>
+              <div className="mt-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+                {sector.label}
+              </div>
+              <div className="mt-1 text-xl font-semibold leading-none md:text-2xl" style={{ fontFamily: DISPLAY }}>
+                {fmtMeters(sector.neighborM)}
+              </div>
+              <div className="mt-1 text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+                до стены соседа · H {sector.neighborHeightM === null ? "—" : `${Math.round(sector.neighborHeightM)} м`}
+              </div>
+              <div className="mt-1.5 text-[9px] leading-snug" style={{ color: "#34332E" }}>
+                {noisy === null
+                  ? "Шумных трасс нет"
+                  : sector.noisyOccluded
+                    ? `Трасса ${Math.round(noisy)} м · перекрыта соседом`
+                    : `Трасса ${Math.round(noisy)} м · прямая видимость`}
+              </div>
+              <div
+                className="mt-1.5 text-[8px] font-semibold uppercase tracking-[0.08em]"
+                style={{
+                  fontFamily: MONO,
+                  color: sector.advice === "TAKE" ? INK : sector.advice === "AVOID" ? RED : MUTE,
+                }}
+              >
+                {adviceText(sector)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[9px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO }}>
+        <span>
+          БРАТЬ ОКНА: <b>{best ? `${best.label} (${best.dir})` : "—"}</b>
+        </span>
+        <span style={{ color: RED }}>
+          ИЗБЕГАТЬ: <b>{worst ? `${worst.label} (${worst.dir})` : "—"}</b>
+        </span>
+      </div>
+    </SyntheticCard>
+  );
+}
+
+function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
+  const solar = synthetic.solar;
+  const dirLabel = solar.shadowDir
+    ? synthetic.facade.find((sector) => sector.dir === solar.shadowDir)?.label ?? null
+    : null;
+  return (
+    <SyntheticCard index="02" title="SOLAR // WELL & FLOOR THRESHOLD" note="МОСКВА · СОЛНЦЕ 19°">
+      <div className="flex items-end gap-2">
+        <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY }}>
+          {solar.recommendedFloor === null ? "ЛЮБОЙ" : `≥ ${solar.recommendedFloor}`}
+        </span>
+        <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+          {solar.recommendedFloor === null ? "этаж" : "этаж и выше"}
+        </span>
+      </div>
+      <p className="mt-2 text-[11px] leading-snug md:text-[12px]" style={{ color: "#34332E" }}>
+        {solar.recommendedFloor === null
+          ? "Тени соседей не достают фасад: колодца нет — берите любой этаж."
+          : `С ${solar.recommendedFloor}-го этажа и выше — выход из теневого колодца. Тень соседа${dirLabel ? ` с сектора «${dirLabel}»` : ""} поднимается до ${solar.shadowM} м.`}
+      </p>
+      <div className="mt-2 grid grid-cols-3 gap-2 border-t pt-2" style={{ borderColor: HAIR }}>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ОКНА-В-ОКНА
+          </div>
+          <div className="text-sm font-semibold" style={{ fontFamily: MONO }}>
+            {fmtMeters(solar.minWallDistM)}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ДОМ
+          </div>
+          <div className="text-sm font-semibold" style={{ fontFamily: MONO }}>
+            {solar.floors} эт · {Math.round(solar.heightM)} м
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ТЕНЬ
+          </div>
+          <div className="text-sm font-semibold" style={{ fontFamily: MONO }}>
+            {solar.shadowM} м
+          </div>
+        </div>
+      </div>
+    </SyntheticCard>
+  );
+}
+
+function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
+  const detour = synthetic.detour;
+  return (
+    <SyntheticCard index="03" title="DETOUR // HOOK INDEX" note="ПРЯМАЯ VS ПЕШКОМ">
+      {detour.rows.length === 0 ? (
+        <p className="text-[12px] leading-snug" style={{ color: MUTE }}>
+          Маршруты для этого дома не рассчитаны — коэффициент крюка недоступен.
+        </p>
+      ) : (
+        <>
+          <div className="flex items-end gap-2">
+            <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: RED }}>
+              {(detour.maxRatio ?? 1).toFixed(2)}x
+            </span>
+            <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+              макс. крюк
+            </span>
+          </div>
+          <div className="mt-2">
+            {detour.rows.map((row) => (
+              <div key={row.key} className="border-b py-1.5 last:border-b-0" style={{ borderColor: HAIR }}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[11px] font-medium">{row.label}</span>
+                  <span
+                    className="px-1 py-0.5 text-[9px] font-semibold"
+                    style={{ fontFamily: MONO, background: row.ratio >= 1.5 ? RED : INK, color: PAPER }}
+                  >
+                    {row.ratio.toFixed(2)}x
+                  </span>
+                </div>
+                <div className="text-[9px] uppercase tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+                  по воздуху {Math.round(row.straightM)} м → пешком {Math.round(row.walkM)} м · {Math.round(row.minutes)} мин
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Крюк = пешая дистанция / прямая до точки маршрута
+          </div>
+        </>
+      )}
+    </SyntheticCard>
+  );
+}
+
+function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
+  const swarm = synthetic.swarm;
+  const tone = swarm.pressure <= 3 ? RED : swarm.pressure <= 6 ? INK : "#3E6B00";
+  return (
+    <SyntheticCard index="04" title="SWARM & PARKING // PRESSURE" note="РАДИУС 200 М">
+      <div className="flex items-end gap-2">
+        <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
+          {swarm.pressure}/10
+        </span>
+        <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+          {swarm.pressure <= 3 ? "жёсткий человейник" : swarm.pressure <= 6 ? "плотно" : "свободно"}
+        </span>
+      </div>
+      <div className="mt-2 flex gap-1">
+        {Array.from({ length: 10 }).map((_, i) => (
+          <span
+            key={i}
+            className="h-1.5 flex-1"
+            style={{ background: i < swarm.pressure ? tone : "rgba(17,18,16,0.12)" }}
+          />
+        ))}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5">
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            КОРПУСОВ
+          </div>
+          <div className="text-sm font-semibold" style={{ fontFamily: MONO }}>
+            {swarm.total} · {swarm.residential} жилых
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ~КВАРТИР
+          </div>
+          <div className="text-sm font-semibold" style={{ fontFamily: MONO }}>
+            {swarm.flats.toLocaleString("ru-RU")}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ~АВТО ВО ДВОРАХ
+          </div>
+          <div className="text-sm font-semibold" style={{ fontFamily: MONO }}>
+            {swarm.cars.toLocaleString("ru-RU")}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ДВОР
+          </div>
+          <div className="text-sm font-semibold" style={{ fontFamily: MONO }}>
+            {swarm.courtyardM2.toLocaleString("ru-RU")} м²
+          </div>
+        </div>
+      </div>
+      <p className="mt-2 text-[10px] leading-snug" style={{ color: "#34332E" }}>
+        ~{swarm.flats.toLocaleString("ru-RU")} квартир и ~{swarm.cars.toLocaleString("ru-RU")} авто в радиусе
+        200 м: {swarm.m2PerCar === null ? "двор занят застройкой" : `${swarm.m2PerCar} м² двора на машину`} при
+        норме 25 м².
+      </p>
+    </SyntheticCard>
+  );
+}
+
+function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
+  const items = [...synthetic.timebomb].sort(
+    (x, y) => (x.distanceM ?? Infinity) - (y.distanceM ?? Infinity),
+  );
+  return (
+    <SyntheticCard index="05" title="CONSTRUCTION & RAIL // TIMEBOMB" note="300 М · СТРОЙКИ / РЕЛЬСЫ">
+      <div>
+        {items.map((item) => {
+          const critical = item.distanceM !== null && item.distanceM < 100;
+          const sector = synthetic.facade.find((entry) => entry.dir === item.sector);
+          return (
+            <div
+              key={item.key}
+              className="flex items-baseline justify-between gap-2 border-b py-1.5 last:border-b-0"
+              style={{ borderColor: HAIR }}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium">{item.label}</div>
+                <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+                  {item.sector ? `${DIR_ARROW[item.sector]} ${sector?.label ?? item.sector}` : "сектор по данным скоринга"}
+                  {" · "}
+                  {item.source === "GIS" ? "геометрия GIS" : "breakdown"}
+                </div>
+              </div>
+              <span
+                className="shrink-0 text-right text-sm font-semibold"
+                style={{ fontFamily: MONO, color: critical ? RED : INK }}
+              >
+                {fmtMeters(item.distanceM)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+        Ближайший объект подсвечен красным, если ближе 100 м
+      </div>
+    </SyntheticCard>
+  );
+}
+
+function SyntheticBlock({ synthetic }: { synthetic: SyntheticIndices | null }) {
+  return (
+    <div className="border-t-2 p-4 md:p-6" style={{ borderColor: INK }}>
+      <SectionHead
+        index="06"
+        title="SYNTHETIC // DEEP TELEMETRY"
+        note="5 СКРЫТЫХ ИНДЕКСОВ · НЕДОСТУПНО В ЦИАН"
+      />
+      {!synthetic ? (
+        <p className="mt-3 text-[12px]" style={{ color: MUTE }}>
+          Недостаточно геометрии района для синтетических индексов.
+        </p>
+      ) : (
+        <>
+          <div
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 border-2 px-3 py-2"
+            style={{ borderColor: INK, background: INK, color: PAPER }}
+          >
+            <span className="text-[9px] uppercase tracking-[0.16em] md:text-[10px]" style={{ fontFamily: MONO, color: ACID }}>
+              SYNTHETIC // DEEP TELEMETRY · 5 ИНДЕКСОВ
+            </span>
+            <span className="text-[8px] uppercase tracking-[0.1em] md:text-[9px]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+              СЧИТАНО ПО КОНТУРАМ OSM · В ОБЪЯВЛЕНИЯХ ЭТОГО НЕТ
+            </span>
+          </div>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <FacadeRadar synthetic={synthetic} />
+            <SolarCard synthetic={synthetic} />
+            <DetourCard synthetic={synthetic} />
+            <SwarmCard synthetic={synthetic} />
+            <TimebombCard synthetic={synthetic} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function fmtSyntheticValue(row: SyntheticCompareRow, value: number | null): string {
+  if (value === null) return "—";
+  if (row.unit === "m") return `${Math.round(value)} м`;
+  if (row.unit === "floor") return value === 0 ? "ЛЮБОЙ" : `≥ ${value}`;
+  if (row.unit === "score") return `${value}/10`;
+  return `${value.toFixed(2)}x`;
+}
+
+function SyntheticCompare({
+  a,
+  b,
+}: {
+  a: SyntheticIndices | null;
+  b: SyntheticIndices | null;
+}) {
+  const rows = useMemo(() => compareSynthetic(a, b), [a, b]);
+  return (
+    <div className="mt-3 border-2" style={{ borderColor: INK }}>
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 border-b-2 p-3 md:px-4"
+        style={{ borderColor: INK, background: INK, color: PAPER }}
+      >
+        <span className="text-[9px] uppercase tracking-[0.16em] md:text-[10px]" style={{ fontFamily: MONO, color: ACID }}>
+          SYNTHETIC // 5 СКРЫТЫХ ИНДЕКСОВ В СРАВНЕНИИ
+        </span>
+        <span className="text-[8px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+          ДАЛЬШЕ СТЕНА / НИЖЕ ЭТАЖ / СВОБОДНЕЕ ДВОР / МЕНЬШЕ КРЮК
+        </span>
+      </div>
+      <div className="overflow-x-auto">
+        <div className="min-w-[420px]">
+          <div
+            className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.75fr)_minmax(0,0.8fr)] gap-2 border-b px-3 py-2 text-[8px] uppercase tracking-[0.1em] md:px-4"
+            style={{ borderColor: HAIR, fontFamily: MONO, color: MUTE }}
+          >
+            <span>Синтетический индекс</span>
+            <span className="text-right">Дом A</span>
+            <span className="text-right">Дом B</span>
+          </div>
+          {rows.map((row) => {
+            const favor = compareFavor(row);
+            return (
+              <div
+                key={row.key}
+                className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,0.75fr)_minmax(0,0.8fr)] items-center gap-2 border-b px-3 py-2 md:px-4"
+                style={{ borderColor: HAIR }}
+              >
+                <span className="text-[9px] uppercase tracking-[0.04em] md:text-[10px]" style={{ fontFamily: MONO, color: "#34332E" }}>
+                  {row.label}
+                </span>
+                <span
+                  className="px-1 text-right text-[12px] font-semibold md:text-sm"
+                  style={{ fontFamily: MONO, background: favor === "A" ? "rgba(194,255,0,0.4)" : undefined }}
+                >
+                  {fmtSyntheticValue(row, row.a)}
+                </span>
+                <span
+                  className="px-1 text-right text-[12px] font-semibold md:text-sm"
+                  style={{ fontFamily: MONO, background: favor === "B" ? "rgba(194,255,0,0.4)" : undefined }}
+                >
+                  {fmtSyntheticValue(row, row.b)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="px-3 py-2 text-[8px] uppercase tracking-[0.08em] md:px-4" style={{ fontFamily: MONO, color: MUTE }}>
+        Подсветка — у какого дома лучше по смыслу метрики, а не по размеру числа
+      </div>
+    </div>
+  );
+}
+
 function SingleReport({
   dossier,
   onOpenReport,
@@ -404,6 +855,8 @@ function SingleReport({
           </div>
         </div>
       </div>
+
+      <SyntheticBlock synthetic={dossier.synthetic} />
 
       <div className="flex flex-col gap-2 border-t-2 p-4 sm:flex-row md:p-6" style={{ borderColor: INK }}>
         <button
@@ -1207,6 +1660,7 @@ export default function CheckPage() {
             {slideA && slideB && compareApproved && (
               <div className="mt-5">
                 <CompareTable a={slideA} b={slideB} />
+                <SyntheticCompare a={slideA.synthetic} b={slideB.synthetic} />
               </div>
             )}
             {slideA && slideB && !compareApproved && (

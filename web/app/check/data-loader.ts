@@ -14,6 +14,15 @@ import type {
   Percentiles,
   SelectedBuilding,
 } from "../report-model";
+import { computeSynthetic } from "./synthetic";
+import type {
+  SyntheticIndices,
+  SyntheticPenalties,
+  SyntheticRoutes,
+  SyntheticZone,
+} from "./synthetic";
+
+export type { SyntheticIndices } from "./synthetic";
 
 export const FREE_SCAN_LIMIT = 2;
 export const PRO_PRICE_RUB = 290;
@@ -83,6 +92,8 @@ export type BuildingDossier = {
   districtHomes: number;
   factors: DossierFactor[];
   greenNear: GreenNear[] | null;
+  /** 5 синтетических индексов по геометрии района; null — не хватило контура. */
+  synthetic: SyntheticIndices | null;
 };
 
 export type BuildContext = {
@@ -90,6 +101,10 @@ export type BuildContext = {
   district: DistrictInfo;
   rows: IndexRow[];
   feature: RawBuildingFeature;
+  buildings: RawBuildingFeature[];
+  redzones: SyntheticZone[] | null;
+  routes: SyntheticRoutes;
+  penalties: SyntheticPenalties;
 };
 
 type RawFactor = {
@@ -112,6 +127,14 @@ type RawBreakdown = {
   version?: number;
   bonuses?: BuildingBreakdown["bonuses"];
   penalties?: BuildingBreakdown["penalties"];
+};
+
+type RawRoutesBuilding = {
+  categories?: Record<
+    string,
+    { minutes?: number; distance_m?: number; geometry?: { coordinates?: unknown } }
+  >;
+  breakdown?: RawBreakdown;
 };
 
 export type RawBuildingFeature = {
@@ -348,6 +371,37 @@ type DistrictData = {
 
 const districtCache = new Map<number, Promise<DistrictData>>();
 
+// redzones и шард маршрутов — по району/шарду, не по дому.
+const redzonesCache = new Map<number, Promise<SyntheticZone[] | null>>();
+const routesShardCache = new Map<string, Promise<Record<string, RawRoutesBuilding> | null>>();
+
+function loadRedzones(districtId: number): Promise<SyntheticZone[] | null> {
+  const cached = redzonesCache.get(districtId);
+  if (cached) return cached;
+  const pending = fetchJson<{ features?: SyntheticZone[] }>(
+    assetUrl(`data/districts/${districtId}/redzones.geojson`),
+  )
+    .then((file) => (Array.isArray(file.features) && file.features.length ? file.features : null))
+    .catch(() => null);
+  redzonesCache.set(districtId, pending);
+  return pending;
+}
+
+function loadRoutesShard(
+  districtId: number,
+  buildingId: number,
+): Promise<Record<string, RawRoutesBuilding> | null> {
+  const shard = buildingId % 16;
+  const key = `${districtId}/${shard}`;
+  const cached = routesShardCache.get(key);
+  if (cached) return cached;
+  const pending = fetchGzipJson<Record<string, RawRoutesBuilding>>(
+    assetUrl(`data/routes/${districtId}/${shard}.json.gz`),
+  ).catch(() => null);
+  routesShardCache.set(key, pending);
+  return pending;
+}
+
 async function loadDistrict(info: DistrictInfo): Promise<DistrictData> {
   const cached = districtCache.get(info.id);
   if (cached) return cached;
@@ -583,7 +637,7 @@ function buildDossier(
   context: BuildContext,
   greenNear: GreenNear[] | null,
 ): BuildingDossier {
-  const { row, district, rows, feature } = context;
+  const { row, district, rows, feature, buildings, redzones, routes, penalties } = context;
   const id = numeric(feature.properties.id) ?? row[0];
   const center: [number, number] = [row[1], row[2]];
   const breakdown = toCompactBreakdown(feature.properties.breakdown);
@@ -605,6 +659,16 @@ function buildDossier(
     footprint: ringsFromGeometry(feature.geometry),
     greenNear,
   };
+  const synthetic = computeSynthetic({
+    center,
+    rings: building.footprint ?? null,
+    heightM: height,
+    targetId: id,
+    buildings,
+    redzones,
+    routes,
+    penalties,
+  });
   return {
     building,
     district,
@@ -613,6 +677,7 @@ function buildDossier(
     districtHomes: homes,
     factors: factorsFromBreakdown(building),
     greenNear,
+    synthetic,
   };
 }
 
@@ -632,12 +697,26 @@ export async function loadBuildingDossier(id: number): Promise<BuildingDossier> 
   const feature = features.find((item) => item.properties.id === id);
   if (!feature) throw new Error("Контур дома не найден");
   const center: [number, number] = [row[1], row[2]];
-  const greenNear = await withTimeout(
-    fetchGreenNear(center, undefined, getCheckGreenArchive()),
-    6000,
-  );
+  const [greenNear, redzones, routesShard] = await Promise.all([
+    withTimeout(fetchGreenNear(center, undefined, getCheckGreenArchive()), 6000),
+    loadRedzones(districtData.info.id),
+    loadRoutesShard(districtData.info.id, id),
+  ]);
+  const routes = routesShard?.[String(id)] ?? null;
+  const penalties = (routes?.breakdown?.penalties ??
+    toCompactBreakdown(feature.properties.breakdown)?.penalties ??
+    null) as SyntheticPenalties;
   return buildDossier(
-    { row, district: districtData.info, rows: districtData.rows, feature },
+    {
+      row,
+      district: districtData.info,
+      rows: districtData.rows,
+      feature,
+      buildings: features,
+      redzones,
+      routes,
+      penalties,
+    },
     greenNear,
   );
 }
