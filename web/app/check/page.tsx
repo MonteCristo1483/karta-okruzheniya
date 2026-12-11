@@ -38,6 +38,13 @@ import type {
   BuildingDossier,
   SearchEntry,
 } from "./data-loader";
+import {
+  CourtyardMatrixSVG,
+  DetourVisualSVG,
+  SectorRadarSVG,
+  SolarCrossSectionSVG,
+  VsTugOfWarSVG,
+} from "./graphics";
 import type {
   FacadeDir,
   FacadeSector,
@@ -283,6 +290,53 @@ function SyntheticCard({
         )}
       </div>
       <div className="mt-3">{children}</div>
+    </div>
+  );
+}
+
+function GraphicCard({
+  index,
+  title,
+  note,
+  children,
+  className,
+}: {
+  index: string;
+  title: string;
+  note?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex min-w-0 flex-col border p-3 ${className ?? ""}`}
+      style={{ borderColor: INK, background: PAPER }}
+    >
+      <div
+        className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-b pb-1.5"
+        style={{ borderColor: HAIR }}
+      >
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="text-[9px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
+            {index}
+          </span>
+          <span
+            className="text-[10px] font-semibold uppercase leading-tight tracking-[0.06em]"
+            style={{ fontFamily: MONO }}
+          >
+            {title}
+          </span>
+        </div>
+        {note && (
+          <span
+            className="text-[8px] uppercase tracking-[0.08em]"
+            style={{ fontFamily: MONO, color: MUTE }}
+          >
+            {note}
+          </span>
+        )}
+      </div>
+      <div className="mt-2 flex flex-1 flex-col">{children}</div>
     </div>
   );
 }
@@ -564,18 +618,6 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
 
 // --- Практические ответы героя ---------------------------------------------
 
-function bestSector(synthetic: SyntheticIndices | null): FacadeSector | null {
-  if (!synthetic || !synthetic.bestDir) return null;
-  const dir = synthetic.bestDir;
-  return synthetic.facade.find((sector) => sector.dir === dir) ?? null;
-}
-
-function worstSector(synthetic: SyntheticIndices | null): FacadeSector | null {
-  if (!synthetic || !synthetic.worstDir) return null;
-  const dir = synthetic.worstDir;
-  return synthetic.facade.find((sector) => sector.dir === dir) ?? null;
-}
-
 function loudestDetour(synthetic: SyntheticIndices | null) {
   const rows = synthetic?.detour.rows ?? [];
   if (rows.length === 0) return null;
@@ -597,118 +639,54 @@ function humanTag(tag: AdTag): string {
   return "ПОДТВЕРЖДЕНО";
 }
 
-function AnswerCell({
-  kicker,
-  value,
-  why,
-  tone,
-}: {
-  kicker: string;
-  value: string;
-  why: string;
-  tone?: string;
-}) {
-  return (
-    <div className="border-t pt-4" style={{ borderColor: INK }}>
-      <Kicker>{kicker}</Kicker>
-      <div
-        className="mt-2 text-[17px] font-semibold uppercase leading-[1.12] md:text-[20px]"
-        style={{ fontFamily: DISPLAY, color: tone ?? INK }}
-      >
-        {value}
-      </div>
-      <p className="mt-2 text-[12px] leading-snug md:text-[13px]" style={{ color: SOFT_INK }}>
-        {why}
-      </p>
-    </div>
-  );
-}
-
 function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
   const building = dossier.building;
   const silhouette = silhouetteOf(building);
   const chip = scoreChipStyle(building.index);
   const synthetic = dossier.synthetic;
-  const solar = synthetic?.solar ?? null;
-  const best = bestSector(synthetic);
-  const worst = worstSector(synthetic);
-  const swarm = synthetic?.swarm ?? null;
-
-  const floorValue = solar
-    ? `ЭТАЖ ${solar.recommendedFloor === null ? "ЛЮБОЙ" : `≥ ${solar.recommendedFloor}`}${
-        best ? ` · ОКНА НА ${best.label.toUpperCase()}` : ""
-      }`
-    : "НЕТ ГЕОМЕТРИИ ФАСАДА";
-  const floorWhy = worst && worst.neighborM !== null
-    ? `${worst.label}: соседняя стена в ${Math.round(worst.neighborM)} м`
-    : solar && solar.shadowM > 0
-      ? `тень соседа поднимается до ${Math.round(solar.shadowM)} м`
-      : "тени соседей не достают фасад — этаж не важен";
-
-  let parkingValue = "НЕТ ГЕОМЕТРИИ ДВОРА";
-  let parkingWhy = "двор и парковку не по чему оценить";
-  if (swarm) {
-    const cars = swarm.cars.toLocaleString("ru-RU");
-    if (swarm.pressure <= 3) {
-      parkingValue = `ПАРКОВКА: КОЛЛАПС (${swarm.pressure}/10)`;
-      parkingWhy = `~${cars} авто в 200 м · ${
-        swarm.m2PerCar === null ? "двор занят застройкой" : `${swarm.m2PerCar} м² двора на машину`
-      }`;
-    } else if (swarm.pressure <= 6) {
-      parkingValue = `ПАРКОВКА: ПЛОТНО (${swarm.pressure}/10)`;
-      parkingWhy = `~${cars} авто в 200 м · ${
-        swarm.m2PerCar === null ? "двор занят застройкой" : `${swarm.m2PerCar} м² двора на машину`
-      }`;
-    } else {
-      parkingValue = `ПАРКОВКА: СВОБОДНО (${swarm.pressure}/10)`;
-      parkingWhy = `~${cars} авто в 200 м · ${
-        swarm.m2PerCar === null ? "двор свободен от застройки" : `${swarm.m2PerCar} м² двора на машину`
-      }`;
-    }
-  }
-
-  const detour = loudestDetour(synthetic);
-  const timebomb = (synthetic?.timebomb ?? [])
-    .filter((item) => item.distanceM !== null)
-    .sort((x, y) => (x.distanceM ?? Infinity) - (y.distanceM ?? Infinity))[0];
-  const noisy = nearestNoisy(synthetic);
-  let catchValue = "";
-  let catchWhy = "";
-  if (detour && detour.ratio >= 1.4) {
-    catchValue = `${detour.label.toUpperCase()} В ${detour.ratio.toFixed(1)}x ДАЛЬШЕ ПРЯМОЙ`;
-    catchWhy = `пешком ${Math.round(detour.walkM)} м · ${Math.round(detour.minutes)} мин вместо ${Math.round(detour.straightM)} м по воздуху`;
-  } else if (timebomb && timebomb.distanceM !== null && timebomb.distanceM < 120) {
-    catchValue = `${timebomb.label.toUpperCase()} В ${Math.round(timebomb.distanceM)} М`;
-    catchWhy =
-      noisy !== null
-        ? `трасса в ${Math.round(noisy)} м · разбирайте шум и график работ`
-        : "разбирайте шум, график работ и розу ветров";
-  } else if (noisy !== null && noisy < 40) {
-    catchValue = `ТРАССА В ${Math.round(noisy)} М ОТ ОКОН`;
-    catchWhy = "смотрите квартиру в час пик и проверяйте сторону окон";
-  } else if (solar && solar.minWallDistM !== null && solar.minWallDistM < 12) {
-    catchValue = `ОКНА-В-ОКНА: ${Math.round(solar.minWallDistM)} М`;
-    catchWhy = "уточняйте вид из окон и сторону, куда смотрит квартира";
-  } else {
-    const weak = [...dossier.factors]
-      .filter((factor) => factor.value !== null && !factor.good)
-      .sort((x, y) => (x.value ?? 0) - (y.value ?? 0))[0];
-    catchValue = weak ? `СЛАБОЕ МЕСТО: ${weak.label.toUpperCase()}` : "ЯВНЫХ ПОДВОХОВ НЕТ";
-    catchWhy = weak
-      ? `замер ${fmtFactor(weak.value)} · ${weak.missing ?? weak.directionText}`
-      : "геоданные не нашли острых минусов окружения";
-  }
-
   const percentile = dossier.overallPercentile;
+
+  const instruments = synthetic ? (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <GraphicCard index="01" title="360° РАДАР ОКОН" note="N · E · S · W">
+        <SectorRadarSVG synthetic={synthetic} footprint={building.footprint ?? null} />
+      </GraphicCard>
+      <GraphicCard index="02" title="РАЗРЕЗ СОЛНЦА И ЭТАЖЕЙ" note="МОСКВА · 19°">
+        <SolarCrossSectionSVG synthetic={synthetic} />
+      </GraphicCard>
+      <GraphicCard
+        index="03"
+        title="МАТРИЦА ДВОРА И ПАРКОВКИ"
+        note="200 М"
+        className="sm:col-span-2 xl:col-span-1"
+      >
+        <CourtyardMatrixSVG swarm={synthetic.swarm} />
+        <div className="mt-2 border-t pt-2" style={{ borderColor: HAIR }}>
+          <div
+            className="text-[8px] uppercase tracking-[0.08em]"
+            style={{ fontFamily: MONO, color: MUTE }}
+          >
+            КРЮК ПЕШКОМ · ПРЯМАЯ VS ОБХОД
+          </div>
+          <DetourVisualSVG detour={synthetic.detour} />
+        </div>
+      </GraphicCard>
+    </div>
+  ) : (
+    <p className="border p-4 text-[12px]" style={{ borderColor: HAIR, color: MUTE }}>
+      Недостаточно геометрии района для приборов: радар, разрез и двор появятся, когда подтянутся
+      контуры.
+    </p>
+  );
 
   return (
     <section className="mt-8 md:mt-12">
       <div className="border p-5 md:p-10" style={{ borderColor: INK, background: SURFACE }}>
-        <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,300px)] md:gap-12">
-          <div className="min-w-0">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)] lg:gap-10">
+          <div className="order-1 min-w-0 lg:col-start-1 lg:row-start-1">
             <Kicker>01 // Вердикт и ключевые параметры квартиры</Kicker>
             <h1
-              className="mt-4 text-[26px] font-semibold uppercase leading-[1.02] md:text-[40px]"
+              className="mt-4 text-[26px] font-semibold uppercase leading-[1.02] md:text-[34px] lg:text-[40px]"
               style={{ fontFamily: DISPLAY }}
             >
               {building.address ?? `Дом ${building.id}`}
@@ -741,7 +719,7 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
               <div className="shrink-0 text-right">
                 <Kicker>Индекс 0–10</Kicker>
                 <div
-                  className="mt-1 inline-block px-3 pb-1.5 text-[44px] font-semibold leading-[0.78] md:text-[84px]"
+                  className="mt-1 inline-block px-3 pb-1.5 text-[44px] font-semibold leading-[0.78] md:text-[64px] lg:text-[84px]"
                   style={{ background: chip.background, color: chip.color, fontFamily: DISPLAY }}
                 >
                   {fmtIndex(building.index)}
@@ -754,20 +732,9 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
                 </div>
               </div>
             </div>
-
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              <AnswerCell kicker="Куда брать окна и этаж" value={floorValue} why={floorWhy} />
-              <AnswerCell
-                kicker="Двор и парковка вечером"
-                value={parkingValue}
-                why={parkingWhy}
-                tone={swarm && swarm.pressure <= 3 ? RED : INK}
-              />
-              <AnswerCell kicker="Главный подвох окружения" value={catchValue} why={catchWhy} tone={RED} />
-            </div>
           </div>
 
-          <div className="flex items-start justify-center md:justify-end">
+          <div className="order-3 flex items-start justify-center lg:order-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-end">
             <div className="w-full max-w-[320px]">
               <BuildingPortrait
                 id={building.id}
@@ -780,11 +747,37 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
               />
             </div>
           </div>
+
+          <div className="order-2 min-w-0 lg:col-start-1 lg:row-start-2">
+            <div
+              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t pt-4"
+              style={{ borderColor: INK }}
+            >
+              <Kicker>Приборы · окружение без чтения текста</Kicker>
+              <span
+                className="text-[8px] uppercase tracking-[0.1em]"
+                style={{ fontFamily: MONO, color: MUTE }}
+              >
+                SVG · ГЕОДАННЫЕ · МОСКВА
+              </span>
+            </div>
+            <div className="mt-3">{instruments}</div>
+          </div>
         </div>
       </div>
     </section>
   );
 }
+
+const RISK_TITLE: Record<string, string> = {
+  transport: "Шумная трасса у окон",
+  industry: "Промзона рядом с домом",
+  access: "Метро только по прямой",
+  green: "Парк — только на словах",
+  home: "Старая серия без ремонта",
+  density: "Плотный двор и парковка",
+  wind: "Выбросы несёт ветром",
+};
 
 function RisksSection({ dossier }: { dossier: BuildingDossier }) {
   const ads = adCrossCheck(dossier.building);
@@ -800,25 +793,65 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
         note="ТОП-3 НАХОДКИ · ЗАМЕР ПО ГЕОДАННЫМ"
       />
       <div className="mt-6 space-y-3">
-        {top.map((row) => (
-          <div key={row.key} className="border p-4 md:p-6" style={{ borderColor: HAIR, background: SURFACE }}>
-            <div className="flex flex-wrap items-center gap-3">
-              <Tag tag={row.tag} />
-              <span
-                className="text-[10px] uppercase tracking-[0.14em]"
-                style={{ fontFamily: MONO, color: MUTE }}
-              >
-                {humanTag(row.tag)} · {row.label}
-              </span>
+        {top.map((row) => {
+          const pct = Math.round(Math.max(0, Math.min(1, row.value ?? 0)) * 100);
+          const barTone = row.tag === "CRITICAL" ? RED : row.tag === "VERIFIED" ? ACID : INK;
+          return (
+            <div
+              key={row.key}
+              className="border p-3 md:p-4"
+              style={{
+                borderColor: row.tag === "CRITICAL" ? RED : HAIR,
+                background: SURFACE,
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Tag tag={row.tag} />
+                  <span
+                    className="truncate text-[9px] uppercase tracking-[0.12em]"
+                    style={{ fontFamily: MONO, color: MUTE }}
+                  >
+                    {row.label}
+                  </span>
+                </div>
+                <span
+                  className="text-[8px] uppercase tracking-[0.1em]"
+                  style={{ fontFamily: MONO, color: row.tag === "CRITICAL" ? RED : MUTE }}
+                >
+                  {humanTag(row.tag)}
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 className="text-[15px] font-semibold leading-tight md:text-[18px]">
+                  {RISK_TITLE[row.key] ?? row.label}
+                </h3>
+                <span
+                  className="shrink-0 text-[11px] font-semibold"
+                  style={{ fontFamily: MONO, color: row.tag === "CRITICAL" ? RED : INK }}
+                >
+                  {row.value === null ? "НЕТ ЗАМЕРА" : `ЗАМЕР ${row.value.toFixed(2)}`}
+                </span>
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                <div
+                  className="h-1.5 flex-1"
+                  style={{ background: "rgba(17,18,16,0.1)" }}
+                  aria-hidden
+                >
+                  <div className="h-full" style={{ width: `${pct}%`, background: barTone }} />
+                </div>
+                <span
+                  className="min-w-0 max-w-[70%] truncate text-[9px] uppercase tracking-[0.04em]"
+                  style={{ fontFamily: MONO, color: MUTE }}
+                  title={row.measured}
+                >
+                  {row.measured}
+                </span>
+              </div>
             </div>
-            <p className="mt-3 max-w-[900px] text-[16px] font-medium leading-[1.25] md:text-[20px]">
-              «{row.claim}»
-            </p>
-            <p className="mt-2 text-[13px] leading-snug md:text-[14px]" style={{ color: SOFT_INK }}>
-              Замер: {row.measured}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="mt-8 border-t pt-6" style={{ borderColor: INK }}>
@@ -1267,65 +1300,40 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
 
 function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
   const rows = useMemo(() => driveVsRows(a, b), [a, b]);
+  const tugRows = rows.map((row) => ({
+    key: row.key,
+    label: row.label,
+    aMain: row.aMain,
+    bMain: row.bMain,
+    aNum: row.aNum,
+    bNum: row.bNum,
+    favor: vsFavor(row),
+  }));
   return (
-    <div className="mt-4 border" style={{ borderColor: INK }}>
+    <div className="mt-4 border p-4 md:p-6" style={{ borderColor: INK }}>
       <div
-        className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 border-b px-4 py-3 text-[9px] uppercase tracking-[0.1em] md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] md:px-6"
+        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b pb-2"
+        style={{ borderColor: HAIR }}
+      >
+        <span
+          className="text-[9px] uppercase tracking-[0.1em]"
+          style={{ fontFamily: MONO, color: MUTE }}
+        >
+          6 ключевых строк · перетягивание
+        </span>
+        <span
+          className="text-[9px] uppercase tracking-[0.1em]"
+          style={{ fontFamily: MONO }}
+        >
+          <b>Дом A</b> ← центр → <b>Дом B</b>
+        </span>
+      </div>
+      <VsTugOfWarSVG rows={tugRows} />
+      <div
+        className="mt-2 border-t pt-2 text-[8px] uppercase leading-relaxed tracking-[0.05em]"
         style={{ borderColor: HAIR, fontFamily: MONO, color: MUTE }}
       >
-        <span>6 ключевых строк</span>
-        <span className="text-right">Дом A</span>
-        <span className="text-right">Дом B</span>
-      </div>
-      {rows.map((row) => {
-        const favor = vsFavor(row);
-        return (
-          <div
-            key={row.key}
-            className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 border-b px-4 py-3 last:border-b-0 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] md:px-6"
-            style={{ borderColor: HAIR }}
-          >
-            <span className="pr-2 text-[12px] leading-snug md:text-[13px]">{row.label}</span>
-            <div className="text-right">
-              <div
-                className="inline-block px-0.5 text-[15px] font-semibold leading-tight md:text-[19px]"
-                style={{
-                  fontFamily: MONO,
-                  background: favor === "A" ? HIGHLIGHT : undefined,
-                }}
-              >
-                {row.aMain}
-              </div>
-              {row.aSub && (
-                <div className="text-[9px] uppercase leading-tight tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  {row.aSub}
-                </div>
-              )}
-            </div>
-            <div className="text-right">
-              <div
-                className="inline-block px-0.5 text-[15px] font-semibold leading-tight md:text-[19px]"
-                style={{
-                  fontFamily: MONO,
-                  background: favor === "B" ? HIGHLIGHT : undefined,
-                }}
-              >
-                {row.bMain}
-              </div>
-              {row.bSub && (
-                <div className="text-[9px] uppercase leading-tight tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  {row.bSub}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
-      <div
-        className="px-4 py-2.5 text-[9px] uppercase tracking-[0.06em] md:px-6"
-        style={{ fontFamily: MONO, color: MUTE }}
-      >
-        Подсветка — чей вариант лучше по смыслу метрики, а не по размеру числа
+        Кислотная полоса — сильнее по смыслу метрики · длина — величина замера
       </div>
     </div>
   );
