@@ -325,12 +325,75 @@ export function loadSearchEntries(): Promise<SearchEntry[]> {
   return entriesPromise;
 }
 
+export type ParsedSearch = {
+  /** Адрес без мусора из описания: квартира, площадь, этаж, цена, URL. */
+  address: string;
+  /** Этаж квартиры, если он был в строке («4/22 эт.», «6 этаж», «эт. 5»). */
+  floor: number | null;
+  /** Этажность дома, если она была в дроби «4/22». */
+  totalFloors: number | null;
+};
+
+const FLOOR_SLASH = /(?<!\d)(\d{1,2})\s*\/\s*(\d{1,2})\s*(?:эт\.?|этаж(?:а|ей|ом)?)/i;
+const FLOOR_AFTER = /(?:эт\.?|этаж(?:а|ей|ом)?)\s*[№#:]?\s*(\d{1,2})(?!\d)/i;
+const FLOOR_BEFORE = /(?<!\d)(\d{1,2})\s*(?:-?(?:й|ый|ой))?\s*(?:эт\.?|этаж(?:а|ей|ом)?)/i;
+
+/**
+ * Разбор вставленного текста: длинное описание квартиры, URL или строка
+ * текста превращаются в чистый адрес + этаж. Поиск по индексу работает
+ * по адресу, этаж уходит в селектор «ЭТАЖ КВАРТИРЫ».
+ */
+export function parseSearchQuery(value: string): ParsedSearch {
+  let rest = value.replace(/https?:\/\/\S+/gi, " ");
+  let floor: number | null = null;
+  let totalFloors: number | null = null;
+
+  const cut = (match: RegExpExecArray) => {
+    rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
+  };
+
+  const slash = FLOOR_SLASH.exec(rest);
+  if (slash) {
+    floor = Number(slash[1]);
+    totalFloors = Number(slash[2]);
+    cut(slash);
+  }
+  if (floor === null) {
+    const after = FLOOR_AFTER.exec(rest);
+    if (after) {
+      floor = Number(after[1]);
+      cut(after);
+    }
+  }
+  if (floor === null) {
+    const before = FLOOR_BEFORE.exec(rest);
+    if (before) {
+      floor = Number(before[1]);
+      cut(before);
+    }
+  }
+
+  rest = rest
+    .replace(/\d{1,2}\s*-\s*к\.?\s*кв\.?/gi, " ")
+    .replace(/\d{1,2}\s*[-–—]?\s*комн(?:атн)?\.?/gi, " ")
+    .replace(/\d{1,3}(?:[.,]\d+)?\s*(?:м²|м2|кв\.?\s*м|кв\.?м)/gi, " ")
+    .replace(/\d+(?:[.,]\d+)?\s*(?:млн|тыс)\.?\s*(?:₽|руб\.?|рублей)/gi, " ")
+    .replace(/\d[\d\s]{3,}\s*(?:₽|руб\.?|рублей)/gi, " ")
+    .replace(/(продается|продаётся|сдается|сдаётся|срочно|торг|квартира|апартаменты|новостройка)/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const address = rest.length >= 2 ? rest : "";
+  return { address, floor, totalFloors };
+}
+
 export function searchAddresses(
   entries: SearchEntry[],
   query: string,
   limit = 8,
 ): SearchEntry[] {
-  const q = normalizeAddress(query);
+  const parsed = parseSearchQuery(query);
+  const q = normalizeAddress(parsed.address || query);
   if (q.length < 2) return [];
   const tokens = q.split(" ").filter(Boolean);
   const scored: { entry: SearchEntry; score: number }[] = [];
@@ -716,34 +779,36 @@ export async function loadBuildingDossier(id: number): Promise<BuildingDossier> 
   );
 }
 
-// --- Анти-риелтор: обещание в объявлении vs замер -------------------------
+// --- Факторы среды: городской норматив vs собственный замер ----------------
 
-const AD_CLAIMS: Record<string, string> = {
-  transport: "Тихий зелёный двор, окна не на дорогу",
-  industry: "Экологически чистый район, рядом только парк",
-  access: "Метро и вся инфраструктура в шаговой доступности",
-  green: "Парк и скверы прямо под окнами",
-  home: "Дом после капремонта, современная серия",
-  density: "Камерный дом, соседей мало",
-  wind: "Чистый воздух круглый год",
+const URBAN_NORMS: Record<string, string> = {
+  transport: "Норматив акустического комфорта: магистрали не ближе 100 м",
+  industry: "Норматив санитарной зоны: промобъект не ближе 300 м",
+  access: "Прямая геометрическая доступность vs реальный граф улиц",
+  green: "Норматив озеленения: парк или сквер в 500 м",
+  home: "Норматив жилого фонда: серия, год и состояние дома",
+  density: "Норматив дворового пространства: 25 м² на автомобиль",
+  wind: "Норматив проветривания: выбросы не на фасад при господствующем ветре",
 };
 
-export type AdTag = "VERIFIED" | "WARNING" | "CRITICAL";
+export type NormTag = "VERIFIED" | "WARNING" | "CRITICAL";
 
-export type AdRow = {
+export type NormRow = {
   key: string;
   label: string;
+  /** Городской ориентир / норматив, с которым сверяется замер. */
   claim: string;
   measured: string;
   value: number | null;
-  tag: AdTag;
+  tag: NormTag;
 };
 
 /**
- * Сверка типичного объявления с реальным замером по 7 факторам v2.
+ * Сверка 7 факторов v2 с городскими ориентирами и нормативами.
+ * Мы работаем только от собственных замеров и нормативов, без посредников.
  * Пороги severity — презентация: формула остаётся в config/scoring.json.
  */
-export function adCrossCheck(building: SelectedBuilding): AdRow[] {
+export function normCrossCheck(building: SelectedBuilding): NormRow[] {
   const model = buildReportModel(building);
   const reasons = model.compactInfo?.reasons ?? [];
   return reasons.map((reason) => {
@@ -753,7 +818,7 @@ export function adCrossCheck(building: SelectedBuilding): AdRow[] {
       sign: 1 as const,
     };
     const value = reason.value;
-    let tag: AdTag = "WARNING";
+    let tag: NormTag = "WARNING";
     if (!reason.gap && value !== null && reason.level !== null) {
       if (reason.tone === "good") tag = "VERIFIED";
       else if (reason.tone === "bad") {
@@ -768,7 +833,7 @@ export function adCrossCheck(building: SelectedBuilding): AdRow[] {
     return {
       key: reason.key,
       label: meta.label,
-      claim: AD_CLAIMS[reason.key] ?? reason.label,
+      claim: URBAN_NORMS[reason.key] ?? reason.label,
       measured,
       value: reason.gap ? null : value,
       tag,
@@ -782,7 +847,7 @@ const SITE_CHECKS: Record<string, string> = {
   industry:
     "Уточните, что за предприятие рядом и работает ли оно ночью; сверьтесь с розой ветров.",
   access:
-    "Пройдите маршрут до метро в час пик и засеките время: «5 минут» в объявлении считают по прямой.",
+    "Пройдите маршрут до метро в час пик и засеките время: «5 минут» считают по прямой, а не по графу улиц.",
   green:
     "Найдите ближайший сквер пешком — есть ли где гулять с ребёнком и собакой.",
   home:

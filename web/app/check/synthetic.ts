@@ -33,6 +33,8 @@ export type FacadeSector = {
 
 export type SolarIndex = {
   floors: number;
+  /** Этажность дома для разреза: не ниже 12, если высота из OSM — стилобат. */
+  buildingFloors: number;
   heightM: number;
   /** null — «с любого этажа»: тени соседей не достают. */
   recommendedFloor: number | null;
@@ -86,6 +88,29 @@ export type TimebombItem = {
   source: "GIS" | "PENALTY";
 };
 
+/** Контур соседнего корпуса в метрах от центра дома: [dxM, dyM], север вверх. */
+export type SiteFootprint = {
+  rings: [number, number][][];
+  height: number;
+  minDistM: number;
+};
+
+/** Линии трасс/ж-д/строек в радиусе 200 м, метры от центра дома. */
+export type SiteRedzone = {
+  kind: "road" | "rail" | "construction" | "industrial";
+  lines: [number, number][][];
+  distanceM: number;
+};
+
+/** Генплан участка: реальная геометрия двора 250×250 м. */
+export type SiteModel = {
+  targetRings: [number, number][][];
+  footprints: SiteFootprint[];
+  redzones: SiteRedzone[];
+  /** Пеший маршрут до транспорта, метры от центра. */
+  routeLine: [number, number][];
+};
+
 export type SyntheticIndices = {
   facade: FacadeSector[];
   bestDir: FacadeDir | null;
@@ -94,6 +119,7 @@ export type SyntheticIndices = {
   detour: DetourIndex;
   swarm: SwarmIndex;
   timebomb: TimebombItem[];
+  site: SiteModel;
   metrics: { buildings: number; redzones: boolean; routes: boolean };
 };
 
@@ -148,8 +174,13 @@ const DEFAULT_HEIGHT_M = 24;
 const SUN_ELEVATION_DEG = 19;
 const SUN_TAN = Math.tan(SUN_ELEVATION_DEG * DEG);
 const FACADE_RADIUS_M = 180;
+const SITE_RADIUS_M = 180;
+const SITE_ZONE_RADIUS_M = 200;
 const SWARM_RADIUS_M = 200;
 const CANDIDATE_RADIUS_M = 260;
+const SITE_MAX_FOOTPRINTS = 60;
+const SITE_MAX_REDZONES = 16;
+const SITE_MAX_POINTS = 40;
 
 const DIR_ORDER: FacadeDir[] = ["N", "E", "S", "W"];
 const DIR_LABEL: Record<FacadeDir, string> = {
@@ -307,6 +338,41 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Контур в метрах от центра; длинные кольца прореживаются для компактности. */
+function siteRings(
+  rings: LonLat[][],
+  project: (point: LonLat) => [number, number],
+  maxPoints = SITE_MAX_POINTS,
+): [number, number][][] {
+  const out: [number, number][][] = [];
+  for (const ring of rings) {
+    if (ring.length < 4) continue;
+    const projected = ring.map((point) => project(point));
+    const step = Math.max(1, Math.ceil(projected.length / maxPoints));
+    const compact: [number, number][] = [];
+    for (let i = 0; i < projected.length; i += step) {
+      compact.push([round1(projected[i][0]), round1(projected[i][1])]);
+    }
+    const first = projected[0];
+    const tail = compact[compact.length - 1];
+    if (!tail || tail[0] !== round1(first[0]) || tail[1] !== round1(first[1])) {
+      compact.push([round1(first[0]), round1(first[1])]);
+    }
+    if (compact.length >= 3) out.push(compact);
+  }
+  return out;
+}
+
+function siteZoneKind(zone: SyntheticZone): SiteRedzone["kind"] | null {
+  const kind = zone.properties.kind ?? "";
+  const klass = zone.properties.class ?? "";
+  if (kind === "road") return "road";
+  if (kind === "railway" || kind === "rail" || klass === "rail") return "rail";
+  if (kind === "construction") return "construction";
+  if (kind === "industrial") return "industrial";
+  return null;
+}
+
 // --- Расчёт ---------------------------------------------------------------
 
 type SectorAccum = {
@@ -363,6 +429,7 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   let total = 0;
   let footprintM2 = 0;
   let floorAreaM2 = 0;
+  const siteFootprints: SiteFootprint[] = [];
 
   for (const building of buildings) {
     if (building.properties.id === targetId) continue;
@@ -377,6 +444,20 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     const nearest = segmentSetDistance(targetSegs, neighborSegs);
     const wallDist = nearest ? nearest.dist : centerDist;
     const height = num(building.properties.height) ?? DEFAULT_HEIGHT_M;
+
+    if (
+      (centerDist <= SITE_RADIUS_M || wallDist <= SITE_RADIUS_M) &&
+      siteFootprints.length < SITE_MAX_FOOTPRINTS
+    ) {
+      const ringsM = siteRings(neighborRings, project);
+      if (ringsM.length) {
+        siteFootprints.push({
+          rings: ringsM,
+          height: Math.round(height),
+          minDistM: round1(wallDist),
+        });
+      }
+    }
 
     if (wallDist <= FACADE_RADIUS_M) {
       const qx = nearest ? nearest.qx : local[0];
@@ -413,6 +494,30 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
         acc.noisyM = nearest.dist;
       }
     }
+  }
+
+  // Генплан: линии трасс, ж/д, строек и промзон в радиусе 200 м.
+  const siteRedzones: SiteRedzone[] = [];
+  if (redzones) {
+    for (const zone of redzones) {
+      if (siteRedzones.length >= SITE_MAX_REDZONES) break;
+      const kind = siteZoneKind(zone);
+      if (!kind) continue;
+      const zoneRings = geometryRings(zone.geometry);
+      const nearest = segmentSetDistance(
+        targetSegs,
+        ringSegments(zoneRings, project),
+      );
+      if (!nearest || nearest.dist > SITE_ZONE_RADIUS_M) continue;
+      const lines = siteRings(zoneRings, project, 60);
+      if (!lines.length) continue;
+      siteRedzones.push({
+        kind,
+        lines,
+        distanceM: round1(nearest.dist),
+      });
+    }
+    siteRedzones.sort((a, b) => a.distanceM - b.distanceM);
   }
 
   const facade: FacadeSector[] = DIR_ORDER.map((dir) => {
@@ -471,9 +576,19 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     .map((sector) => sector.neighborM)
     .filter((value): value is number => value !== null);
   const minWallDistM = wallDistances.length ? Math.min(...wallDistances) : null;
-  const height = heightM !== null && heightM > 0 ? heightM : 27;
+  const rawHeight = heightM !== null && heightM > 0 ? heightM : null;
+  // Высота из OSM часто приходит от мелкого стилобата (башня Федерация,
+  // 28121119, — 9 м в полигоне): для этажности берём 36 м и пол в 12 этажей,
+  // чтобы разрез и степпер не зажимали пользователя в «3 эт. из 3».
+  const knownHeight = rawHeight !== null && rawHeight >= 9 ? rawHeight : null;
+  const height = knownHeight ?? 36;
+  const buildingFloors =
+    knownHeight !== null
+      ? Math.max(1, Math.round(knownHeight / FLOOR_M))
+      : Math.max(12, Math.round(36 / FLOOR_M));
   const solar: SolarIndex = {
-    floors: Math.max(1, Math.round(height / FLOOR_M)),
+    floors: buildingFloors,
+    buildingFloors,
     heightM: height,
     recommendedFloor: shadowM > 0.5 ? Math.ceil(shadowM / FLOOR_M) + 1 : null,
     minWallDistM,
@@ -523,6 +638,34 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
       ? Math.max(...detourRows.map((row) => row.ratio))
       : null,
   };
+
+  // Пеший выход к транспорту: реальный граф улиц в метрах от центра дома.
+  const routeLine: [number, number][] = [];
+  const transportCoords = routes?.categories?.transport?.geometry?.coordinates;
+  if (Array.isArray(transportCoords) && transportCoords.length >= 2) {
+    const step = Math.max(1, Math.ceil(transportCoords.length / 80));
+    for (let i = 0; i < transportCoords.length; i += step) {
+      const point = transportCoords[i];
+      if (!Array.isArray(point)) continue;
+      const lon = num(point[0]);
+      const lat = num(point[1]);
+      if (lon === null || lat === null) continue;
+      const [dx, dy] = project([lon, lat]);
+      routeLine.push([round1(dx), round1(dy)]);
+    }
+    const lastPoint = transportCoords[transportCoords.length - 1];
+    if (Array.isArray(lastPoint)) {
+      const lon = num(lastPoint[0]);
+      const lat = num(lastPoint[1]);
+      if (lon !== null && lat !== null) {
+        const [dx, dy] = project([lon, lat]);
+        const tail = routeLine[routeLine.length - 1];
+        if (!tail || tail[0] !== round1(dx) || tail[1] !== round1(dy)) {
+          routeLine.push([round1(dx), round1(dy)]);
+        }
+      }
+    }
+  }
 
   // Человейник: квартиры и машины в радиусе 200 м.
   const flats = (floorAreaM2 * 0.72) / 52;
@@ -598,6 +741,12 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     detour,
     swarm,
     timebomb,
+    site: {
+      targetRings: siteRings(rings ?? [], project),
+      footprints: siteFootprints,
+      redzones: siteRedzones,
+      routeLine,
+    },
     metrics: {
       buildings: total,
       redzones: Boolean(redzones && redzones.length),

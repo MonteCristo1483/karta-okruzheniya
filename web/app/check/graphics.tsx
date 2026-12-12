@@ -5,10 +5,11 @@
 // без внешних зависимостей, данные приходят из synthetic.ts.
 //
 // 01 SectorRadarSVG        — радар 360°: стены и трассы по сторонам света.
-// 02 SolarCrossSectionSVG  — разрез: этажи, сосед и теневой колодец.
+// 02 SolarCrossSectionSVG  — разрез: этажи, сосед, теневой колодец и прицел этажа.
 // 03 CourtyardMatrixSVG    — 24 парковочных слота + шкала давления двора.
-// 04 DetourVisualSVG       — прямая из объявления vs реальный пеший обход.
-// 05 VsTugOfWarSVG         — двусторонние шкалы A vs B.
+// 04 SitePlanSVG           — генплан участка 250×250 м в реальной геометрии.
+// 05 DetourVisualSVG       — геометрическая прямая vs фактический граф улиц.
+// 06 VsTugOfWarSVG         — двусторонние шкалы A vs B.
 
 import { useId } from "react";
 import type { FacadeDir, SyntheticIndices } from "./synthetic";
@@ -410,7 +411,13 @@ export function SectorRadarSVG({
 
 // --- 02. Разрез: солнце и этажи --------------------------------------------
 
-export function SolarCrossSectionSVG({ synthetic }: { synthetic: SyntheticIndices }) {
+export function SolarCrossSectionSVG({
+  synthetic,
+  targetFloor = null,
+}: {
+  synthetic: SyntheticIndices;
+  targetFloor?: number | null;
+}) {
   const rawId = useId();
   const uid = `solar-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
   const solar = synthetic.solar;
@@ -423,7 +430,15 @@ export function SolarCrossSectionSVG({ synthetic }: { synthetic: SyntheticIndice
   const context = shadowSector ?? nearest;
   const dist = context?.neighborM ?? solar.minWallDistM ?? 0;
   const neighborH = context?.neighborHeightM ?? (solar.shadowM > 0 ? solar.shadowM + dist * SUN_TAN : 0);
-  const floors = Math.max(1, Math.round(solar.floors));
+  // Не зажимаем этаж пользователя в «3 эт. из 3»: высота OSM может быть
+  // стилобатом, поэтому минимум 16 этажей (как в FloorStepper).
+  const floors = Math.max(
+    1,
+    Math.round(solar.floors),
+    Math.round(solar.buildingFloors),
+    targetFloor !== null && Number.isFinite(targetFloor) ? Math.round(targetFloor) : 0,
+    16,
+  );
   const towerH = Math.max(12, solar.heightM);
   const maxH = Math.max(towerH, neighborH, solar.shadowM + 4, 18);
   const ground = 172;
@@ -451,12 +466,25 @@ export function SolarCrossSectionSVG({ synthetic }: { synthetic: SyntheticIndice
       : impossible
         ? `ТЕНЬ НА ВСЕХ ${floors} ЭТАЖАХ`
         : `БРАТЬ С ${threshold} ЭТАЖА`;
+  const target =
+    targetFloor !== null && Number.isFinite(targetFloor)
+      ? clamp(Math.round(targetFloor), 1, floors)
+      : null;
+  const targetY = target === null ? null : ground - target * floorPx;
+  const targetLit = target === null ? true : threshold === null || target >= threshold;
+  const targetTone = targetLit ? ACID : RED;
+  const targetVerdict =
+    target === null
+      ? ""
+      : targetLit
+        ? `${target} ЭТ. — ВЫШЕ ГРАНИЦЫ ТЕНИ (ПРЯМОЕ СОЛНЦЕ)`
+        : `${target} ЭТ. — В ТЕНЕВОМ КОЛОДЦЕ (ДЕФИЦИТ СВЕТА)`;
 
   return (
     <svg
       viewBox="0 0 280 200"
       role="img"
-      aria-label={`Разрез: дом ${floors} этажей, сосед ${Math.round(dist)} метров, ${callout}`}
+      aria-label={`Разрез: дом ${floors} этажей, сосед ${Math.round(dist)} метров, ${callout}${target !== null ? `, этаж ${target}: ${targetVerdict}` : ""}`}
       className="mx-auto block h-auto w-full max-w-[340px]"
     >
       <defs>
@@ -686,6 +714,51 @@ export function SolarCrossSectionSVG({ synthetic }: { synthetic: SyntheticIndice
       <line x1={8} y1={ground} x2={272} y2={ground} stroke={INK} strokeWidth={1.4} />
       <rect x={8} y={ground + 1} width={264} height={5} fill={`url(#${uid}-ground)`} opacity={0.5} />
 
+      {/* Прицел выбранного этажа: линия через весь чертёж и вердикт. */}
+      {target !== null && targetY !== null && (
+        <g>
+          <line
+            x1={8}
+            y1={targetY}
+            x2={272}
+            y2={targetY}
+            stroke={targetTone}
+            strokeWidth={1.8}
+            strokeDasharray="6 2.5"
+          />
+          <line x1={8} y1={targetY - 6} x2={8} y2={targetY + 6} stroke={targetTone} strokeWidth={2} />
+          <rect x={8} y={targetY - 14} width={70} height={11} fill={targetTone} />
+          <text
+            x={12}
+            y={targetY - 5.4}
+            fontSize={6.4}
+            fontWeight={700}
+            fontFamily={MONO}
+            fill={targetLit ? INK : PAPER}
+          >
+            TARGET // {target}F
+          </text>
+          <rect
+            x={272 - (targetVerdict.length * 3.15 + 8)}
+            y={targetY - 15}
+            width={targetVerdict.length * 3.15 + 8}
+            height={10}
+            fill={targetTone}
+          />
+          <text
+            x={268}
+            y={targetY - 7.2}
+            textAnchor="end"
+            fontSize={5.6}
+            fontWeight={700}
+            fontFamily={MONO}
+            fill={targetLit ? INK : PAPER}
+          >
+            {targetVerdict}
+          </text>
+        </g>
+      )}
+
       <text
         x={8}
         y={16}
@@ -857,7 +930,272 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
   );
 }
 
-// --- 04. Крюк пешком -------------------------------------------------------
+// --- 04. Генплан участка 250×250 м -----------------------------------------
+
+const PLAN = 300;
+const PLAN_C = 150;
+const PLAN_HALF = 125;
+
+const planX = (dx: number) => PLAN_C + dx;
+const planY = (dy: number) => PLAN_C - dy;
+
+function planPath(rings: [number, number][][]): string {
+  return rings
+    .map(
+      (ring) =>
+        `M ${ring
+          .map(([x, y]) => `${planX(x).toFixed(1)} ${planY(y).toFixed(1)}`)
+          .join(" L ")} Z`,
+    )
+    .join(" ");
+}
+
+function planCenter(rings: [number, number][][]): Pt | null {
+  let sx = 0;
+  let sy = 0;
+  let count = 0;
+  for (const ring of rings) {
+    for (const [x, y] of ring) {
+      sx += x;
+      sy += y;
+      count += 1;
+    }
+  }
+  return count ? [sx / count, sy / count] : null;
+}
+
+export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
+  const rawId = useId();
+  const uid = `plan-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
+  const grid = [-120, -90, -60, -30, 0, 30, 60, 90, 120];
+  const axisLabels = [-120, -60, 0, 60, 120];
+  const footprints = site.footprints;
+  const close = footprints.filter((item) => item.minDistM < 30).length;
+  const route = site.routeLine;
+  const routePath = route
+    .map(([x, y], index) => `${index === 0 ? "M" : "L"} ${planX(x).toFixed(1)} ${planY(y).toFixed(1)}`)
+    .join(" ");
+  const routeEnd = route.length ? route[route.length - 1] : null;
+  const routePrev = route.length > 1 ? route[route.length - 2] : null;
+  let routeM = 0;
+  for (let i = 1; i < route.length; i++) {
+    routeM += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]);
+  }
+  const routeAngle =
+    routeEnd && routePrev
+      ? (Math.atan2(-(routeEnd[1] - routePrev[1]), routeEnd[0] - routePrev[0]) * 180) / Math.PI
+      : 0;
+  const labels = [...footprints].sort((a, b) => a.minDistM - b.minDistM).slice(0, 12);
+  const hasData = site.targetRings.length > 0 || footprints.length > 0;
+
+  return (
+    <div className="w-full">
+      <svg
+        viewBox={`0 0 ${PLAN} ${PLAN}`}
+        role="img"
+        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и железных дорог, пеший маршрут ${route.length ? "построен" : "нет"}`}
+        className="mx-auto block h-auto w-full max-w-[340px]"
+      >
+        <defs>
+          <clipPath id={`${uid}-clip`}>
+            <rect x={PLAN_C - PLAN_HALF} y={PLAN_C - PLAN_HALF} width={PLAN_HALF * 2} height={PLAN_HALF * 2} />
+          </clipPath>
+          <pattern id={`${uid}-dots`} width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.7" fill="rgba(17,18,16,0.16)" />
+          </pattern>
+        </defs>
+
+        {/* Поле генплана: бумага, миллиметровка и координатная сетка в метрах. */}
+        <rect x={PLAN_C - PLAN_HALF} y={PLAN_C - PLAN_HALF} width={PLAN_HALF * 2} height={PLAN_HALF * 2} fill={PAPER} stroke={INK} strokeWidth={1.2} />
+        <rect
+          x={PLAN_C - PLAN_HALF}
+          y={PLAN_C - PLAN_HALF}
+          width={PLAN_HALF * 2}
+          height={PLAN_HALF * 2}
+          fill={`url(#${uid}-dots)`}
+        />
+        <g clipPath={`url(#${uid}-clip)`}>
+          {grid.map((value) => (
+            <g key={`g${value}`}>
+              <line
+                x1={planX(value)}
+                y1={PLAN_C - PLAN_HALF}
+                x2={planX(value)}
+                y2={PLAN_C + PLAN_HALF}
+                stroke={value === 0 ? "rgba(17,18,16,0.28)" : "rgba(17,18,16,0.12)"}
+                strokeWidth={value === 0 ? 0.9 : 0.6}
+              />
+              <line
+                x1={PLAN_C - PLAN_HALF}
+                y1={planY(value)}
+                x2={PLAN_C + PLAN_HALF}
+                y2={planY(value)}
+                stroke={value === 0 ? "rgba(17,18,16,0.28)" : "rgba(17,18,16,0.12)"}
+                strokeWidth={value === 0 ? 0.9 : 0.6}
+              />
+            </g>
+          ))}
+
+          {/* Трассы, ж/д и стройки: красный штрих по реальной геометрии. */}
+          {site.redzones.map((zone, index) => (
+            <path
+              key={`z${index}`}
+              d={planPath(zone.lines)}
+              fill="none"
+              stroke={RED}
+              strokeWidth={zone.kind === "road" ? 2.2 : 1.6}
+              strokeDasharray={
+                zone.kind === "rail"
+                  ? "2 2"
+                  : zone.kind === "road"
+                    ? "6 2.5"
+                    : "1 3"
+              }
+              opacity={0.85}
+            />
+          ))}
+
+          {/* Соседние корпуса: реальные полигоны, подпись высоты, красная обводка <30 м. */}
+          {footprints.map((item, index) => (
+            <path
+              key={`f${index}`}
+              d={planPath(item.rings)}
+              fill={item.minDistM < 30 ? "rgba(255,51,0,0.14)" : "#DCD9D0"}
+              stroke={item.minDistM < 30 ? RED : "rgba(17,18,16,0.55)"}
+              strokeWidth={item.minDistM < 30 ? 1.1 : 0.7}
+              fillRule="evenodd"
+            />
+          ))}
+
+          {/* Пеший маршрут до транспорта: тёмная подложка + кислотный граф. */}
+          {route.length > 1 && (
+            <g>
+              <path d={routePath} fill="none" stroke={INK} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
+              <path d={routePath} fill="none" stroke={ACID} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />
+              {routeEnd && (
+                <polygon
+                  points={`${planX(routeEnd[0])},${planY(routeEnd[1])} ${planX(routeEnd[0]) - 9},${planY(routeEnd[1]) - 4} ${planX(routeEnd[0]) - 9},${planY(routeEnd[1]) + 4}`}
+                  transform={`rotate(${routeAngle} ${planX(routeEnd[0])} ${planY(routeEnd[1])})`}
+                  fill={ACID}
+                  stroke={INK}
+                  strokeWidth={0.8}
+                />
+              )}
+            </g>
+          )}
+
+          {/* Исследуемый дом: реальный полигон в центре. */}
+          {site.targetRings.length > 0 ? (
+            <path
+              d={planPath(site.targetRings)}
+              fill={ACID}
+              stroke={INK}
+              strokeWidth={1.4}
+              fillRule="evenodd"
+            />
+          ) : (
+            <rect x={PLAN_C - 10} y={PLAN_C - 8} width={20} height={16} fill={ACID} stroke={INK} strokeWidth={1.2} />
+          )}
+        </g>
+
+        {/* Подписи высоты соседей. */}
+        {labels.map((item, index) => {
+          const center = planCenter(item.rings);
+          if (!center) return null;
+          if (Math.abs(center[0]) > 118 || Math.abs(center[1]) > 118) return null;
+          return (
+            <text
+              key={`l${index}`}
+              x={planX(center[0])}
+              y={planY(center[1]) + 2.4}
+              textAnchor="middle"
+              fontSize={5.8}
+              fontWeight={700}
+              fontFamily={MONO}
+              fill={item.minDistM < 30 ? RED : INK}
+              stroke={PAPER}
+              strokeWidth={1.8}
+              paintOrder="stroke"
+              strokeLinejoin="round"
+            >
+              {item.height}m
+            </text>
+          );
+        })}
+
+        {/* Координатная линейка -120m … +120m. */}
+        {axisLabels.map((value) => (
+          <g key={`a${value}`}>
+            <text
+              x={planX(value)}
+              y={PLAN_C + PLAN_HALF + 10}
+              textAnchor="middle"
+              fontSize={5.6}
+              fontFamily={MONO}
+              fill={MUTE}
+            >
+              {value > 0 ? `+${value}m` : `${value}m`}
+            </text>
+            {value !== 0 && (
+              <text
+                x={PLAN_C - PLAN_HALF - 4}
+                y={planY(value) + 2}
+                textAnchor="end"
+                fontSize={5.6}
+                fontFamily={MONO}
+                fill={MUTE}
+              >
+                {value > 0 ? `+${value}` : value}
+              </text>
+            )}
+          </g>
+        ))}
+
+        {/* Север и масштабная линейка 50 м. */}
+        <g fontFamily={MONO} fill={MUTE}>
+          <text x={PLAN_C + PLAN_HALF - 8} y={PLAN_C - PLAN_HALF + 12} textAnchor="end" fontSize={6.4} fontWeight={700}>
+            N ↑
+          </text>
+          <line x1={PLAN_C - PLAN_HALF + 8} y1={PLAN_C + PLAN_HALF - 8} x2={PLAN_C - PLAN_HALF + 58} y2={PLAN_C + PLAN_HALF - 8} stroke={INK} strokeWidth={1.4} />
+          <line x1={PLAN_C - PLAN_HALF + 8} y1={PLAN_C + PLAN_HALF - 11} x2={PLAN_C - PLAN_HALF + 8} y2={PLAN_C + PLAN_HALF - 5} stroke={INK} strokeWidth={1} />
+          <line x1={PLAN_C - PLAN_HALF + 58} y1={PLAN_C + PLAN_HALF - 11} x2={PLAN_C - PLAN_HALF + 58} y2={PLAN_C + PLAN_HALF - 5} stroke={INK} strokeWidth={1} />
+          <text x={PLAN_C - PLAN_HALF + 33} y={PLAN_C + PLAN_HALF - 12} textAnchor="middle" fontSize={5.6}>
+            50 М
+          </text>
+        </g>
+
+        {!hasData && (
+          <text x={PLAN_C} y={PLAN_C + 32} textAnchor="middle" fontSize={7} fontFamily={MONO} fill={MUTE}>
+            ГЕОМЕТРИЯ ДВОРА НЕ ЗАГРУЖЕНА
+          </text>
+        )}
+
+        <g stroke={MUTE} strokeWidth={0.7} fill="none" opacity={0.7}>
+          <path d="M4 14 V4 H14" />
+          <path d={`M ${PLAN - 14} 4 H ${PLAN - 4} V14`} />
+          <path d={`M4 ${PLAN - 14} V ${PLAN - 4} H14`} />
+          <path d={`M ${PLAN - 14} ${PLAN - 4} H ${PLAN - 4} V ${PLAN - 14}`} />
+        </g>
+      </svg>
+
+      <div
+        className="mt-1.5 grid gap-0.5 border-t pt-1.5 text-[8px] uppercase leading-snug tracking-[0.05em] sm:text-[9px]"
+        style={{ borderColor: "rgba(17,18,16,0.14)", fontFamily: MONO }}
+      >
+        <div className="truncate">
+          КОРПУСОВ: <b>{footprints.length}</b> · БЛИЖЕ 30 М:{" "}
+          <b style={{ color: close ? RED : INK }}>{close}</b>
+        </div>
+        <div className="truncate">
+          ТРАССЫ / Ж-Д: <b>{site.redzones.length}</b> · ГРАФ ДО ТРАНСПОРТА:{" "}
+          <b>{route.length > 1 ? `${Math.round(routeM)} М` : "НЕТ"}</b>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- 05. Крюк пешком -------------------------------------------------------
 
 export function DetourVisualSVG({ detour }: { detour: SyntheticIndices["detour"] }) {
   const row = detour.rows.length
@@ -904,7 +1242,7 @@ export function DetourVisualSVG({ detour }: { detour: SyntheticIndices["detour"]
     <svg
       viewBox="0 0 280 106"
       role="img"
-      aria-label={`${row.label}: по прямой ${Math.round(row.straightM)} метров, пешком ${Math.round(row.walkM)} метров, крюк ${ratio.toFixed(1)}`}
+      aria-label={`${row.label}: геометрическая прямая ${Math.round(row.straightM)} метров, фактический пеший маршрут ${Math.round(row.walkM)} метров, крюк ${ratio.toFixed(1)}`}
       className="mx-auto block h-auto w-full max-w-[340px]"
     >
       <text x={266} y={16} textAnchor="end" fontSize={15} fontWeight={700} fontFamily={DISPLAY} fill={tone}>
@@ -914,8 +1252,8 @@ export function DetourVisualSVG({ detour }: { detour: SyntheticIndices["detour"]
         КРЮК ПЕШКОМ
       </text>
 
-      <text x={14} y={40} fontSize={6.5} fontFamily={MONO} fill={MUTE} letterSpacing={0.4}>
-        ПО ПРЯМОЙ В ОБЪЯВЛЕНИИ
+      <text x={14} y={40} fontSize={6.2} fontFamily={MONO} fill={MUTE} letterSpacing={0.2}>
+        ГЕОМЕТРИЧЕСКАЯ ПРЯМАЯ (ПО ВОЗДУХУ)
       </text>
       <text x={266} y={40} textAnchor="end" fontSize={7.5} fontWeight={700} fontFamily={MONO} fill={INK}>
         {Math.round(row.straightM).toLocaleString("ru-RU")} М
@@ -932,8 +1270,8 @@ export function DetourVisualSVG({ detour }: { detour: SyntheticIndices["detour"]
       <circle cx={14} cy={52} r={2} fill={INK} />
       <circle cx={14 + straightW} cy={52} r={2.6} fill={PAPER} stroke={INK} strokeWidth={1} />
 
-      <text x={14} y={72} fontSize={6.5} fontFamily={MONO} fill={MUTE} letterSpacing={0.4}>
-        РЕАЛЬНО ПЕШКОМ В ОБХОД
+      <text x={14} y={72} fontSize={6.2} fontFamily={MONO} fill={MUTE} letterSpacing={0.2}>
+        ФАКТИЧЕСКИЙ ПЕШИЙ МАРШРУТ (ГРАФ)
       </text>
       <text x={266} y={72} textAnchor="end" fontSize={7.5} fontWeight={700} fontFamily={MONO} fill={tone}>
         {Math.round(row.walkM).toLocaleString("ru-RU")} М · ×{ratio.toFixed(1)}

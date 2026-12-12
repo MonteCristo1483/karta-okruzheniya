@@ -30,23 +30,25 @@ import {
   PRESET_IDS,
   PRO_PRICE_RUB,
   PRO_SCAN_COUNT,
-  adCrossCheck,
   compareDossiers,
   loadBuildingDossier,
   loadSearchEntries,
+  normCrossCheck,
+  parseSearchQuery,
   searchAddresses,
   searchEntryById,
   siteChecks,
 } from "./data-loader";
 import type {
-  AdTag,
   BuildingDossier,
+  NormTag,
   SearchEntry,
 } from "./data-loader";
 import {
   CourtyardMatrixSVG,
   DetourVisualSVG,
   SectorRadarSVG,
+  SitePlanSVG,
   SolarCrossSectionSVG,
   VsTugOfWarSVG,
 } from "./graphics";
@@ -124,7 +126,7 @@ function scoreChipStyle(score: number | null): { background: string; color: stri
   return { background: RED, color: PAPER };
 }
 
-function tagStyle(tag: AdTag): { background: string; color: string; border: string } {
+function tagStyle(tag: NormTag): { background: string; color: string; border: string } {
   if (tag === "VERIFIED") return { background: ACID, color: INK, border: INK };
   if (tag === "CRITICAL") return { background: RED, color: PAPER, border: RED };
   return { background: INK, color: PAPER, border: INK };
@@ -183,7 +185,7 @@ function SectionHead({
   );
 }
 
-function Tag({ tag }: { tag: AdTag }) {
+function Tag({ tag }: { tag: NormTag }) {
   const style = tagStyle(tag);
   return (
     <span
@@ -360,6 +362,88 @@ function GraphicCard({
   );
 }
 
+function FloorStepper({
+  floors,
+  value,
+  onChange,
+  compact = false,
+}: {
+  floors: number;
+  value: number | null;
+  onChange: (floor: number | null) => void;
+  compact?: boolean;
+}) {
+  const limit = Math.max(1, Math.round(floors));
+  const current = value === null ? null : Math.max(1, Math.min(limit, Math.round(value)));
+  const set = (next: number) => onChange(Math.max(1, Math.min(limit, next)));
+  const quick = [2, 5, 10, 16].filter((floor) => floor <= limit);
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 border px-2.5 py-2 ${
+        compact ? "text-[9px]" : "text-[10px]"
+      }`}
+      style={{ borderColor: HAIR, background: "rgba(17,18,16,0.035)", fontFamily: MONO }}
+    >
+      <span className="font-semibold uppercase tracking-[0.08em]">ЭТАЖ КВАРТИРЫ:</span>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Этаж ниже"
+          onClick={() => set((current ?? 1) - 1)}
+          className="border px-1.5 py-0.5 font-semibold hover:bg-[#111210] hover:text-[#F3F1EC]"
+          style={{ borderColor: INK }}
+        >
+          [ − ]
+        </button>
+        <span className="min-w-[74px] text-center text-[12px] font-semibold" style={{ color: current === null ? MUTE : INK }}>
+          {current === null ? "—" : current} ЭТ. ИЗ {limit}
+        </span>
+        <button
+          type="button"
+          aria-label="Этаж выше"
+          onClick={() => set((current ?? 0) + 1)}
+          className="border px-1.5 py-0.5 font-semibold hover:bg-[#111210] hover:text-[#F3F1EC]"
+          style={{ borderColor: INK }}
+        >
+          [ + ]
+        </button>
+        {current !== null && (
+          <button
+            type="button"
+            onClick={() => onChange(null)}
+            className="px-1 uppercase tracking-[0.06em] underline"
+            style={{ color: MUTE }}
+          >
+            Сброс
+          </button>
+        )}
+      </div>
+      {quick.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="uppercase tracking-[0.06em]" style={{ color: MUTE }}>
+            Быстро:
+          </span>
+          {quick.map((floor) => (
+            <button
+              key={floor}
+              type="button"
+              onClick={() => set(floor)}
+              className="border px-1.5 py-0.5 font-semibold uppercase"
+              style={{
+                borderColor: current === floor ? INK : HAIR,
+                background: current === floor ? ACID : "transparent",
+                color: INK,
+              }}
+            >
+              {floor} эт
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
   const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir) ?? null;
   const worst = synthetic.facade.find((sector) => sector.dir === synthetic.worstDir) ?? null;
@@ -487,7 +571,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
 function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const detour = synthetic.detour;
   return (
-    <SyntheticCard index="03" title="DETOUR // HOOK INDEX" note="ПРЯМАЯ VS ПЕШКОМ">
+    <SyntheticCard index="03" title="DETOUR // HOOK INDEX" note="ГЕОМЕТРИЯ VS ГРАФ">
       {detour.rows.length === 0 ? (
         <p className="text-[12px] leading-snug" style={{ color: MUTE }}>
           Маршруты для этого дома не рассчитаны — коэффициент крюка недоступен.
@@ -515,7 +599,7 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
                   </span>
                 </div>
                 <div className="text-[10px] uppercase tracking-[0.03em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  по воздуху {Math.round(row.straightM)} м → пешком {Math.round(row.walkM)} м · {Math.round(row.minutes)} мин
+                  геометрическая прямая {Math.round(row.straightM)} м → граф {Math.round(row.walkM)} м · {Math.round(row.minutes)} мин
                 </div>
               </div>
             ))}
@@ -652,40 +736,62 @@ function nearestNoisy(synthetic: SyntheticIndices | null): number | null {
   return min;
 }
 
-function humanTag(tag: AdTag): string {
-  if (tag === "CRITICAL") return "ПРОТИВОРЕЧИТ ОБЪЯВЛЕНИЮ";
+function humanTag(tag: NormTag): string {
+  if (tag === "CRITICAL") return "ОТКЛОНЕНИЕ ОТ НОРМАТИВА";
   if (tag === "WARNING") return "ТРЕБУЕТ ПРОВЕРКИ";
-  return "ПОДТВЕРЖДЕНО";
+  return "В ПРЕДЕЛАХ НОРМАТИВА";
 }
 
-function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
+function HeroPassport({
+  dossier,
+  targetFloor,
+  onFloorChange,
+}: {
+  dossier: BuildingDossier;
+  targetFloor: number | null;
+  onFloorChange: (floor: number | null) => void;
+}) {
   const building = dossier.building;
   const silhouette = silhouetteOf(building);
   const chip = scoreChipStyle(building.index);
   const synthetic = dossier.synthetic;
   const percentile = dossier.overallPercentile;
+  // Степпер не должен упираться в «3 эт. из 3», когда OSM даёт высоту
+  // стилобата (9 м), — держим минимум 16 этажей и выбранный этаж.
+  const stepperFloors = Math.max(
+    silhouette.floors,
+    synthetic?.solar.buildingFloors ?? 0,
+    targetFloor ?? 0,
+    16,
+  );
 
   const instruments = synthetic ? (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <GraphicCard index="01" title="360° РАДАР ОКОН" note="N · E · S · W">
+    <div className="grid gap-3 md:grid-cols-2">
+      <GraphicCard index="01" title="ГЕНПЛАН УЧАСТКА 250×250 М" note="МЕТРЫ · СЕВЕР ВВЕРХ">
+        <SitePlanSVG site={synthetic.site} />
+      </GraphicCard>
+      <GraphicCard index="02" title="РАДАР СЕКТОРОВ 360°" note="N · E · S · W">
         <SectorRadarSVG synthetic={synthetic} footprint={building.footprint ?? null} />
       </GraphicCard>
-      <GraphicCard index="02" title="РАЗРЕЗ СОЛНЦА И ЭТАЖЕЙ" note="МОСКВА · 19°">
-        <SolarCrossSectionSVG synthetic={synthetic} />
+      <GraphicCard index="03" title="РАЗРЕЗ СОЛНЦА И ЭТАЖЕЙ" note="МОСКВА · 19°">
+        <div className="mb-2">
+          <FloorStepper
+            floors={stepperFloors}
+            value={targetFloor}
+            onChange={onFloorChange}
+            compact
+          />
+        </div>
+        <SolarCrossSectionSVG synthetic={synthetic} targetFloor={targetFloor} />
       </GraphicCard>
-      <GraphicCard
-        index="03"
-        title="МАТРИЦА ДВОРА И ПАРКОВКИ"
-        note="200 М"
-        className="sm:col-span-2 xl:col-span-1"
-      >
+      <GraphicCard index="04" title="МАТРИЦА ДВОРА И ПЕШЕГО ГРАФА" note="200 М">
         <CourtyardMatrixSVG swarm={synthetic.swarm} />
         <div className="mt-2 border-t pt-2" style={{ borderColor: HAIR }}>
           <div
             className="text-[8px] uppercase tracking-[0.08em]"
             style={{ fontFamily: MONO, color: MUTE }}
           >
-            КРЮК ПЕШКОМ · ПРЯМАЯ VS ОБХОД
+            ГЕОМЕТРИЧЕСКАЯ ПРЯМАЯ VS ФАКТИЧЕСКИЙ ГРАФ
           </div>
           <DetourVisualSVG detour={synthetic.detour} />
         </div>
@@ -716,6 +822,13 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
             >
               {dossier.districtName} · {building.year ?? "ГОД НЕ УКАЗАН"} · {silhouette.floors} ЭТАЖЕЙ ·{" "}
               {silhouette.heightSource === "data" ? `${Math.round(silhouette.meters)} М` : "ВЫСОТА — ОЦЕНКА"}
+            </div>
+            <div className="mt-3">
+              <FloorStepper
+                floors={stepperFloors}
+                value={targetFloor}
+                onChange={onFloorChange}
+              />
             </div>
             <div className="mt-4 flex items-end justify-between gap-4">
               <div className="min-w-0">
@@ -791,25 +904,25 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
 const RISK_TITLE: Record<string, string> = {
   transport: "Шумная трасса у окон",
   industry: "Промзона рядом с домом",
-  access: "Метро только по прямой",
-  green: "Парк — только на словах",
+  access: "Пеший обход длиннее прямой",
+  green: "Парк за пределами норматива",
   home: "Старая серия без ремонта",
   density: "Плотный двор и парковка",
-  wind: "Выбросы несёт ветром",
+  wind: "Выбросы приносят на фасад",
 };
 
 function RisksSection({ dossier }: { dossier: BuildingDossier }) {
-  const ads = adCrossCheck(dossier.building);
+  const norms = normCrossCheck(dossier.building);
   const checks = siteChecks(dossier);
-  const rank: Record<AdTag, number> = { CRITICAL: 0, WARNING: 1, VERIFIED: 2 };
-  const top = [...ads].sort((x, y) => rank[x.tag] - rank[y.tag]).slice(0, 3);
+  const rank: Record<NormTag, number> = { CRITICAL: 0, WARNING: 1, VERIFIED: 2 };
+  const top = [...norms].sort((x, y) => rank[x.tag] - rank[y.tag]).slice(0, 3);
 
   return (
     <section className="mt-14 md:mt-20">
       <SectionHead
         index="02 //"
-        title="Что скрывает риелтор"
-        note="ТОП-3 НАХОДКИ · ЗАМЕР ПО ГЕОДАННЫМ"
+        title="Факторы среды и отклонения от норматива"
+        note="SPATIAL // ANOMALIES & NORMS · ТОП-3 · ЗАМЕР VS НОРМАТИВ"
       />
       <div className="mt-6 space-y-3">
         {top.map((row) => {
@@ -851,6 +964,12 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
                 >
                   {row.value === null ? "НЕТ ЗАМЕРА" : `ЗАМЕР ${row.value.toFixed(2)}`}
                 </span>
+              </div>
+              <div className="mt-1.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
+                <span className="uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
+                  Городской ориентир / норматив:
+                </span>{" "}
+                {row.claim}
               </div>
               <div className="mt-2 flex items-center gap-3">
                 <div
@@ -1516,6 +1635,7 @@ export default function TerminalPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [showTelemetry, setShowTelemetry] = useState(false);
   const [showFactors, setShowFactors] = useState(false);
+  const [targetFloor, setTargetFloor] = useState<number | null>(null);
 
   const usedRef = useRef(0);
   const lastPairRef = useRef<string | null>(null);
@@ -1645,7 +1765,8 @@ export default function TerminalPage() {
   }, [slideA, slideB]);
 
   const choose = useCallback(
-    (id: number) => {
+    (id: number, floor: number | null = null) => {
+      setTargetFloor(floor);
       if (mode === "single") {
         void pickSingle(id);
       } else {
@@ -1787,7 +1908,7 @@ export default function TerminalPage() {
               Инженерный рентген дома
             </h1>
             <p className="mt-4 max-w-[560px] text-[14px] leading-snug md:text-[16px]" style={{ color: SOFT_INK }}>
-              Проверка и сравнение домов Москвы по 7 факторам — по геоданным, а не по объявлению.
+              Проверка и сравнение домов Москвы по 7 факторам — по геоданным и нормативам.
             </p>
           </section>
         )}
@@ -1858,7 +1979,7 @@ export default function TerminalPage() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => choose(item.id)}
+                      onClick={() => choose(item.id, parseSearchQuery(query).floor)}
                       className="flex w-full items-baseline gap-3 border-b px-3 py-3 text-left last:border-b-0 hover:bg-[#C2FF00]"
                       style={{ borderColor: HAIR }}
                     >
@@ -1910,7 +2031,11 @@ export default function TerminalPage() {
             )}
             {!singleLoading && single && (
               <>
-                <HeroPassport dossier={single} />
+                <HeroPassport
+                  dossier={single}
+                  targetFloor={targetFloor}
+                  onFloorChange={setTargetFloor}
+                />
                 <RisksSection dossier={single} />
                 <TelemetrySection
                   dossier={single}
