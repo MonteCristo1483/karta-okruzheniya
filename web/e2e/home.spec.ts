@@ -9,7 +9,7 @@ test("Главная: терминал и кнопка 3D-КАРТА ведёт 
   await page.goto("./");
 
   await expect(
-    page.getByRole("heading", { name: "Инженерный рентген дома" }),
+    page.getByRole("heading", { name: /Проверить дом/ }),
   ).toBeVisible();
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 

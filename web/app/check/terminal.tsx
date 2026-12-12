@@ -104,9 +104,9 @@ type Slot = "A" | "B";
 type PaywallReason = "scan" | "compare" | "export";
 
 const PAYWALL_REASON: Record<PaywallReason, string> = {
-  scan: "Бесплатные 2 проверки израсходованы.",
-  compare: "Сравнение A vs B входит в Pro Pass.",
-  export: "Экспорт PDF-протокола входит в Pro Pass.",
+  scan: "Бесплатные проверки закончились.",
+  compare: "Сравнение двух домов входит в полный доступ.",
+  export: "Скачивание PDF входит в полный доступ.",
 };
 
 function fmtIndex(value: number | null): string {
@@ -123,13 +123,6 @@ function fmtDelta(value: number | null, digits = 1): string {
   return `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(digits)}`;
 }
 
-function scoreColor(score: number | null): string {
-  if (score === null) return INK;
-  if (score >= VERDICT_HIGH) return INK;
-  if (score >= VERDICT_MID) return INK;
-  return RED;
-}
-
 function scoreChipStyle(score: number | null): { background: string; color: string } {
   if (score === null) return { background: "#D8D5CC", color: INK };
   if (score >= VERDICT_HIGH) return { background: ACID, color: INK };
@@ -141,6 +134,41 @@ function tagStyle(tag: NormTag): { background: string; color: string; border: st
   if (tag === "VERIFIED") return { background: ACID, color: INK, border: INK };
   if (tag === "CRITICAL") return { background: RED, color: PAPER, border: RED };
   return { background: INK, color: PAPER, border: INK };
+}
+
+const TAG_TEXT: Record<NormTag, string> = {
+  CRITICAL: "Проблема",
+  WARNING: "Внимание",
+  VERIFIED: "Отлично",
+};
+
+const FACADE_STATUS_TEXT: Record<FacadeStatus, string> = {
+  CRITICAL: "Проблема",
+  WARNING: "Средне",
+  OPTIMAL: "В норме",
+};
+
+/** Русский падеж стороны света: «на юг», «на востоке». */
+const DIR_TO: Record<string, string> = {
+  Север: "север",
+  Восток: "восток",
+  Юг: "юг",
+  Запад: "запад",
+};
+
+const DIR_AT: Record<string, string> = {
+  Север: "севере",
+  Восток: "востоке",
+  Юг: "юге",
+  Запад: "западе",
+};
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const mod10 = Math.abs(n) % 10;
+  const mod100 = Math.abs(n) % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
 }
 
 function factorTone(factor: { good: boolean; level: string | null }): string {
@@ -217,7 +245,7 @@ function Tag({ tag }: { tag: NormTag }) {
       className="inline-block whitespace-nowrap border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]"
       style={{ ...style, fontFamily: MONO }}
     >
-      {tag}
+      {TAG_TEXT[tag]}
     </span>
   );
 }
@@ -257,7 +285,7 @@ function HeroGlyphLegend() {
   const items: { kind: RiskGlyphKind; label: string }[] = [
     { kind: "floor-sun", label: "Этаж и солнце" },
     { kind: "parking", label: "Парковка" },
-    { kind: "hidden", label: "Скрытый фактор" },
+    { kind: "hidden", label: "Мало данных" },
   ];
   return (
     <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-3" style={{ borderColor: HAIR }}>
@@ -344,7 +372,7 @@ function PresetVisualCards({
           className="mt-2 block text-[9px] uppercase tracking-[0.1em]"
           style={{ fontFamily: MONO, color: MUTE }}
         >
-          выбранный пресет попадёт в слот {slot}
+          выбранный дом попадёт в {slot === "A" ? "первую" : "вторую"} карточку
         </span>
       )}
     </div>
@@ -439,7 +467,7 @@ function FactorTable({ dossier }: { dossier: BuildingDossier }) {
         className="pt-3 text-[9px] uppercase leading-relaxed tracking-[0.1em]"
         style={{ fontFamily: MONO, color: MUTE }}
       >
-        V2 · ВЕСА ИЗ CONFIG/SCORING.JSON · НАГРУЗКА: ЧЕМ МЕНЬШЕ, ТЕМ ЛУЧШЕ
+        Вес фактора в оценке. Для шума, промзон и плотности меньше — лучше
       </div>
     </div>
   );
@@ -454,8 +482,8 @@ function facadeChipStyle(status: FacadeStatus): CSSProperties {
 }
 
 function adviceText(sector: FacadeSector): string {
-  if (sector.advice === "TAKE") return "Куда брать окна";
-  if (sector.advice === "AVOID") return "Какую сторону избегать";
+  if (sector.advice === "TAKE") return "Лучше окна";
+  if (sector.advice === "AVOID") return "Не брать окна";
   return "С оговоркой";
 }
 
@@ -579,7 +607,7 @@ function FloorStepper({
       }`}
       style={{ borderColor: HAIR, background: "rgba(17,18,16,0.035)", fontFamily: MONO }}
     >
-      <span className="font-semibold uppercase tracking-[0.08em]">ЭТАЖ КВАРТИРЫ:</span>
+      <span className="font-semibold uppercase tracking-[0.08em]">Ваш этаж:</span>
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -591,7 +619,7 @@ function FloorStepper({
           [ − ]
         </button>
         <span className="min-w-[74px] text-center text-[12px] font-semibold" style={{ color: current === null ? MUTE : INK }}>
-          {current === null ? "—" : current} ЭТ. ИЗ {limit}
+          {current === null ? "не выбран" : `${current} из ${limit}`}
         </span>
         <button
           type="button"
@@ -630,7 +658,7 @@ function FloorStepper({
                 color: INK,
               }}
             >
-              {floor} эт
+              {floor}-й
             </button>
           ))}
         </div>
@@ -645,7 +673,7 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
   return (
     <SyntheticCard
       index="01"
-      title="FACADE // 360° SECTOR RADAR"
+      title="Окна по сторонам света"
       note="СЕВЕР / ВОСТОК / ЮГ / ЗАПАД"
       className="md:col-span-2"
     >
@@ -663,30 +691,28 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="text-[11px] font-semibold" style={{ fontFamily: MONO }}>
-                  {DIR_ARROW[sector.dir]} {sector.dir}
+                  {DIR_ARROW[sector.dir]} {sector.label}
                 </span>
                 <span
                   className="px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.08em]"
                   style={{ ...facadeChipStyle(sector.status), fontFamily: MONO }}
                 >
-                  {sector.status}
+                  {FACADE_STATUS_TEXT[sector.status]}
                 </span>
-              </div>
-              <div className="mt-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-                {sector.label}
               </div>
               <div className="mt-1.5 text-xl font-semibold leading-none md:text-2xl" style={{ fontFamily: DISPLAY }}>
                 {fmtMeters(sector.neighborM)}
               </div>
               <div className="mt-1 text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
-                до стены соседа · H {sector.neighborHeightM === null ? "—" : `${Math.round(sector.neighborHeightM)} м`}
+                до соседнего дома · высота{" "}
+                {sector.neighborHeightM === null ? "—" : `${Math.round(sector.neighborHeightM)} м`}
               </div>
               <div className="mt-2 text-[10px] leading-snug" style={{ color: SOFT_INK }}>
                 {noisy === null
-                  ? "Шумных трасс нет"
+                  ? "Больших дорог рядом нет"
                   : sector.noisyOccluded
-                    ? `Трасса ${Math.round(noisy)} м · перекрыта соседом`
-                    : `Трасса ${Math.round(noisy)} м · прямая видимость`}
+                    ? `Дорога в ${Math.round(noisy)} м, но за соседним домом — почти не слышно`
+                    : `Дорога в ${Math.round(noisy)} м · слышно у окон`}
               </div>
               <div
                 className="mt-2 text-[9px] font-semibold uppercase tracking-[0.06em]"
@@ -703,10 +729,10 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
       </div>
       <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[10px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO }}>
         <span>
-          БРАТЬ ОКНА: <b>{best ? `${best.label} (${best.dir})` : "—"}</b>
+          ЛУЧШЕ ОКНА: <b>{best ? best.label : "—"}</b>
         </span>
         <span style={{ color: RED }}>
-          ИЗБЕГАТЬ: <b>{worst ? `${worst.label} (${worst.dir})` : "—"}</b>
+          НЕ БРАТЬ: <b>{worst ? worst.label : "—"}</b>
         </span>
       </div>
     </SyntheticCard>
@@ -719,24 +745,24 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
     ? synthetic.facade.find((sector) => sector.dir === solar.shadowDir)?.label ?? null
     : null;
   return (
-    <SyntheticCard index="02" title="SOLAR // WELL & FLOOR THRESHOLD" note="МОСКВА · СОЛНЦЕ 19°">
+    <SyntheticCard index="02" title="Солнце и этажи" note="МОСКВА · СОЛНЦЕ 19°">
       <div className="flex items-end gap-2">
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY }}>
-          {solar.recommendedFloor === null ? "ЛЮБОЙ" : `≥ ${solar.recommendedFloor}`}
+          {solar.recommendedFloor === null ? "любой" : `с ${solar.recommendedFloor}-го`}
         </span>
         <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-          {solar.recommendedFloor === null ? "этаж" : "этаж и выше"}
+          {solar.recommendedFloor === null ? "этаж — тени нет" : "этажа и выше"}
         </span>
       </div>
       <p className="mt-2 text-[12px] leading-snug" style={{ color: SOFT_INK }}>
         {solar.recommendedFloor === null
-          ? "Тени соседей не достают фасад: колодца нет — берите любой этаж."
-          : `С ${solar.recommendedFloor}-го этажа и выше — выход из теневого колодца. Тень соседа${dirLabel ? ` с сектора «${dirLabel}»` : ""} поднимается до ${solar.shadowM} м.`}
+          ? "Соседние дома не закрывают солнце: берите любой этаж."
+          : `С ${solar.recommendedFloor}-го этажа и выше дом выходит из тени соседей. Тень${dirLabel ? ` от домов на ${DIR_AT[dirLabel] ?? "юге"}` : ""} поднимается до ${solar.shadowM} м.`}
       </p>
       <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-2.5" style={{ borderColor: HAIR }}>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ОКНА-В-ОКНА
+            ДО СОСЕДНЕГО ДОМА
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {fmtMeters(solar.minWallDistM)}
@@ -744,7 +770,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ДОМ
+            В ДОМЕ
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {solar.floors} эт · {Math.round(solar.heightM)} м
@@ -752,7 +778,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ТЕНЬ
+            ТЕНЬ ДО
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {solar.shadowM} м
@@ -766,19 +792,19 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
 function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const detour = synthetic.detour;
   return (
-    <SyntheticCard index="03" title="DETOUR // HOOK INDEX" note="ГЕОМЕТРИЯ VS ГРАФ">
+    <SyntheticCard index="03" title="Дорога пешком" note="ПРЯМАЯ ПО КАРТЕ И ОБХОД">
       {detour.rows.length === 0 ? (
         <p className="text-[12px] leading-snug" style={{ color: MUTE }}>
-          Маршруты для этого дома не рассчитаны — коэффициент крюка недоступен.
+          Маршруты для этого дома не рассчитаны — сравнить не с чем.
         </p>
       ) : (
         <>
           <div className="flex items-end gap-2">
             <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: RED }}>
-              {(detour.maxRatio ?? 1).toFixed(2)}x
+              ×{(detour.maxRatio ?? 1).toFixed(1)}
             </span>
             <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-              макс. крюк
+              во столько раз пешком длиннее прямой
             </span>
           </div>
           <div className="mt-2">
@@ -790,17 +816,18 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
                     className="px-1.5 py-0.5 text-[10px] font-semibold"
                     style={{ fontFamily: MONO, background: row.ratio >= 1.5 ? RED : INK, color: PAPER }}
                   >
-                    {row.ratio.toFixed(2)}x
+                    ×{row.ratio.toFixed(1)}
                   </span>
                 </div>
                 <div className="text-[10px] uppercase tracking-[0.03em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  геометрическая прямая {Math.round(row.straightM)} м → граф {Math.round(row.walkM)} м · {Math.round(row.minutes)} мин
+                  по карте напрямую {Math.round(row.straightM)} м · пешком {Math.round(row.walkM)} м ·{" "}
+                  {Math.round(row.minutes)} мин
                 </div>
               </div>
             ))}
           </div>
           <div className="mt-2 text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
-            Крюк = пешая дистанция / прямая до точки маршрута
+            Крюк — во сколько раз реальный путь длиннее прямой по карте
           </div>
         </>
       )}
@@ -812,13 +839,13 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const swarm = synthetic.swarm;
   const tone = swarm.pressure <= 3 ? RED : swarm.pressure <= 6 ? INK : "#3E6B00";
   return (
-    <SyntheticCard index="04" title="SWARM & PARKING // PRESSURE" note="РАДИУС 200 М">
+    <SyntheticCard index="04" title="Двор и парковка" note="РАДИУС 200 М">
       <div className="flex items-end gap-2">
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
           {swarm.pressure}/10
         </span>
         <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-          {swarm.pressure <= 3 ? "жёсткий человейник" : swarm.pressure <= 6 ? "плотно" : "свободно"}
+          {swarm.pressure <= 3 ? "очень тесно" : swarm.pressure <= 6 ? "плотно" : "свободно"}
         </span>
       </div>
       <div className="mt-2 flex gap-1">
@@ -849,7 +876,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ~АВТО ВО ДВОРАХ
+            ~МАШИН ВО ДВОРАХ
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
             {swarm.cars.toLocaleString("ru-RU")}
@@ -857,7 +884,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ДВОР
+            ПЛОЩАДЬ ДВОРА
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
             {swarm.courtyardM2.toLocaleString("ru-RU")} м²
@@ -865,7 +892,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
       </div>
       <p className="mt-2.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
-        ~{swarm.flats.toLocaleString("ru-RU")} квартир и ~{swarm.cars.toLocaleString("ru-RU")} авто в радиусе
+        ~{swarm.flats.toLocaleString("ru-RU")} квартир и ~{swarm.cars.toLocaleString("ru-RU")} машин в радиусе
         200 м: {swarm.m2PerCar === null ? "двор занят застройкой" : `${swarm.m2PerCar} м² двора на машину`} при
         норме 25 м².
       </p>
@@ -878,7 +905,7 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
     (x, y) => (x.distanceM ?? Infinity) - (y.distanceM ?? Infinity),
   );
   return (
-    <SyntheticCard index="05" title="CONSTRUCTION & RAIL // TIMEBOMB" note="300 М · СТРОЙКИ / РЕЛЬСЫ">
+    <SyntheticCard index="05" title="Стройки и рельсы рядом" note="300 М">
       <div>
         {items.map((item) => {
           const critical = item.distanceM !== null && item.distanceM < 100;
@@ -892,9 +919,9 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
               <div className="min-w-0">
                 <div className="text-[12px] font-medium">{item.label}</div>
                 <div className="text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  {item.sector ? `${DIR_ARROW[item.sector]} ${sector?.label ?? item.sector}` : "сектор по данным скоринга"}
+                  {item.sector ? `${DIR_ARROW[item.sector]} ${sector?.label ?? item.sector}` : "сторона из оценки"}
                   {" · "}
-                  {item.source === "GIS" ? "геометрия GIS" : "breakdown"}
+                  {item.source === "GIS" ? "по карте" : "из оценки"}
                 </div>
               </div>
               <span
@@ -922,7 +949,7 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
   return (
     <SyntheticCard
       index="06"
-      title="LAST MILE // PEDESTRIAN SAFETY"
+      title="Безопасность пешеходов"
       note={`ГИБДД · ${years}`}
       className="md:col-span-2"
     >
@@ -947,7 +974,7 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ТЯЖЁЛЫЕ / ПОГИБШИЕ
+            ТЯЖЁЛЫХ И ПОГИБШИХ
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: safety.severe250m ? RED : INK }}>
             {safety.severe250m}
@@ -955,7 +982,7 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ПУТЬ К ШКОЛЕ · 40 М
+            НА ПУТИ К ШКОЛЕ
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {safety.schoolRouteCrashes}
@@ -963,7 +990,7 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ПУТЬ К ТРАНСПОРТУ · 40 М
+            НА ПУТИ К МЕТРО
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {safety.transportRouteCrashes}
@@ -979,9 +1006,9 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
       </div>
       <p className="mt-2.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
-        Реальные наезды ГИБДД (dtp-stat.ru): {safety.total.toLocaleString("ru-RU")} точек за{" "}
-        {years}, {routeCrashes} из них — на пешем маршруте к школе или метро в буфере 40 м.
-        Точки в радиусе 140 м нанесены на генплан.
+        Наезды на пешеходов по данным ГИБДД (dtp-stat.ru): {safety.total.toLocaleString("ru-RU")} мест за{" "}
+        {years}, {routeCrashes} из них — на пешем пути к школе или метро в 40 м от маршрута.
+        Места в радиусе 140 м отмечены на карте двора.
       </p>
     </SyntheticCard>
   );
@@ -1005,9 +1032,9 @@ function nearestNoisy(synthetic: SyntheticIndices | null): number | null {
 }
 
 function humanTag(tag: NormTag): string {
-  if (tag === "CRITICAL") return "ОТКЛОНЕНИЕ ОТ НОРМАТИВА";
-  if (tag === "WARNING") return "ТРЕБУЕТ ПРОВЕРКИ";
-  return "В ПРЕДЕЛАХ НОРМАТИВА";
+  if (tag === "CRITICAL") return "Проблема";
+  if (tag === "WARNING") return "Внимание";
+  return "В норме";
 }
 
 function HeroPassport({
@@ -1049,13 +1076,18 @@ function HeroPassport({
 
   const instruments = synthetic ? (
     <div className="grid gap-3 md:grid-cols-2">
-      <GraphicCard index="01" title="ГЕНПЛАН УЧАСТКА 250×250 М" note="МЕТРЫ · СЕВЕР ВВЕРХ">
-        <SitePlanSVG site={synthetic.site} />
-      </GraphicCard>
-      <GraphicCard index="02" title="РАДАР СЕКТОРОВ 360°" note="N · E · S · W">
+      <GraphicCard
+        index="1"
+        title="Куда выходят окна: простор или окна соседа"
+        note="СЕВЕР · ВОСТОК · ЮГ · ЗАПАД"
+      >
         <SectorRadarSVG synthetic={synthetic} footprint={building.footprint ?? null} />
       </GraphicCard>
-      <GraphicCard index="03" title="РАЗРЕЗ СОЛНЦА И ЭТАЖЕЙ" note="МОСКВА · 19°">
+      <GraphicCard
+        index="2"
+        title="На каких этажах будет солнце, а где тень"
+        note="МОСКВА · СОЛНЦЕ 19°"
+      >
         <div className="mb-2">
           <FloorStepper
             floors={stepperFloors}
@@ -1066,14 +1098,14 @@ function HeroPassport({
         </div>
         <SolarCrossSectionSVG synthetic={synthetic} targetFloor={targetFloor} />
       </GraphicCard>
-      <GraphicCard index="04" title="МАТРИЦА ДВОРА И ПЕШЕГО ГРАФА" note="200 М">
+      <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="СЕВЕР СВЕРХУ">
+        <SitePlanSVG site={synthetic.site} />
+      </GraphicCard>
+      <GraphicCard index="4" title="Парковка во дворе и путь пешком" note="РАДИУС 200 М">
         <CourtyardMatrixSVG swarm={synthetic.swarm} />
         <div className="mt-2 border-t pt-2" style={{ borderColor: HAIR }}>
-          <div
-            className="text-[8px] uppercase tracking-[0.08em]"
-            style={{ fontFamily: MONO, color: MUTE }}
-          >
-            ГЕОМЕТРИЧЕСКАЯ ПРЯМАЯ VS ФАКТИЧЕСКИЙ ГРАФ
+          <div className="text-[10px] font-semibold" style={{ fontFamily: MONO, color: SOFT_INK }}>
+            Пешком до метро и школы
           </div>
           <DetourVisualSVG detour={synthetic.detour} />
         </div>
@@ -1081,215 +1113,226 @@ function HeroPassport({
     </div>
   ) : (
     <p className="border p-4 text-[12px]" style={{ borderColor: HAIR, color: MUTE }}>
-      Недостаточно геометрии района для приборов: радар, разрез и двор появятся, когда подтянутся
-      контуры.
+      Пока не хватает данных о соседних домах: схемы появятся, когда подтянутся контуры.
     </p>
   );
 
-  // Три практических ответа на первом экране: их спрашивают раньше, чем
-  // смотрят на индекс. Глифы — слева, текст — справа.
-  const noisy = nearestNoisy(synthetic);
-  const keyAnswers: { kind: RiskGlyphKind; label: string; value: string; note: string }[] = [
-    {
-      kind: "solar",
-      label: "Окна / этаж",
-      value:
-        synthetic === null || synthetic.solar.recommendedFloor === null
-          ? "Любой этаж"
-          : `≥ ${synthetic.solar.recommendedFloor} этаж`,
-      note:
-        synthetic === null
-          ? "Тени соседей не рассчитаны"
-          : synthetic.solar.recommendedFloor === null
-            ? "Тень не достаёт фасад"
-            : `тень соседа до ${synthetic.solar.shadowM} м`,
-    },
-    {
-      kind: "parking",
-      label: "Двор / парковка",
-      value: synthetic === null ? "—" : `${synthetic.swarm.pressure}/10`,
-      note:
-        synthetic === null
-          ? "Нет данных о дворе"
-          : synthetic.swarm.m2PerCar === null
-            ? "Двор занят застройкой"
-            : `${synthetic.swarm.m2PerCar} м² двора на машину`,
-    },
-    {
-      kind: "alert",
-      label: "Окружение",
-      value: noisy === null ? "Тихо" : `Трасса ${Math.round(noisy)} м`,
-      note: noisy === null ? "Шумных трасс рядом нет" : "до ближайшей трассы у окон",
-    },
+  // Три понятных вывода на первом экране: свет, двор, безопасность.
+  const conclusions: { kind: RiskGlyphKind; label: string; text: string }[] = [
+    { kind: "solar", label: "Свет и окна", text: lightConclusion(synthetic) },
+    { kind: "parking", label: "Двор и парковка", text: yardConclusion(synthetic) },
+    { kind: "alert", label: "Безопасность и тишина", text: safetyConclusion(synthetic) },
   ];
 
   return (
     <section className="mt-8 md:mt-12">
       <div className="border p-5 md:p-10" style={{ borderColor: INK, background: SURFACE }}>
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)] lg:gap-10">
-          <div className="order-1 min-w-0 lg:col-start-1 lg:row-start-1">
-            <Kicker>01 // Вердикт и ключевые параметры квартиры</Kicker>
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-10">
+          <div className="min-w-0">
+            <Kicker>01 · Паспорт дома</Kicker>
             <h1
-              className="mt-4 text-[26px] font-semibold uppercase leading-[1.02] md:text-[34px] lg:text-[40px]"
+              className="mt-4 text-[26px] font-semibold uppercase leading-[1.02] md:text-[34px] lg:text-[38px]"
               style={{ fontFamily: DISPLAY }}
             >
               {building.address ?? `Дом ${building.id}`}
             </h1>
-            <div
-              className="mt-2 text-[10px] uppercase leading-relaxed tracking-[0.12em]"
-              style={{ fontFamily: MONO, color: MUTE }}
-            >
-              {dossier.districtName} · {building.year ?? "ГОД НЕ УКАЗАН"} · {silhouette.floors} ЭТАЖЕЙ ·{" "}
-              {silhouette.heightSource === "data" ? `${Math.round(silhouette.meters)} М` : "ВЫСОТА — ОЦЕНКА"}
+            <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
+              {dossier.districtName} ·{" "}
+              {building.year ? `${building.year} год` : "год постройки не указан"} · {silhouette.floors} этажей ·{" "}
+              {silhouette.heightSource === "data" ? `${Math.round(silhouette.meters)} м` : "высота — оценка"}
             </div>
-            <div className="mt-3">
-              <FloorStepper
-                floors={stepperFloors}
-                value={targetFloor}
-                onChange={onFloorChange}
-              />
-            </div>
-            <div className="mt-4 flex items-end justify-between gap-4">
+            <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-4">
               <div className="min-w-0">
-                <p className="text-[14px] leading-snug md:text-[15px]">
+                <Kicker>Оценка окружения</Kicker>
+                <div className="mt-1 flex items-end gap-2">
+                  <span
+                    className="inline-block px-3 pb-1 text-[52px] font-semibold leading-[0.8] md:text-[64px]"
+                    style={{ background: chip.background, color: chip.color, fontFamily: DISPLAY }}
+                  >
+                    {fmtIndex(building.index)}
+                  </span>
+                  <span className="pb-1.5 text-[15px] font-semibold" style={{ fontFamily: MONO }}>
+                    из 10
+                  </span>
+                </div>
+                <p className="mt-2 text-[13px] leading-snug md:text-[14px]">
                   {percentile === null ? (
-                    "Перцентиль района недоступен"
+                    "Район сравнить не с чем"
                   ) : (
                     <>
                       Лучше <b>{percentile}%</b> домов района
                     </>
                   )}
                 </p>
-                <div
-                  className="mt-1 text-[9px] uppercase leading-relaxed tracking-[0.1em] md:text-[10px]"
-                  style={{ fontFamily: MONO, color: MUTE }}
-                >
-                  «{dossier.districtName}» · {dossier.districtHomes} домов
+                <div className="mt-1 text-[10px] leading-relaxed" style={{ color: MUTE, fontFamily: MONO }}>
+                  {v2Verdict(building.index)} · район «{dossier.districtName}», {dossier.districtHomes} домов
                 </div>
               </div>
-              <div className="shrink-0 text-right">
-                <Kicker>Индекс 0–10</Kicker>
-                <div
-                  className="mt-1 inline-block px-3 pb-1.5 text-[44px] font-semibold leading-[0.78] md:text-[64px] lg:text-[84px]"
-                  style={{ background: chip.background, color: chip.color, fontFamily: DISPLAY }}
-                >
-                  {fmtIndex(building.index)}
-                </div>
-                <div
-                  className="mt-1.5 text-[9px] uppercase leading-tight tracking-[0.1em] md:text-[10px]"
-                  style={{ fontFamily: MONO, color: scoreColor(building.index) }}
-                >
-                  {v2Verdict(building.index)}
-                </div>
+              <div className="ml-auto w-full max-w-[200px] sm:max-w-[220px]">
+                <BuildingPortrait
+                  id={building.id}
+                  floors={silhouette.floors}
+                  meters={silhouette.meters}
+                  heightSource={silhouette.heightSource}
+                  year={building.year}
+                  address={building.address}
+                  footprint={building.footprint ?? null}
+                />
               </div>
             </div>
-            <div className="mt-4 grid gap-2 sm:grid-cols-3">
-              {keyAnswers.map((answer) => (
-                <div
-                  key={answer.label}
-                  className="flex items-start gap-2.5 border p-2.5"
-                  style={{ borderColor: HAIR, background: PAPER }}
-                >
-                  <RiskGlyphSVG kind={answer.kind} className="h-8 w-8 shrink-0" />
-                  <div className="min-w-0">
-                    <div
-                      className="text-[8px] uppercase tracking-[0.1em]"
-                      style={{ fontFamily: MONO, color: MUTE }}
-                    >
-                      {answer.label}
-                    </div>
-                    <div className="mt-0.5 text-[13px] font-semibold leading-tight">
-                      {answer.value}
-                    </div>
-                    <div
-                      className="mt-0.5 text-[9px] uppercase leading-tight tracking-[0.06em]"
-                      style={{ fontFamily: MONO, color: MUTE }}
-                    >
-                      {answer.note}
+          </div>
+
+          <div className="min-w-0">
+            <div className="border-t pt-4 lg:border-t-0 lg:pt-1" style={{ borderColor: HAIR }}>
+              <Kicker>Что важно знать</Kicker>
+              <div className="mt-3 space-y-2.5">
+                {conclusions.map((item, index) => (
+                  <div
+                    key={item.label}
+                    className="flex items-start gap-3 border p-3"
+                    style={{ borderColor: HAIR, background: PAPER }}
+                  >
+                    <RiskGlyphSVG kind={item.kind} className="mt-0.5 h-8 w-8 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-[9px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <span
+                          className="text-[10px] uppercase tracking-[0.1em]"
+                          style={{ fontFamily: MONO, color: MUTE }}
+                        >
+                          {item.label}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[13px] leading-snug md:text-[14px]">{item.text}</p>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3" style={{ borderColor: HAIR }}>
+            <div className="mt-4">
+              <FloorStepper floors={stepperFloors} value={targetFloor} onChange={onFloorChange} />
+            </div>
+            <div className="mt-3">
               <button
                 type="button"
                 onClick={() => void downloadPoster()}
                 disabled={posterBusy}
-                className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] disabled:opacity-60"
+                className="px-4 py-3 text-[11px] font-semibold disabled:opacity-60"
                 style={{ background: INK, color: ACID, fontFamily: MONO }}
               >
-                {posterBusy
-                  ? "РИСУЮ ПЛАКАТ…"
-                  : "СКАЧАТЬ PNG-ДОСЬЕ (TELEGRAM 1080×1350)"}
+                {posterBusy ? "Рисую карточку…" : "Скачать карточку дома (PNG для Telegram)"}
               </button>
-              <span
-                className="text-[8px] uppercase leading-relaxed tracking-[0.08em]"
-                style={{ fontFamily: MONO, color: MUTE }}
-              >
-                БЕСПЛАТНО · ССЫЛКА-ВОДЯНОЙ ЗНАК В КАЖДОЙ КАРТОЧКЕ
-              </span>
+              <div className="mt-2 text-[10px] leading-relaxed" style={{ color: MUTE }}>
+                Бесплатно. Карточку удобно переслать в Telegram или сохранить в галерею.
+              </div>
             </div>
             {posterError && (
               <p className="mt-2 text-[11px]" style={{ color: RED, fontFamily: MONO }}>
                 {posterError}
               </p>
             )}
-            {synthetic && (
-              <div
-                className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-[9px] uppercase tracking-[0.06em] md:text-[10px]"
-                style={{ borderColor: HAIR, fontFamily: MONO }}
-              >
-                <span style={{ color: MUTE }}>БЕЗОПАСНОСТЬ ПОСЛЕДНЕЙ МИЛИ (ГИБДД)</span>
-                <span>
-                  ДТП 250 М:{" "}
-                  <b style={{ color: synthetic.safety.crashes250m ? RED : INK }}>
-                    {synthetic.safety.crashes250m}
-                  </b>
-                </span>
-                <span>
-                  МАРШРУТ: <b>{synthetic.safety.schoolRouteCrashes + synthetic.safety.transportRouteCrashes}</b>
-                </span>
-                <span>
-                  СТРОЙКИ 350 М: <b>{synthetic.safety.constructionCount350m}</b>
-                </span>
-              </div>
-            )}
           </div>
+        </div>
 
-          <div className="order-3 flex items-start justify-center lg:order-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-end">
-            <div className="w-full max-w-[320px]">
-              <BuildingPortrait
-                id={building.id}
-                floors={silhouette.floors}
-                meters={silhouette.meters}
-                heightSource={silhouette.heightSource}
-                year={building.year}
-                address={building.address}
-                footprint={building.footprint ?? null}
-              />
-            </div>
+        <div className="mt-8 border-t pt-5" style={{ borderColor: INK }}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <Kicker>Схемы · что видно из окон, где солнце и что во дворе</Kicker>
+            <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+              Нарисовано по карте · Москва
+            </span>
           </div>
-
-          <div className="order-2 min-w-0 lg:col-start-1 lg:row-start-2">
-            <div
-              className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t pt-4"
-              style={{ borderColor: INK }}
-            >
-              <Kicker>Приборы · окружение без чтения текста</Kicker>
-              <span
-                className="text-[8px] uppercase tracking-[0.1em]"
-                style={{ fontFamily: MONO, color: MUTE }}
-              >
-                SVG · ГЕОДАННЫЕ · МОСКВА
-              </span>
-            </div>
-            <div className="mt-3">{instruments}</div>
-          </div>
+          <div className="mt-3">{instruments}</div>
         </div>
       </div>
     </section>
   );
+}
+
+function dirList(sectors: FacadeSector[], fallback: string): string {
+  return sectors.map((sector) => DIR_AT[sector.label] ?? fallback).join(" и ");
+}
+
+/** Человеческий вывод про свет и окна: этаж, сторона и что мешает. */
+function lightConclusion(synthetic: SyntheticIndices | null): string {
+  if (!synthetic) return "Пока не хватает данных о соседних домах, чтобы посчитать свет.";
+  const solar = synthetic.solar;
+  const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir) ?? null;
+  const tight = synthetic.facade.filter(
+    (sector) => sector.neighborM !== null && sector.neighborM < 30,
+  );
+  const noisy = synthetic.facade.filter(
+    (sector) => sector.noisyM !== null && !sector.noisyOccluded && sector.noisyM < 80,
+  );
+  const head =
+    solar.recommendedFloor === null
+      ? "Солнце есть на любом этаже — соседние дома его не закрывают."
+      : `Солнце с ${solar.recommendedFloor}-го этажа.`;
+  const choose = best ? ` Лучше выбирать окна на ${DIR_TO[best.label] ?? "юг"}` : "";
+  let note = "";
+  if (tight.length) {
+    const min = tight.reduce<number | null>(
+      (acc, sector) =>
+        sector.neighborM === null
+          ? acc
+          : acc === null
+            ? sector.neighborM
+            : Math.min(acc, sector.neighborM),
+      null,
+    );
+    note = ` (на ${dirList(tight, "юге")} соседние дома стоят впритык${min !== null ? ` — в ${Math.round(min)} м` : ""})`;
+  } else if (noisy.length) {
+    note = ` (на ${dirList(noisy, "юге")} шумит дорога)`;
+  }
+  return `${head}${choose}${note}.`;
+}
+
+/** Человеческий вывод про двор и парковку. */
+function yardConclusion(synthetic: SyntheticIndices | null): string {
+  if (!synthetic) return "Пока не хватает данных о дворе и машинах вокруг.";
+  const swarm = synthetic.swarm;
+  const pressure = Math.round(swarm.pressure);
+  const cars = swarm.cars.toLocaleString("ru-RU");
+  const perCar = swarm.m2PerCar === null ? null : `${swarm.m2PerCar} м² на машину`;
+  if (pressure >= 7) {
+    return `Просторный двор (${pressure} из 10${perCar ? `, ${perCar}` : ""}). Вечером место для машины найти проще.`;
+  }
+  if (pressure >= 4) {
+    return `Средний двор (${pressure} из 10${perCar ? `, ${perCar}` : ""}). Вечером бывает тесно.`;
+  }
+  return `Тесный двор (${pressure} из 10): вокруг ${swarm.residential} ${plural(
+    swarm.residential,
+    "жилой корпус",
+    "жилых корпуса",
+    "жилых корпусов",
+  )} и ~${cars} машин, вечером парковка забита.`;
+}
+
+/** Человеческий вывод про тишину и безопасность пешеходов. */
+function safetyConclusion(synthetic: SyntheticIndices | null): string {
+  if (!synthetic) return "Пока не хватает данных о дорогах и случаях ДТП.";
+  const noisy = nearestNoisy(synthetic);
+  const quiet =
+    noisy === null
+      ? "Больших дорог рядом нет"
+      : noisy >= 120
+        ? "До больших дорог далеко, шума почти нет"
+        : `До больших дорог ${Math.round(noisy)} м`;
+  const safety = synthetic.safety;
+  const route = safety.schoolRouteCrashes + safety.transportRouteCrashes;
+  const years = safety.years ? safety.years[1] - safety.years[0] + 1 : null;
+  const period = years ? `${years} ${plural(years, "год", "года", "лет")}` : "последние годы";
+  const crash =
+    route === 0
+      ? "На пути к школе и метро наездов на пешеходов не было."
+      : `На пути к школе и метро ${route} ${plural(
+          route,
+          "наезд",
+          "наезда",
+          "наездов",
+        )} на пешехода за ${period}.`;
+  return `${quiet}. ${crash}`;
 }
 
 const RISK_TITLE: Record<string, string> = {
@@ -1311,9 +1354,9 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
   return (
     <section className="mt-14 md:mt-20">
       <SectionHead
-        index="02 //"
-        title="Факторы среды и отклонения от норматива"
-        note="SPATIAL // ANOMALIES & NORMS · ТОП-3 · ЗАМЕР VS НОРМАТИВ"
+        index="02"
+        title="Что не так с окружением"
+        note="Топ-3 проблемы · замер и норматив"
       />
       <div className="mt-6 space-y-3">
         {top.map((row) => {
@@ -1428,9 +1471,9 @@ function TelemetrySection({
   return (
     <section className="mt-14 md:mt-20">
       <SectionHead
-        index="03 //"
-        title="Инженерная телеметрия"
-        note="РАДАР ОКОН 360° · МАРШРУТЫ · 7 ФАКТОРОВ"
+        index="03"
+        title="Все измерения"
+        note="7 факторов · окна, солнце, двор и маршруты"
       />
 
       <div className="mt-5 flex flex-col gap-2 md:flex-row">
@@ -1443,8 +1486,8 @@ function TelemetrySection({
         >
           <span className="text-[11px] font-semibold uppercase leading-snug tracking-[0.1em]">
             {show
-              ? "Свернуть полную телеметрию"
-              : "Развернуть полную телеметрию (радар 360° · крюк · 7 факторов)"}
+              ? "Свернуть измерения"
+              : "Показать все измерения: 7 факторов, окна, двор и маршруты"}
           </span>
           <span className="text-[20px] leading-none">{show ? "−" : "+"}</span>
         </button>
@@ -1454,7 +1497,7 @@ function TelemetrySection({
           className="border px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.1em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-5"
           style={{ borderColor: INK, fontFamily: MONO }}
         >
-          Полный отчёт (building report)
+          Полный отчёт о доме
         </button>
         <button
           type="button"
@@ -1462,21 +1505,21 @@ function TelemetrySection({
           className="border border-dashed px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.1em] hover:border-solid md:px-5"
           style={{ borderColor: MUTE, color: MUTE, fontFamily: MONO }}
         >
-          PDF · Pro
+          PDF · полный доступ
         </button>
       </div>
 
       {show && (
         <div className="mt-6 space-y-6">
           <div>
-            <Kicker>7 факторов v2 · веса</Kicker>
+            <Kicker>7 факторов и их вес в оценке</Kicker>
             <div className="mt-3">
               <FactorTable dossier={dossier} />
             </div>
           </div>
           {!synthetic ? (
             <p className="border p-4 text-[12px]" style={{ borderColor: HAIR, color: MUTE }}>
-              Недостаточно геометрии района для синтетических индексов.
+              Пока не хватает данных о соседних домах для этих схем.
             </p>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
@@ -1534,7 +1577,7 @@ function VsSlot({
           className="text-[10px] uppercase tracking-[0.16em]"
           style={{ fontFamily: MONO, color: active ? INK : MUTE }}
         >
-          ДОМ {slot} {loading ? "// ЗАГРУЗКА…" : active ? "// АКТИВЕН" : "// ВЫБРАТЬ"}
+          {`Дом ${slot}`} {loading ? "· загрузка…" : active ? "· выбран" : "· выбрать"}
         </span>
       </div>
       {dossier ? (
@@ -1553,14 +1596,14 @@ function VsSlot({
               {fmtIndex(dossier.building.index)}
             </span>
             <span className="text-[10px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-              ПЕРЦЕНТИЛЬ {dossier.overallPercentile === null ? "—" : `${dossier.overallPercentile}%`}
+              лучше {dossier.overallPercentile === null ? "—" : `${dossier.overallPercentile}%`} домов района
             </span>
           </div>
         </div>
       ) : (
         <div className="mt-3">
           <div className="text-[13px]" style={{ color: MUTE }}>
-            Выберите дом поиском или готовым объектом.
+            Выберите дом поиском или готовым примером.
           </div>
           {onTakeSingle && (
             <span
@@ -1580,7 +1623,7 @@ function VsSlot({
               className="mt-2 inline-block border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
-              Взять текущий рентген
+              Взять последний проверенный дом
             </span>
           )}
         </div>
@@ -1623,7 +1666,7 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
   const floorMain = (d: BuildingDossier) => {
     const value = floorNum(d);
     if (value === null) return "—";
-    return value === 0 ? "ЛЮБОЙ" : `≥ ${value}`;
+    return value === 0 ? "любой" : `с ${value}-го`;
   };
   const wallNum = (d: BuildingDossier) => d.synthetic?.solar.minWallDistM ?? null;
   const quietNum = quietDistance;
@@ -1661,7 +1704,7 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     },
     {
       key: "floor",
-      label: "Какой этаж нужен для солнца",
+      label: "С какого этажа солнце",
       aNum: floorNum(a),
       bNum: floorNum(b),
       aMain: floorMain(a),
@@ -1672,18 +1715,18 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     },
     {
       key: "wall",
-      label: "Дистанция «окна-в-окна»",
+      label: "Расстояние до соседнего дома",
       aNum: wallNum(a),
       bNum: wallNum(b),
       aMain: wallNum(a) === null ? "—" : roundM(wallNum(a) ?? 0),
       bMain: wallNum(b) === null ? "—" : roundM(wallNum(b) ?? 0),
-      aSub: "до стены соседа",
-      bSub: "до стены соседа",
+      aSub: "между окнами",
+      bSub: "между окнами",
       better: "high",
     },
     {
       key: "parking",
-      label: "Свобода парковки во дворе",
+      label: "Парковка во дворе",
       aNum: parkingNum(a),
       bNum: parkingNum(b),
       aMain: parkingNum(a) === null ? "—" : `${parkingNum(a)}/10`,
@@ -1694,35 +1737,35 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     },
     {
       key: "path",
-      label: "Реальный путь до метро / школы",
+      label: "Путь пешком до метро и школы",
       aNum: pathA?.ratio ?? null,
       bNum: pathB?.ratio ?? null,
-      aMain: pathA ? `${pathA.ratio.toFixed(1)}x` : "—",
-      bMain: pathB ? `${pathB.ratio.toFixed(1)}x` : "—",
-      aSub: pathA ? `крюк · ${Math.round(pathA.minutes)} мин` : null,
-      bSub: pathB ? `крюк · ${Math.round(pathB.minutes)} мин` : null,
+      aMain: pathA ? `×${pathA.ratio.toFixed(1)}` : "—",
+      bMain: pathB ? `×${pathB.ratio.toFixed(1)}` : "—",
+      aSub: pathA ? `длиннее прямой · ${Math.round(pathA.minutes)} мин` : null,
+      bSub: pathB ? `длиннее прямой · ${Math.round(pathB.minutes)} мин` : null,
       better: "low",
     },
     {
       key: "quiet",
-      label: "Тишина и воздух",
+      label: "Тишина у окон",
       aNum: quietNum(a),
       bNum: quietNum(b),
       aMain: quietMain(a),
       bMain: quietMain(b),
-      aSub: Number.isFinite(quietNum(a) ?? Infinity) ? "до трассы" : "шумных трасс нет",
-      bSub: Number.isFinite(quietNum(b) ?? Infinity) ? "до трассы" : "шумных трасс нет",
+      aSub: Number.isFinite(quietNum(a) ?? Infinity) ? "до большой дороги" : "больших дорог нет",
+      bSub: Number.isFinite(quietNum(b) ?? Infinity) ? "до большой дороги" : "больших дорог нет",
       better: "high",
     },
     {
       key: "crash",
-      label: "ДТП с пешеходами (250 м / маршрут)",
+      label: "ДТП с пешеходами",
       aNum: crashRadiusNum(a),
       bNum: crashRadiusNum(b),
       aMain: crashMain(a),
       bMain: crashMain(b),
-      aSub: "250 м / на маршруте",
-      bSub: "250 м / на маршруте",
+      aSub: "в 250 м / на пути",
+      bSub: "в 250 м / на пути",
       better: "low",
     },
   ];
@@ -1751,10 +1794,8 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
       const trail = winner === "A" ? fmtIndex(b.building.index) : fmtIndex(a.building.index);
       list.push({
         key: "index",
-        label: "Итоговый индекс",
-        text: `${winner} ${lead} против ${winner === "A" ? "B" : "A"} ${trail} · разрыв ${Math.abs(
-          comparison.scoreDelta,
-        ).toFixed(1)}`,
+        label: "Оценка окружения",
+        text: `${lead} из 10 против ${trail} — разрыв ${Math.abs(comparison.scoreDelta).toFixed(1)}`,
       });
     }
     if (winner !== "tie") {
@@ -1817,7 +1858,7 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
             {title}
           </h3>
           <div className="mt-2 text-[10px] uppercase tracking-[0.12em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            {leader.districtName} · {leader.building.year ?? "ГОД НЕ УКАЗАН"} · индекс{" "}
+            {leader.districtName} · {leader.building.year ? `${leader.building.year} год` : "год не указан"} · оценка{" "}
             {fmtIndex(leader.building.index)}
           </div>
         </div>
@@ -1880,13 +1921,13 @@ function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
           className="text-[9px] uppercase tracking-[0.1em]"
           style={{ fontFamily: MONO, color: MUTE }}
         >
-          7 ключевых параметров · перетягивание
+          7 главных отличий: кто сильнее
         </span>
         <span
           className="text-[9px] uppercase tracking-[0.1em]"
           style={{ fontFamily: MONO }}
         >
-          <b>Дом A</b> ← центр → <b>Дом B</b>
+          <b>Дом А</b> ← центр → <b>Дом Б</b>
         </span>
       </div>
       <VsTugOfWarSVG rows={tugRows} />
@@ -1894,7 +1935,7 @@ function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
         className="mt-2 border-t pt-2 text-[8px] uppercase leading-relaxed tracking-[0.05em]"
         style={{ borderColor: HAIR, fontFamily: MONO, color: MUTE }}
       >
-        Кислотная полоса — сильнее по смыслу метрики · длина — величина замера
+        Зелёная полоса — где дом сильнее · длина — значение
       </div>
     </div>
   );
@@ -1909,9 +1950,9 @@ function VsFactorsDetail({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
         style={{ borderColor: HAIR, fontFamily: MONO, color: MUTE }}
       >
         <span>Фактор · вес</span>
-        <span className="text-right">Дом A</span>
-        <span className="text-right">Дом B</span>
-        <span className="text-right">Δ</span>
+        <span className="text-right">Дом А</span>
+        <span className="text-right">Дом Б</span>
+        <span className="text-right">Разница</span>
       </div>
       {comparison.factors.map((factor) => (
         <div
@@ -1940,7 +1981,7 @@ function VsFactorsDetail({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
         </div>
       ))}
       <div className="mt-3 text-[9px] uppercase leading-relaxed tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
-        V2 · ВЕСА ИЗ CONFIG/SCORING.JSON · Δ = A − B
+        Веса из config/scoring.json · разница = дом А минус дом Б
       </div>
     </div>
   );
@@ -1984,13 +2025,13 @@ function PaywallModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="ACCESS // PRO PASS"
+        aria-label={`Полный доступ · ${PRO_SCAN_COUNT} проверок`}
         className="w-full max-w-[520px] p-6 md:p-8"
         style={{ background: INK, color: PAPER }}
       >
         <div className="flex items-center justify-between gap-4">
           <span className="text-[10px] uppercase tracking-[0.2em]" style={{ fontFamily: MONO, color: ACID }}>
-            ACCESS // PRO PASS
+            Полный доступ · {PRO_SCAN_COUNT} проверок
           </span>
           <button
             type="button"
@@ -2006,20 +2047,20 @@ function PaywallModal({
           Демо-лимит исчерпан
         </h2>
         <p className="mt-2 text-[13px] leading-snug" style={{ color: "#C9C6BD" }}>
-          {PAYWALL_REASON[reason]} Pro Pass снимает лимит: {PRO_SCAN_COUNT} проверок, сравнение и экспорт PDF.
+          {PAYWALL_REASON[reason]} Полный доступ снимает лимит: {PRO_SCAN_COUNT} проверок, сравнение и экспорт PDF.
         </p>
         <div className="mt-5 flex flex-wrap items-end gap-3 border-y py-4" style={{ borderColor: "#33332F" }}>
           <span className="text-5xl font-semibold leading-none" style={{ fontFamily: DISPLAY, color: ACID }}>
             {PRO_PRICE_RUB} ₽
           </span>
           <span className="pb-1 text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            / PRO PASS · {PRO_SCAN_COUNT} ПРОВЕРОК
+            / ПОЛНЫЙ ДОСТУП · {PRO_SCAN_COUNT} ПРОВЕРОК
           </span>
         </div>
         <ul className="mt-4 space-y-1.5 text-[13px]" style={{ color: "#DAD7CE" }}>
           {[
             `${PRO_SCAN_COUNT} проверок домов без ограничений`,
-            "Сравнение A vs B и вердикт терминала",
+            "Сравнить 2 дома и вердикт терминала",
             "Экспорт PDF-протокола для просмотра",
             "История проверок в этом браузере",
           ].map((item) => (
@@ -2189,7 +2230,7 @@ export default function TerminalPage() {
       // приватный режим — Pro Pass живёт только в памяти
     }
     setPaywall(null);
-    setNotice(`PRO PASS активирован: ${PRO_SCAN_COUNT} проверок доступно.`);
+    setNotice(`Полный доступ активирован: ${PRO_SCAN_COUNT} проверок доступно.`);
   }, []);
 
   const results = useMemo(() => searchAddresses(entries, query, 8), [entries, query]);
@@ -2416,13 +2457,13 @@ export default function TerminalPage() {
               className="text-[15px] font-semibold uppercase leading-none tracking-[0.01em] md:text-[18px]"
               style={{ fontFamily: DISPLAY }}
             >
-              Окружение
+              Карта окружения · Москва
             </span>
             <span
               className="hidden text-[10px] uppercase tracking-[0.14em] sm:inline"
               style={{ fontFamily: MONO, color: MUTE }}
             >
-              Индекс 0–10 · Москва
+              Индекс 0–10
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-4 md:gap-6">
@@ -2437,7 +2478,7 @@ export default function TerminalPage() {
                   color: mode === "single" ? INK : MUTE,
                 }}
               >
-                Одиночный
+                Один дом
               </button>
               <button
                 type="button"
@@ -2449,7 +2490,7 @@ export default function TerminalPage() {
                   color: mode === "vs" ? INK : MUTE,
                 }}
               >
-                Сравнение A vs B
+                Сравнить 2 дома
               </button>
             </div>
             <span
@@ -2461,7 +2502,7 @@ export default function TerminalPage() {
                 fontFamily: MONO,
               }}
             >
-              {remaining}/{scanLimit} {pro ? "PRO" : "FREE"}
+              {pro ? `Полный доступ: ${remaining}/${scanLimit}` : `Бесплатно: ${remaining}/${scanLimit}`}
             </span>
             <Link
               href="/map"
@@ -2622,7 +2663,7 @@ export default function TerminalPage() {
               <div className="mt-8 md:mt-12">
                 <SectionHead
                   index="02 //"
-                  title="Вердикт A vs B"
+                  title="Вердикт: какой дом лучше"
                   note={`${slideA.districtName} vs ${slideB.districtName}`}
                 />
                 <div className="mt-5">
@@ -2647,9 +2688,9 @@ export default function TerminalPage() {
             )}
             {slideA && slideB && !compareApproved && (
               <div className="mt-8 border border-dashed p-5 md:p-6" style={{ borderColor: RED }}>
-                <Kicker color={RED}>COMPARE // LOCKED</Kicker>
+                <Kicker color={RED}>СРАВНЕНИЕ · ЗАКРЫТО</Kicker>
                 <p className="mt-2 text-[13px]" style={{ color: SOFT_INK }}>
-                  Сравнение A vs B доступно в Pro Pass — демо-лимит проверок израсходован.
+                  Сравнить 2 дома можно в полном доступе — демо-лимит проверок израсходован.
                 </p>
                 <button
                   type="button"
@@ -2657,7 +2698,7 @@ export default function TerminalPage() {
                   className="mt-4 border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
                   style={{ borderColor: INK, background: INK, color: ACID, fontFamily: MONO }}
                 >
-                  Открыть Pro Pass
+                  Открыть полный доступ
                 </button>
               </div>
             )}
@@ -2671,7 +2712,7 @@ export default function TerminalPage() {
           >
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <span>
-                MVP // ПРОВЕРЕНО {used}/{scanLimit} {pro ? "· PRO PASS" : ""}
+                MVP // ПРОВЕРЕНО {used}/{scanLimit} {pro ? "· ПОЛНЫЙ ДОСТУП" : ""}
               </span>
               <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : "…"}</span>
               <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>

@@ -36,6 +36,13 @@ type Ctx = CanvasRenderingContext2D;
 
 const DIR_ORDER: FacadeDir[] = ["N", "E", "S", "W"];
 const DIR_ANGLE: Record<FacadeDir, number> = { N: -90, E: 0, S: 90, W: 180 };
+const DIR_LABEL: Record<FacadeDir, string> = { N: "С", E: "В", S: "Ю", W: "З" };
+
+const TAG_LABEL: Record<Tag, string> = {
+  CRITICAL: "Проблема",
+  WARNING: "Внимание",
+  VERIFIED: "В норме",
+};
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -135,7 +142,7 @@ function drawTag(ctx: Ctx, x: number, y: number, tag: Tag, width = 104): void {
   setFont(ctx, 700, 11, MONO);
   ctx.fillStyle = tone.fg;
   ctx.textAlign = "center";
-  ctx.fillText(tag, x + width / 2, y + 16);
+  ctx.fillText(TAG_LABEL[tag], x + width / 2, y + 16);
 }
 
 function drawGrid(ctx: Ctx): void {
@@ -226,7 +233,7 @@ function drawRadar(
     setFont(ctx, 700, 15, MONO);
     ctx.fillStyle = PAPER;
     ctx.textAlign = "center";
-    ctx.fillText(dir, cx + Math.cos(rad) * (R + 20), cy + Math.sin(rad) * (R + 20) + 5);
+    ctx.fillText(DIR_LABEL[dir], cx + Math.cos(rad) * (R + 20), cy + Math.sin(rad) * (R + 20) + 5);
 
     if (!sector) continue;
     const tone = toneOf(sector);
@@ -350,7 +357,7 @@ function drawFloors(
   if (boundaryFloor > 1) {
     setFont(ctx, 500, 10, MONO);
     ctx.fillStyle = "rgba(243,241,236,0.55)";
-    ctx.fillText("ТЕНЬ", towerRight + 10, Math.min(baseY - 8, boundaryY + 18));
+    ctx.fillText("Тень", towerRight + 10, Math.min(baseY - 8, boundaryY + 18));
   }
 
   // Целевой этаж: линия TARGET // XF.
@@ -366,7 +373,7 @@ function drawFloors(
     setFont(ctx, 700, 13, MONO);
     ctx.fillStyle = PAPER;
     ctx.textAlign = "right";
-    ctx.fillText(`TARGET // ${tf}F`, towerX - 18, y - 7);
+    ctx.fillText(`Ваш этаж: ${tf}`, towerX - 18, y - 7);
   }
 
   // Солнце.
@@ -578,7 +585,7 @@ function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
   setFont(ctx, 700, 17, MONO);
   ctx.fillStyle = ACID;
   ctx.textAlign = "left";
-  ctx.fillText("SPATIAL TELEMETRY BUREAU // MOSCOW · OBJECT DOSSIER", M, 66);
+  ctx.fillText("КАРТА ОКРУЖЕНИЯ · ПАСПОРТ ДОМА", M, 66);
 
   if (center) {
     setFont(ctx, 500, 12, MONO);
@@ -682,7 +689,7 @@ function drawFooter(ctx: Ctx, dossier: BuildingDossier): void {
   setFont(ctx, 700, 12, MONO);
   ctx.fillStyle = ACID;
   ctx.textAlign = "left";
-  ctx.fillText("PROVEN BY GEOMETRY & OPEN DATA", M, 1304);
+  ctx.fillText("Проверено по геометрии и открытым данным Москвы", M, 1304);
 
   setFont(ctx, 500, 12, MONO);
   ctx.fillStyle = SOFT;
