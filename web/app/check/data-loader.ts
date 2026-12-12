@@ -18,6 +18,7 @@ import type {
 import { computeSynthetic } from "./synthetic";
 import { assetUrl } from "../asset-base";
 import type {
+  SyntheticCrashes,
   SyntheticIndices,
   SyntheticPenalties,
   SyntheticRoutes,
@@ -107,6 +108,7 @@ export type BuildContext = {
   redzones: SyntheticZone[] | null;
   routes: SyntheticRoutes;
   penalties: SyntheticPenalties;
+  crashes: SyntheticCrashes;
 };
 
 type RawFactor = {
@@ -432,6 +434,7 @@ const districtCache = new Map<number, Promise<DistrictData>>();
 // redzones и шард маршрутов — по району/шарду, не по дому.
 const redzonesCache = new Map<number, Promise<SyntheticZone[] | null>>();
 const routesShardCache = new Map<string, Promise<Record<string, RawRoutesBuilding> | null>>();
+let crashesPromise: Promise<SyntheticCrashes> | null = null;
 
 function loadRedzones(districtId: number): Promise<SyntheticZone[] | null> {
   const cached = redzonesCache.get(districtId);
@@ -458,6 +461,31 @@ function loadRoutesShard(
   ).catch(() => null);
   routesShardCache.set(key, pending);
   return pending;
+}
+
+type RawCrashes = {
+  meta?: { source?: string; years?: number[]; total?: number };
+  items?: unknown;
+};
+
+/**
+ * Наезды на пешеходов ГИБДД (dtp-stat.ru) — один общий файл на всю Москву,
+ * поэтому грузится и кэшируется один раз за сессию. Файла ещё нет или
+ * браузер не умеет gzip — честный fallback null без падения терминала.
+ */
+function loadPedestrianCrashes(): Promise<SyntheticCrashes> {
+  if (!crashesPromise) {
+    crashesPromise = fetchGzipJson<RawCrashes>(assetUrl("data/pedestrian-crashes.json.gz"))
+      .then((file) => {
+        if (!Array.isArray(file.items) || file.items.length === 0) return null;
+        return {
+          meta: file.meta,
+          items: file.items as NonNullable<SyntheticCrashes>["items"],
+        };
+      })
+      .catch(() => null);
+  }
+  return crashesPromise;
 }
 
 async function loadDistrict(info: DistrictInfo): Promise<DistrictData> {
@@ -695,7 +723,7 @@ function buildDossier(
   context: BuildContext,
   greenNear: GreenNear[] | null,
 ): BuildingDossier {
-  const { row, district, rows, feature, buildings, redzones, routes, penalties } = context;
+  const { row, district, rows, feature, buildings, redzones, routes, penalties, crashes } = context;
   const id = numeric(feature.properties.id) ?? row[0];
   const center: [number, number] = [row[1], row[2]];
   const breakdown = toCompactBreakdown(feature.properties.breakdown);
@@ -726,6 +754,7 @@ function buildDossier(
     redzones,
     routes,
     penalties,
+    crashes,
   });
   return {
     building,
@@ -755,10 +784,11 @@ export async function loadBuildingDossier(id: number): Promise<BuildingDossier> 
   const feature = features.find((item) => item.properties.id === id);
   if (!feature) throw new Error("Контур дома не найден");
   const center: [number, number] = [row[1], row[2]];
-  const [greenNear, redzones, routesShard] = await Promise.all([
+  const [greenNear, redzones, routesShard, crashes] = await Promise.all([
     withTimeout(fetchGreenNear(center, undefined, getCheckGreenArchive()), 6000),
     loadRedzones(districtData.info.id),
     loadRoutesShard(districtData.info.id, id),
+    loadPedestrianCrashes(),
   ]);
   const routes = routesShard?.[String(id)] ?? null;
   const penalties = (routes?.breakdown?.penalties ??
@@ -774,6 +804,7 @@ export async function loadBuildingDossier(id: number): Promise<BuildingDossier> 
       redzones,
       routes,
       penalties,
+      crashes,
     },
     greenNear,
   );

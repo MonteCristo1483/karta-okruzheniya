@@ -8,6 +8,8 @@
 // 03 DETOUR  — коэффициент крюка: пешком по маршруту vs «по прямой».
 // 04 SWARM   — давление человейника и парковки в радиусе 200 м.
 // 05 TIMEBOMB— стройки, промзоны и рельсы в 300 м: метры и азимут.
+// 06 LAST MILE — реальные наезды на пешеходов (ГИБДД / dtp-stat.ru):
+//              250 м от дома, буфер 40 м вдоль пеших маршрутов и стройки.
 
 import type { Geometry } from "geojson";
 import { footprintAreaM2, geometryCenter } from "../geo-utils";
@@ -100,7 +102,12 @@ export type SiteRedzone = {
   kind: "road" | "rail" | "construction" | "industrial";
   lines: [number, number][][];
   distanceM: number;
+  /** Полигон (стройка/промзона) или линия (трасса/ж-д). */
+  polygon: boolean;
 };
+
+/** Наезд на пешехода на генплане: [dxM, dyM, severityWeight]. */
+export type SiteCrash = [number, number, number];
 
 /** Генплан участка: реальная геометрия двора 250×250 м. */
 export type SiteModel = {
@@ -109,6 +116,33 @@ export type SiteModel = {
   redzones: SiteRedzone[];
   /** Пеший маршрут до транспорта, метры от центра. */
   routeLine: [number, number][];
+  /** Реальные наезды на пешеходов в радиусе 140 м, метры от центра. */
+  crashes: SiteCrash[];
+};
+
+/** Слой ГИБДД: [lon, lat, severityWeight, year], сжатый до 5 знаков. */
+export type SyntheticCrash = [number, number, number, number];
+
+export type SyntheticCrashes = {
+  meta?: { source?: string; years?: number[]; total?: number };
+  items: SyntheticCrash[];
+} | null;
+
+/** Безопасность последней мили: наезды на пешеходов и активные стройки. */
+export type PedestrianSafety = {
+  /** Наезды в радиусе 250 м от дома, шт. */
+  crashes250m: number;
+  /** Из них тяжёлые/с погибшими (severityWeight ≥ 2). */
+  severe250m: number;
+  /** Наезды в буфере 40 м вдоль маршрута до школы. */
+  schoolRouteCrashes: number;
+  /** Наезды в буфере 40 м вдоль маршрута до транспорта. */
+  transportRouteCrashes: number;
+  /** Активные стройплощадки (полигоны construction) в радиусе 350 м. */
+  constructionCount350m: number;
+  /** Годы среза ГИБДД и всего точек в слое. */
+  years: [number, number] | null;
+  total: number;
 };
 
 export type SyntheticIndices = {
@@ -119,6 +153,7 @@ export type SyntheticIndices = {
   detour: DetourIndex;
   swarm: SwarmIndex;
   timebomb: TimebombItem[];
+  safety: PedestrianSafety;
   site: SiteModel;
   metrics: { buildings: number; redzones: boolean; routes: boolean };
 };
@@ -163,6 +198,7 @@ export type SyntheticInput = {
   redzones: readonly SyntheticZone[] | null;
   routes: SyntheticRoutes;
   penalties: SyntheticPenalties;
+  crashes: SyntheticCrashes;
 };
 
 // --- Константы -------------------------------------------------------------
@@ -176,11 +212,17 @@ const SUN_TAN = Math.tan(SUN_ELEVATION_DEG * DEG);
 const FACADE_RADIUS_M = 180;
 const SITE_RADIUS_M = 180;
 const SITE_ZONE_RADIUS_M = 200;
+const SITE_AREA_ZONE_RADIUS_M = 250;
 const SWARM_RADIUS_M = 200;
 const CANDIDATE_RADIUS_M = 260;
 const SITE_MAX_FOOTPRINTS = 60;
-const SITE_MAX_REDZONES = 16;
+const SITE_MAX_REDZONES = 24;
 const SITE_MAX_POINTS = 40;
+const CRASH_RADIUS_M = 250;
+const CRASH_SITE_RADIUS_M = 140;
+const CRASH_ROUTE_BUFFER_M = 40;
+const CONSTRUCTION_RADIUS_M = 350;
+const SITE_MAX_CRASHES = 80;
 
 const DIR_ORDER: FacadeDir[] = ["N", "E", "S", "W"];
 const DIR_LABEL: Record<FacadeDir, string> = {
@@ -280,6 +322,27 @@ function closestOnSeg(px: number, py: number, seg: Seg): { d2: number; qx: numbe
   const ex = px - qx;
   const ey = py - qy;
   return { d2: ex * ex + ey * ey, qx, qy };
+}
+
+/** Сегменты пешего маршрута из routes.categories[key].geometry. */
+function routeSegments(
+  routes: SyntheticRoutes,
+  key: string,
+  project: (point: LonLat) => [number, number],
+): Seg[] {
+  const coords = routes?.categories?.[key]?.geometry?.coordinates;
+  if (!Array.isArray(coords) || coords.length < 2) return [];
+  return ringSegments([parseRing(coords)], project);
+}
+
+/** Минимальная дистанция точки до набора сегментов, м. */
+function minDistanceToSegments(px: number, py: number, segments: Seg[]): number {
+  let best = Infinity;
+  for (const seg of segments) {
+    const { d2 } = closestOnSeg(px, py, seg);
+    if (d2 < best) best = d2;
+  }
+  return Math.sqrt(best);
 }
 
 /** Дистанция между двумя наборами контуров + ближайшая точка второго. */
@@ -420,10 +483,55 @@ const ROUTE_META: { key: string; label: string }[] = [
 ];
 
 export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
-  const { center, rings, heightM, targetId, buildings, redzones, routes, penalties } = input;
+  const { center, rings, heightM, targetId, buildings, redzones, routes, penalties, crashes } = input;
   const project = projector(center);
   const targetSegs = ringSegments(rings ?? [], project);
   const sectors = emptySectors();
+
+  // Последняя миля: реальные наезды на пешеходов ГИБДД в 250 м, на генплане
+  // (140 м) и в буфере 40 м вдоль пеших маршрутов до школы и транспорта.
+  const schoolSegments = routeSegments(routes, "schools", project);
+  const transportSegments = routeSegments(routes, "transport", project);
+  const crashItems = crashes && Array.isArray(crashes.items) ? crashes.items : [];
+  let crashes250m = 0;
+  let severe250m = 0;
+  let schoolRouteCrashes = 0;
+  let transportRouteCrashes = 0;
+  const siteCrashes: { dx: number; dy: number; severity: number; dist: number }[] = [];
+
+  for (const item of crashItems) {
+    if (!Array.isArray(item)) continue;
+    const lon = num(item[0]);
+    const lat = num(item[1]);
+    const severity = num(item[2]);
+    if (lon === null || lat === null || severity === null) continue;
+    const [dx, dy] = project([lon, lat]);
+    const dist = Math.hypot(dx, dy);
+    if (dist <= CRASH_RADIUS_M) {
+      crashes250m += 1;
+      if (severity >= 2) severe250m += 1;
+      if (dist <= CRASH_SITE_RADIUS_M) {
+        siteCrashes.push({ dx, dy, severity, dist });
+      }
+    }
+    if (
+      schoolSegments.length &&
+      minDistanceToSegments(dx, dy, schoolSegments) <= CRASH_ROUTE_BUFFER_M
+    ) {
+      schoolRouteCrashes += 1;
+    }
+    if (
+      transportSegments.length &&
+      minDistanceToSegments(dx, dy, transportSegments) <= CRASH_ROUTE_BUFFER_M
+    ) {
+      transportRouteCrashes += 1;
+    }
+  }
+  siteCrashes.sort((a, b) => a.dist - b.dist);
+  const siteCrashMarkers: SiteCrash[] = siteCrashes
+    .slice(0, SITE_MAX_CRASHES)
+    .map((crash) => [round1(crash.dx), round1(crash.dy), crash.severity]);
+  let constructionCount350m = 0;
 
   let residential = 0;
   let total = 0;
@@ -496,11 +604,10 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     }
   }
 
-  // Генплан: линии трасс, ж/д, строек и промзон в радиусе 200 м.
+  // Генплан: линии трасс, ж/д и полигоны строек/промзон в радиусе 250 м.
   const siteRedzones: SiteRedzone[] = [];
   if (redzones) {
     for (const zone of redzones) {
-      if (siteRedzones.length >= SITE_MAX_REDZONES) break;
       const kind = siteZoneKind(zone);
       if (!kind) continue;
       const zoneRings = geometryRings(zone.geometry);
@@ -508,16 +615,31 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
         targetSegs,
         ringSegments(zoneRings, project),
       );
-      if (!nearest || nearest.dist > SITE_ZONE_RADIUS_M) continue;
+      if (!nearest) continue;
+      if (kind === "construction" && nearest.dist <= CONSTRUCTION_RADIUS_M) {
+        constructionCount350m += 1;
+      }
+      const polygon = zone.geometry.type === "Polygon" || zone.geometry.type === "MultiPolygon";
+      const radius = polygon ? SITE_AREA_ZONE_RADIUS_M : SITE_ZONE_RADIUS_M;
+      if (nearest.dist > radius) continue;
       const lines = siteRings(zoneRings, project, 60);
       if (!lines.length) continue;
       siteRedzones.push({
         kind,
         lines,
         distanceM: round1(nearest.dist),
+        polygon,
       });
     }
-    siteRedzones.sort((a, b) => a.distanceM - b.distanceM);
+    // Полигоны строек/промзон важнее линий: сначала они, затем по дистанции.
+    siteRedzones.sort((a, b) =>
+      a.polygon === b.polygon
+        ? a.distanceM - b.distanceM
+        : a.polygon
+          ? -1
+          : 1,
+    );
+    siteRedzones.splice(SITE_MAX_REDZONES);
   }
 
   const facade: FacadeSector[] = DIR_ORDER.map((dir) => {
@@ -733,6 +855,23 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     };
   });
 
+  const crashYears = crashes?.meta?.years;
+  const safety: PedestrianSafety = {
+    crashes250m,
+    severe250m,
+    schoolRouteCrashes,
+    transportRouteCrashes,
+    constructionCount350m,
+    years:
+      Array.isArray(crashYears) &&
+      crashYears.length >= 2 &&
+      Number.isFinite(crashYears[0]) &&
+      Number.isFinite(crashYears[1])
+        ? [crashYears[0], crashYears[1]]
+        : null,
+    total: num(crashes?.meta?.total) ?? crashItems.length,
+  };
+
   return {
     facade,
     bestDir,
@@ -741,11 +880,13 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     detour,
     swarm,
     timebomb,
+    safety,
     site: {
       targetRings: siteRings(rings ?? [], project),
       footprints: siteFootprints,
       redzones: siteRedzones,
       routeLine,
+      crashes: siteCrashMarkers,
     },
     metrics: {
       buildings: total,

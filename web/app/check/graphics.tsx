@@ -972,6 +972,9 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
   const footprints = site.footprints;
   const close = footprints.filter((item) => item.minDistM < 30).length;
   const route = site.routeLine;
+  const constructionZones = site.redzones.filter(
+    (zone) => zone.polygon && zone.kind === "construction",
+  ).length;
   const routePath = route
     .map(([x, y], index) => `${index === 0 ? "M" : "L"} ${planX(x).toFixed(1)} ${planY(y).toFixed(1)}`)
     .join(" ");
@@ -993,7 +996,7 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
       <svg
         viewBox={`0 0 ${PLAN} ${PLAN}`}
         role="img"
-        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и железных дорог, пеший маршрут ${route.length ? "построен" : "нет"}`}
+        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и полигонов строек, ${constructionZones} строек, ${site.crashes.length} наездов на пешеходов, пеший маршрут ${route.length ? "построен" : "нет"}`}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
@@ -1002,6 +1005,16 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
           </clipPath>
           <pattern id={`${uid}-dots`} width="10" height="10" patternUnits="userSpaceOnUse">
             <circle cx="1" cy="1" r="0.7" fill="rgba(17,18,16,0.16)" />
+          </pattern>
+          <pattern
+            id={`${uid}-hatch`}
+            width="7"
+            height="7"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <rect width="7" height="7" fill="rgba(255,196,0,0.30)" />
+            <line x1="0" y1="0" x2="0" y2="7" stroke={RED} strokeWidth="1.3" />
           </pattern>
         </defs>
 
@@ -1036,24 +1049,42 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
             </g>
           ))}
 
-          {/* Трассы, ж/д и стройки: красный штрих по реальной геометрии. */}
-          {site.redzones.map((zone, index) => (
-            <path
-              key={`z${index}`}
-              d={planPath(zone.lines)}
-              fill="none"
-              stroke={RED}
-              strokeWidth={zone.kind === "road" ? 2.2 : 1.6}
-              strokeDasharray={
-                zone.kind === "rail"
-                  ? "2 2"
-                  : zone.kind === "road"
-                    ? "6 2.5"
-                    : "1 3"
-              }
-              opacity={0.85}
-            />
-          ))}
+          {/* Трассы, ж/д и стройки: красный штрих по реальной геометрии.
+              Полигоны строек — жёлто-красная диагональная штриховка. */}
+          {site.redzones.map((zone, index) =>
+            zone.polygon ? (
+              <path
+                key={`z${index}`}
+                d={planPath(zone.lines)}
+                fill={
+                  zone.kind === "construction"
+                    ? `url(#${uid}-hatch)`
+                    : "rgba(255,51,0,0.10)"
+                }
+                stroke={RED}
+                strokeWidth={zone.kind === "construction" ? 1.2 : 1}
+                strokeDasharray={zone.kind === "industrial" ? "3 2" : undefined}
+                fillRule="evenodd"
+                opacity={0.9}
+              />
+            ) : (
+              <path
+                key={`z${index}`}
+                d={planPath(zone.lines)}
+                fill="none"
+                stroke={RED}
+                strokeWidth={zone.kind === "road" ? 2.2 : 1.6}
+                strokeDasharray={
+                  zone.kind === "rail"
+                    ? "2 2"
+                    : zone.kind === "road"
+                      ? "6 2.5"
+                      : "1 3"
+                }
+                opacity={0.85}
+              />
+            ),
+          )}
 
           {/* Соседние корпуса: реальные полигоны, подпись высоты, красная обводка <30 м. */}
           {footprints.map((item, index) => (
@@ -1096,6 +1127,32 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
           ) : (
             <rect x={PLAN_C - 10} y={PLAN_C - 8} width={20} height={16} fill={ACID} stroke={INK} strokeWidth={1.2} />
           )}
+
+          {/* Реальные наезды на пешеходов ГИБДД в радиусе 140 м: ⊗-прицелы. */}
+          {site.crashes.map(([dx, dy, severity], index) => {
+            const x = planX(dx);
+            const y = planY(dy);
+            const r = severity >= 3 ? 4.4 : severity >= 2 ? 3.6 : 3;
+            return (
+              <g key={`cr${index}`}>
+                <circle cx={x} cy={y} r={r + 1.4} fill={PAPER} opacity={0.9} />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={r}
+                  fill={severity >= 3 ? RED : "none"}
+                  stroke={RED}
+                  strokeWidth={1.3}
+                />
+                <path
+                  d={`M ${x - r * 0.62} ${y - r * 0.62} L ${x + r * 0.62} ${y + r * 0.62} M ${x + r * 0.62} ${y - r * 0.62} L ${x - r * 0.62} ${y + r * 0.62}`}
+                  stroke={severity >= 3 ? PAPER : RED}
+                  strokeWidth={1.15}
+                  strokeLinecap="round"
+                />
+              </g>
+            );
+          })}
         </g>
 
         {/* Подписи высоты соседей. */}
@@ -1187,8 +1244,12 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
           <b style={{ color: close ? RED : INK }}>{close}</b>
         </div>
         <div className="truncate">
-          ТРАССЫ / Ж-Д: <b>{site.redzones.length}</b> · ГРАФ ДО ТРАНСПОРТА:{" "}
+          ТРАССЫ / СТРОЙКИ: <b>{site.redzones.length}</b> · ГРАФ ДО ТРАНСПОРТА:{" "}
           <b>{route.length > 1 ? `${Math.round(routeM)} М` : "НЕТ"}</b>
+        </div>
+        <div className="truncate">
+          <span style={{ color: RED }}>⊗ ДТП С ПЕШЕХОДОМ · ГИБДД: <b>{site.crashes.length}</b></span>{" "}
+          · ШТРИХОВКА — СТРОЙКА: <b>{constructionZones}</b>
         </div>
       </div>
     </div>

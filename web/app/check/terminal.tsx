@@ -719,6 +719,79 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
   );
 }
 
+function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
+  const safety = synthetic.safety;
+  const routeCrashes = safety.schoolRouteCrashes + safety.transportRouteCrashes;
+  const years = safety.years ? `${safety.years[0]}–${safety.years[1]}` : "—";
+  const tone = safety.crashes250m === 0 ? "#3E6B00" : safety.crashes250m >= 5 ? RED : INK;
+  return (
+    <SyntheticCard
+      index="06"
+      title="LAST MILE // PEDESTRIAN SAFETY"
+      note={`ГИБДД · ${years}`}
+      className="md:col-span-2"
+    >
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
+        <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
+          {safety.crashes250m}
+        </span>
+        <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+          наездов на пешеходов в 250 м
+        </span>
+        <span
+          className="ml-auto px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
+          style={{
+            fontFamily: MONO,
+            background: safety.crashes250m === 0 ? ACID : tone === RED ? RED : INK,
+            color: safety.crashes250m === 0 ? INK : PAPER,
+          }}
+        >
+          {safety.crashes250m === 0 ? "чисто" : safety.crashes250m >= 5 ? "зона риска" : "наблюдение"}
+        </span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ТЯЖЁЛЫЕ / ПОГИБШИЕ
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: safety.severe250m ? RED : INK }}>
+            {safety.severe250m}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ПУТЬ К ШКОЛЕ · 40 М
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
+            {safety.schoolRouteCrashes}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ПУТЬ К ТРАНСПОРТУ · 40 М
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
+            {safety.transportRouteCrashes}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            СТРОЙКИ В 350 М
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: safety.constructionCount350m ? RED : INK }}>
+            {safety.constructionCount350m}
+          </div>
+        </div>
+      </div>
+      <p className="mt-2.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
+        Реальные наезды ГИБДД (dtp-stat.ru): {safety.total.toLocaleString("ru-RU")} точек за{" "}
+        {years}, {routeCrashes} из них — на пешем маршруте к школе или метро в буфере 40 м.
+        Точки в радиусе 140 м нанесены на генплан.
+      </p>
+    </SyntheticCard>
+  );
+}
+
 // --- Практические ответы героя ---------------------------------------------
 
 function loudestDetour(synthetic: SyntheticIndices | null) {
@@ -864,6 +937,26 @@ function HeroPassport({
                 </div>
               </div>
             </div>
+            {synthetic && (
+              <div
+                className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-[9px] uppercase tracking-[0.06em] md:text-[10px]"
+                style={{ borderColor: HAIR, fontFamily: MONO }}
+              >
+                <span style={{ color: MUTE }}>БЕЗОПАСНОСТЬ ПОСЛЕДНЕЙ МИЛИ (ГИБДД)</span>
+                <span>
+                  ДТП 250 М:{" "}
+                  <b style={{ color: synthetic.safety.crashes250m ? RED : INK }}>
+                    {synthetic.safety.crashes250m}
+                  </b>
+                </span>
+                <span>
+                  МАРШРУТ: <b>{synthetic.safety.schoolRouteCrashes + synthetic.safety.transportRouteCrashes}</b>
+                </span>
+                <span>
+                  СТРОЙКИ 350 М: <b>{synthetic.safety.constructionCount350m}</b>
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="order-3 flex items-start justify-center lg:order-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-end">
@@ -1085,6 +1178,7 @@ function TelemetrySection({
               <DetourCard synthetic={synthetic} />
               <SwarmCard synthetic={synthetic} />
               <TimebombCard synthetic={synthetic} />
+              <PedestrianSafetyCard synthetic={synthetic} />
             </div>
           )}
           <button
@@ -1232,6 +1326,17 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     return Number.isFinite(value) ? roundM(value) : "тихо";
   };
   const parkingNum = (d: BuildingDossier) => d.synthetic?.swarm.pressure ?? null;
+  const crashRadiusNum = (d: BuildingDossier) => d.synthetic?.safety.crashes250m ?? null;
+  const crashRouteNum = (d: BuildingDossier) => {
+    const safety = d.synthetic?.safety;
+    return safety ? safety.schoolRouteCrashes + safety.transportRouteCrashes : null;
+  };
+  const crashMain = (d: BuildingDossier) => {
+    const radius = crashRadiusNum(d);
+    const route = crashRouteNum(d);
+    if (radius === null) return "—";
+    return `${radius} / ${route ?? 0}`;
+  };
   const pathA = detourRatio(a);
   const pathB = detourRatio(b);
 
@@ -1301,6 +1406,17 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
       aSub: Number.isFinite(quietNum(a) ?? Infinity) ? "до трассы" : "шумных трасс нет",
       bSub: Number.isFinite(quietNum(b) ?? Infinity) ? "до трассы" : "шумных трасс нет",
       better: "high",
+    },
+    {
+      key: "crash",
+      label: "ДТП с пешеходами (250 м / маршрут)",
+      aNum: crashRadiusNum(a),
+      bNum: crashRadiusNum(b),
+      aMain: crashMain(a),
+      bMain: crashMain(b),
+      aSub: "250 м / на маршруте",
+      bSub: "250 м / на маршруте",
+      better: "low",
     },
   ];
 }
@@ -1457,7 +1573,7 @@ function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
           className="text-[9px] uppercase tracking-[0.1em]"
           style={{ fontFamily: MONO, color: MUTE }}
         >
-          6 ключевых строк · перетягивание
+          7 ключевых параметров · перетягивание
         </span>
         <span
           className="text-[9px] uppercase tracking-[0.1em]"
@@ -1888,6 +2004,7 @@ export default function TerminalPage() {
             </span>
             <Link
               href="/map"
+              prefetch={false}
               className="border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
@@ -2156,7 +2273,7 @@ export default function TerminalPage() {
               >
                 Сбросить демо-лимит
               </button>
-              <Link href="/map" className="underline">
+              <Link href="/map" prefetch={false} className="underline">
                 3D-карта ↗
               </Link>
             </div>
