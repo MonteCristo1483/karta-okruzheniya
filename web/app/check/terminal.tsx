@@ -52,6 +52,7 @@ import {
   SolarCrossSectionSVG,
   VsTugOfWarSVG,
 } from "./graphics";
+import { exportDossierPosterPNG } from "./poster-export";
 import type {
   FacadeDir,
   FacadeSector,
@@ -69,6 +70,10 @@ const HAIR = "rgba(17,18,16,0.14)";
 const SOFT_INK = "#43423C";
 
 const SCAN_KEY = "check-demo-scans";
+// Pro Pass: ключ-промокод разблокирует 20 проверок в этом браузере.
+const PRO_KEY = "check-pro-pass";
+const PRO_KEY_VALUE = "PRO PASS (20 ПРОВЕРОК АКТИВИРОВАНО)";
+const PRO_ACCESS_CODES = ["MARATHON", "PRO2026", "CONSILI"];
 
 // Выбранный дом всегда в адресной строке (?b=<id>): такую ссылку можно
 // скинуть другу — она откроет терминал сразу на этом доме.
@@ -824,6 +829,20 @@ function HeroPassport({
   targetFloor: number | null;
   onFloorChange: (floor: number | null) => void;
 }) {
+  const [posterBusy, setPosterBusy] = useState(false);
+  const [posterError, setPosterError] = useState<string | null>(null);
+  const downloadPoster = useCallback(async () => {
+    setPosterBusy(true);
+    setPosterError(null);
+    try {
+      await exportDossierPosterPNG(dossier, targetFloor);
+    } catch (err: unknown) {
+      setPosterError(err instanceof Error ? err.message : "Не удалось собрать PNG-досье");
+    } finally {
+      setPosterBusy(false);
+    }
+  }, [dossier, targetFloor]);
+
   const building = dossier.building;
   const silhouette = silhouetteOf(building);
   const chip = scoreChipStyle(building.index);
@@ -937,6 +956,30 @@ function HeroPassport({
                 </div>
               </div>
             </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3" style={{ borderColor: HAIR }}>
+              <button
+                type="button"
+                onClick={() => void downloadPoster()}
+                disabled={posterBusy}
+                className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] disabled:opacity-60"
+                style={{ background: INK, color: ACID, fontFamily: MONO }}
+              >
+                {posterBusy
+                  ? "РИСУЮ ПЛАКАТ…"
+                  : "СКАЧАТЬ PNG-ДОСЬЕ (TELEGRAM 1080×1350)"}
+              </button>
+              <span
+                className="text-[8px] uppercase leading-relaxed tracking-[0.08em]"
+                style={{ fontFamily: MONO, color: MUTE }}
+              >
+                БЕСПЛАТНО · ССЫЛКА-ВОДЯНОЙ ЗНАК В КАЖДОЙ КАРТОЧКЕ
+              </span>
+            </div>
+            {posterError && (
+              <p className="mt-2 text-[11px]" style={{ color: RED, fontFamily: MONO }}>
+                {posterError}
+              </p>
+            )}
             {synthetic && (
               <div
                 className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-[9px] uppercase tracking-[0.06em] md:text-[10px]"
@@ -1643,11 +1686,16 @@ function PaywallModal({
   reason,
   onClose,
   onPay,
+  onActivate,
 }: {
   reason: PaywallReason;
   onClose: () => void;
   onPay: () => void;
+  onActivate: () => void;
 }) {
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState(false);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -1655,6 +1703,17 @@ function PaywallModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const submitCode = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    const normalized = code.trim().toUpperCase();
+    if (PRO_ACCESS_CODES.includes(normalized)) {
+      setCodeError(false);
+      onActivate();
+    } else {
+      setCodeError(true);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: "rgba(17,18,16,0.78)" }}>
@@ -1706,7 +1765,45 @@ function PaywallModal({
             </li>
           ))}
         </ul>
-        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+
+        <form onSubmit={submitCode} className="mt-5 border-y py-4" style={{ borderColor: "#33332F" }}>
+          <label
+            htmlFor="pro-access-code"
+            className="text-[9px] uppercase tracking-[0.14em]"
+            style={{ fontFamily: MONO, color: "#B9B6AD" }}
+          >
+            ВВЕСТИ КЛЮЧ ДОСТУПА
+          </label>
+          <div className="mt-2 flex gap-2">
+            <input
+              id="pro-access-code"
+              value={code}
+              onChange={(event) => {
+                setCode(event.target.value);
+                setCodeError(false);
+              }}
+              aria-label="Ввести ключ доступа"
+              placeholder="MARATHON · PRO2026 · CONSILI"
+              autoComplete="off"
+              className="min-w-0 flex-1 border bg-transparent px-3 py-2.5 text-[13px] uppercase outline-none"
+              style={{ borderColor: codeError ? RED : "#4A4A45", color: PAPER, fontFamily: MONO }}
+            />
+            <button
+              type="submit"
+              className="border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
+              style={{ borderColor: ACID, color: ACID, fontFamily: MONO }}
+            >
+              Войти
+            </button>
+          </div>
+          {codeError && (
+            <p className="mt-2 text-[10px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: RED }}>
+              Ключ не подошёл. Проверьте код или активируйте демо-доступ.
+            </p>
+          )}
+        </form>
+
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
             onClick={onPay}
@@ -1717,15 +1814,25 @@ function PaywallModal({
           </button>
           <button
             type="button"
+            onClick={onActivate}
+            className="border px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em]"
+            style={{ borderColor: ACID, color: ACID, fontFamily: MONO }}
+          >
+            Активировать демо-PRO
+          </button>
+        </div>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
             onClick={onClose}
-            className="border px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em]"
+            className="flex-1 border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
             style={{ borderColor: "#4A4A45", color: "#DAD7CE", fontFamily: MONO }}
           >
             Вернуться в демо
           </button>
         </div>
         <p className="mt-3 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: "#7F7C74" }}>
-          MVP: оплата не подключена · лимит сбрасывается в футере
+          MVP: оплата не подключена · ключи MARATHON / PRO2026 / CONSILI
         </p>
       </div>
     </div>
@@ -1738,6 +1845,7 @@ export default function TerminalPage() {
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [used, setUsed] = useState(0);
+  const [pro, setPro] = useState(false);
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1766,6 +1874,8 @@ export default function TerminalPage() {
       const safe = Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
       usedRef.current = safe;
       setUsed(safe);
+      const proRaw = window.localStorage.getItem(PRO_KEY);
+      setPro(proRaw === PRO_KEY_VALUE || proRaw === "1");
     } catch {
       usedRef.current = 0;
     }
@@ -1799,12 +1909,23 @@ export default function TerminalPage() {
     setUsed(0);
     setApprovedPair(null);
     setPaywall(null);
-    setNotice("Демо-лимит сброшен: снова 2 бесплатные проверки.");
+    setNotice("Счётчик проверок сброшен.");
     try {
       window.localStorage.removeItem(SCAN_KEY);
     } catch {
       // ignore
     }
+  }, []);
+
+  const activatePro = useCallback(() => {
+    setPro(true);
+    try {
+      window.localStorage.setItem(PRO_KEY, PRO_KEY_VALUE);
+    } catch {
+      // приватный режим — Pro Pass живёт только в памяти
+    }
+    setPaywall(null);
+    setNotice(`PRO PASS активирован: ${PRO_SCAN_COUNT} проверок доступно.`);
   }, []);
 
   const results = useMemo(() => searchAddresses(entries, query, 8), [entries, query]);
@@ -1815,11 +1936,13 @@ export default function TerminalPage() {
     return `${left}:${right}`;
   };
 
+  const scanLimit = pro ? PRO_SCAN_COUNT : FREE_SCAN_LIMIT;
+
   const pickSingle = useCallback(
     async (id: number, countScan = true) => {
       setQuery("");
       setError(null);
-      if (countScan && usedRef.current >= FREE_SCAN_LIMIT) {
+      if (countScan && usedRef.current >= scanLimit) {
         setPaywall("scan");
         return;
       }
@@ -1842,7 +1965,7 @@ export default function TerminalPage() {
         if (seq === singleSeq.current) setSingleLoading(false);
       }
     },
-    [bumpUsed],
+    [bumpUsed, scanLimit],
   );
 
   // Прямая ссылка ?b=<id> или ?building=<id> открывает дом при маунте.
@@ -1898,13 +2021,13 @@ export default function TerminalPage() {
     const key = pairKey(slideA, slideB);
     if (lastPairRef.current === key) return;
     lastPairRef.current = key;
-    if (usedRef.current >= FREE_SCAN_LIMIT) {
+    if (usedRef.current >= scanLimit) {
       setPaywall("compare");
       return;
     }
     bumpUsed();
     setApprovedPair(key);
-  }, [mode, slideA, slideB, bumpUsed, used]);
+  }, [mode, slideA, slideB, bumpUsed, used, scanLimit]);
 
   const openReport = useCallback(() => {
     if (!single) return;
@@ -1930,7 +2053,7 @@ export default function TerminalPage() {
   const compareId = mode === "vs" && slideA && slideB ? pairKey(slideA, slideB) : null;
   const compareApproved = compareId !== null && approvedPair === compareId;
 
-  const remaining = Math.max(0, FREE_SCAN_LIMIT - used);
+  const remaining = Math.max(0, scanLimit - used);
   const presetList = useMemo(
     () =>
       PRESET_IDS.map((preset) => ({
@@ -2000,7 +2123,7 @@ export default function TerminalPage() {
                 fontFamily: MONO,
               }}
             >
-              {remaining}/{FREE_SCAN_LIMIT} FREE
+              {remaining}/{scanLimit} {pro ? "PRO" : "FREE"}
             </span>
             <Link
               href="/map"
@@ -2259,7 +2382,7 @@ export default function TerminalPage() {
           >
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <span>
-                MVP // ПРОВЕРЕНО {used}/{FREE_SCAN_LIMIT}
+                MVP // ПРОВЕРЕНО {used}/{scanLimit} {pro ? "· PRO PASS" : ""}
               </span>
               <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : "…"}</span>
               <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>
@@ -2289,6 +2412,7 @@ export default function TerminalPage() {
         <PaywallModal
           reason={paywall}
           onClose={() => setPaywall(null)}
+          onActivate={activatePro}
           onPay={() => {
             setPaywall(null);
             setNotice("MVP: оплата ещё не подключена — это витрина Pro Pass. Демо-лимит можно сбросить в футере.");
