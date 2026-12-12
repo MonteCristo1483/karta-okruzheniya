@@ -30,26 +30,29 @@ import {
   PRESET_IDS,
   PRO_PRICE_RUB,
   PRO_SCAN_COUNT,
-  adCrossCheck,
   compareDossiers,
   loadBuildingDossier,
   loadSearchEntries,
+  normCrossCheck,
+  parseSearchQuery,
   searchAddresses,
   searchEntryById,
   siteChecks,
 } from "./data-loader";
 import type {
-  AdTag,
   BuildingDossier,
+  NormTag,
   SearchEntry,
 } from "./data-loader";
 import {
   CourtyardMatrixSVG,
   DetourVisualSVG,
   SectorRadarSVG,
+  SitePlanSVG,
   SolarCrossSectionSVG,
   VsTugOfWarSVG,
 } from "./graphics";
+import { exportDossierPosterPNG } from "./poster-export";
 import type {
   FacadeDir,
   FacadeSector,
@@ -67,6 +70,10 @@ const HAIR = "rgba(17,18,16,0.14)";
 const SOFT_INK = "#43423C";
 
 const SCAN_KEY = "check-demo-scans";
+// Pro Pass: ключ-промокод разблокирует 20 проверок в этом браузере.
+const PRO_KEY = "check-pro-pass";
+const PRO_KEY_VALUE = "PRO PASS (20 ПРОВЕРОК АКТИВИРОВАНО)";
+const PRO_ACCESS_CODES = ["MARATHON", "PRO2026", "CONSILI"];
 
 // Выбранный дом всегда в адресной строке (?b=<id>): такую ссылку можно
 // скинуть другу — она откроет терминал сразу на этом доме.
@@ -124,7 +131,7 @@ function scoreChipStyle(score: number | null): { background: string; color: stri
   return { background: RED, color: PAPER };
 }
 
-function tagStyle(tag: AdTag): { background: string; color: string; border: string } {
+function tagStyle(tag: NormTag): { background: string; color: string; border: string } {
   if (tag === "VERIFIED") return { background: ACID, color: INK, border: INK };
   if (tag === "CRITICAL") return { background: RED, color: PAPER, border: RED };
   return { background: INK, color: PAPER, border: INK };
@@ -183,7 +190,7 @@ function SectionHead({
   );
 }
 
-function Tag({ tag }: { tag: AdTag }) {
+function Tag({ tag }: { tag: NormTag }) {
   const style = tagStyle(tag);
   return (
     <span
@@ -360,6 +367,88 @@ function GraphicCard({
   );
 }
 
+function FloorStepper({
+  floors,
+  value,
+  onChange,
+  compact = false,
+}: {
+  floors: number;
+  value: number | null;
+  onChange: (floor: number | null) => void;
+  compact?: boolean;
+}) {
+  const limit = Math.max(1, Math.round(floors));
+  const current = value === null ? null : Math.max(1, Math.min(limit, Math.round(value)));
+  const set = (next: number) => onChange(Math.max(1, Math.min(limit, next)));
+  const quick = [2, 5, 10, 16].filter((floor) => floor <= limit);
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 border px-2.5 py-2 ${
+        compact ? "text-[9px]" : "text-[10px]"
+      }`}
+      style={{ borderColor: HAIR, background: "rgba(17,18,16,0.035)", fontFamily: MONO }}
+    >
+      <span className="font-semibold uppercase tracking-[0.08em]">ЭТАЖ КВАРТИРЫ:</span>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Этаж ниже"
+          onClick={() => set((current ?? 1) - 1)}
+          className="border px-1.5 py-0.5 font-semibold hover:bg-[#111210] hover:text-[#F3F1EC]"
+          style={{ borderColor: INK }}
+        >
+          [ − ]
+        </button>
+        <span className="min-w-[74px] text-center text-[12px] font-semibold" style={{ color: current === null ? MUTE : INK }}>
+          {current === null ? "—" : current} ЭТ. ИЗ {limit}
+        </span>
+        <button
+          type="button"
+          aria-label="Этаж выше"
+          onClick={() => set((current ?? 0) + 1)}
+          className="border px-1.5 py-0.5 font-semibold hover:bg-[#111210] hover:text-[#F3F1EC]"
+          style={{ borderColor: INK }}
+        >
+          [ + ]
+        </button>
+        {current !== null && (
+          <button
+            type="button"
+            onClick={() => onChange(null)}
+            className="px-1 uppercase tracking-[0.06em] underline"
+            style={{ color: MUTE }}
+          >
+            Сброс
+          </button>
+        )}
+      </div>
+      {quick.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="uppercase tracking-[0.06em]" style={{ color: MUTE }}>
+            Быстро:
+          </span>
+          {quick.map((floor) => (
+            <button
+              key={floor}
+              type="button"
+              onClick={() => set(floor)}
+              className="border px-1.5 py-0.5 font-semibold uppercase"
+              style={{
+                borderColor: current === floor ? INK : HAIR,
+                background: current === floor ? ACID : "transparent",
+                color: INK,
+              }}
+            >
+              {floor} эт
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
   const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir) ?? null;
   const worst = synthetic.facade.find((sector) => sector.dir === synthetic.worstDir) ?? null;
@@ -487,7 +576,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
 function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const detour = synthetic.detour;
   return (
-    <SyntheticCard index="03" title="DETOUR // HOOK INDEX" note="ПРЯМАЯ VS ПЕШКОМ">
+    <SyntheticCard index="03" title="DETOUR // HOOK INDEX" note="ГЕОМЕТРИЯ VS ГРАФ">
       {detour.rows.length === 0 ? (
         <p className="text-[12px] leading-snug" style={{ color: MUTE }}>
           Маршруты для этого дома не рассчитаны — коэффициент крюка недоступен.
@@ -515,7 +604,7 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
                   </span>
                 </div>
                 <div className="text-[10px] uppercase tracking-[0.03em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  по воздуху {Math.round(row.straightM)} м → пешком {Math.round(row.walkM)} м · {Math.round(row.minutes)} мин
+                  геометрическая прямая {Math.round(row.straightM)} м → граф {Math.round(row.walkM)} м · {Math.round(row.minutes)} мин
                 </div>
               </div>
             ))}
@@ -635,6 +724,79 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
   );
 }
 
+function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
+  const safety = synthetic.safety;
+  const routeCrashes = safety.schoolRouteCrashes + safety.transportRouteCrashes;
+  const years = safety.years ? `${safety.years[0]}–${safety.years[1]}` : "—";
+  const tone = safety.crashes250m === 0 ? "#3E6B00" : safety.crashes250m >= 5 ? RED : INK;
+  return (
+    <SyntheticCard
+      index="06"
+      title="LAST MILE // PEDESTRIAN SAFETY"
+      note={`ГИБДД · ${years}`}
+      className="md:col-span-2"
+    >
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
+        <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
+          {safety.crashes250m}
+        </span>
+        <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+          наездов на пешеходов в 250 м
+        </span>
+        <span
+          className="ml-auto px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
+          style={{
+            fontFamily: MONO,
+            background: safety.crashes250m === 0 ? ACID : tone === RED ? RED : INK,
+            color: safety.crashes250m === 0 ? INK : PAPER,
+          }}
+        >
+          {safety.crashes250m === 0 ? "чисто" : safety.crashes250m >= 5 ? "зона риска" : "наблюдение"}
+        </span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ТЯЖЁЛЫЕ / ПОГИБШИЕ
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: safety.severe250m ? RED : INK }}>
+            {safety.severe250m}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ПУТЬ К ШКОЛЕ · 40 М
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
+            {safety.schoolRouteCrashes}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            ПУТЬ К ТРАНСПОРТУ · 40 М
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
+            {safety.transportRouteCrashes}
+          </div>
+        </div>
+        <div>
+          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+            СТРОЙКИ В 350 М
+          </div>
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: safety.constructionCount350m ? RED : INK }}>
+            {safety.constructionCount350m}
+          </div>
+        </div>
+      </div>
+      <p className="mt-2.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
+        Реальные наезды ГИБДД (dtp-stat.ru): {safety.total.toLocaleString("ru-RU")} точек за{" "}
+        {years}, {routeCrashes} из них — на пешем маршруте к школе или метро в буфере 40 м.
+        Точки в радиусе 140 м нанесены на генплан.
+      </p>
+    </SyntheticCard>
+  );
+}
+
 // --- Практические ответы героя ---------------------------------------------
 
 function loudestDetour(synthetic: SyntheticIndices | null) {
@@ -652,40 +814,76 @@ function nearestNoisy(synthetic: SyntheticIndices | null): number | null {
   return min;
 }
 
-function humanTag(tag: AdTag): string {
-  if (tag === "CRITICAL") return "ПРОТИВОРЕЧИТ ОБЪЯВЛЕНИЮ";
+function humanTag(tag: NormTag): string {
+  if (tag === "CRITICAL") return "ОТКЛОНЕНИЕ ОТ НОРМАТИВА";
   if (tag === "WARNING") return "ТРЕБУЕТ ПРОВЕРКИ";
-  return "ПОДТВЕРЖДЕНО";
+  return "В ПРЕДЕЛАХ НОРМАТИВА";
 }
 
-function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
+function HeroPassport({
+  dossier,
+  targetFloor,
+  onFloorChange,
+}: {
+  dossier: BuildingDossier;
+  targetFloor: number | null;
+  onFloorChange: (floor: number | null) => void;
+}) {
+  const [posterBusy, setPosterBusy] = useState(false);
+  const [posterError, setPosterError] = useState<string | null>(null);
+  const downloadPoster = useCallback(async () => {
+    setPosterBusy(true);
+    setPosterError(null);
+    try {
+      await exportDossierPosterPNG(dossier, targetFloor);
+    } catch (err: unknown) {
+      setPosterError(err instanceof Error ? err.message : "Не удалось собрать PNG-досье");
+    } finally {
+      setPosterBusy(false);
+    }
+  }, [dossier, targetFloor]);
+
   const building = dossier.building;
   const silhouette = silhouetteOf(building);
   const chip = scoreChipStyle(building.index);
   const synthetic = dossier.synthetic;
   const percentile = dossier.overallPercentile;
+  // Степпер не должен упираться в «3 эт. из 3», когда OSM даёт высоту
+  // стилобата (9 м), — держим минимум 16 этажей и выбранный этаж.
+  const stepperFloors = Math.max(
+    silhouette.floors,
+    synthetic?.solar.buildingFloors ?? 0,
+    targetFloor ?? 0,
+    16,
+  );
 
   const instruments = synthetic ? (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <GraphicCard index="01" title="360° РАДАР ОКОН" note="N · E · S · W">
+    <div className="grid gap-3 md:grid-cols-2">
+      <GraphicCard index="01" title="ГЕНПЛАН УЧАСТКА 250×250 М" note="МЕТРЫ · СЕВЕР ВВЕРХ">
+        <SitePlanSVG site={synthetic.site} />
+      </GraphicCard>
+      <GraphicCard index="02" title="РАДАР СЕКТОРОВ 360°" note="N · E · S · W">
         <SectorRadarSVG synthetic={synthetic} footprint={building.footprint ?? null} />
       </GraphicCard>
-      <GraphicCard index="02" title="РАЗРЕЗ СОЛНЦА И ЭТАЖЕЙ" note="МОСКВА · 19°">
-        <SolarCrossSectionSVG synthetic={synthetic} />
+      <GraphicCard index="03" title="РАЗРЕЗ СОЛНЦА И ЭТАЖЕЙ" note="МОСКВА · 19°">
+        <div className="mb-2">
+          <FloorStepper
+            floors={stepperFloors}
+            value={targetFloor}
+            onChange={onFloorChange}
+            compact
+          />
+        </div>
+        <SolarCrossSectionSVG synthetic={synthetic} targetFloor={targetFloor} />
       </GraphicCard>
-      <GraphicCard
-        index="03"
-        title="МАТРИЦА ДВОРА И ПАРКОВКИ"
-        note="200 М"
-        className="sm:col-span-2 xl:col-span-1"
-      >
+      <GraphicCard index="04" title="МАТРИЦА ДВОРА И ПЕШЕГО ГРАФА" note="200 М">
         <CourtyardMatrixSVG swarm={synthetic.swarm} />
         <div className="mt-2 border-t pt-2" style={{ borderColor: HAIR }}>
           <div
             className="text-[8px] uppercase tracking-[0.08em]"
             style={{ fontFamily: MONO, color: MUTE }}
           >
-            КРЮК ПЕШКОМ · ПРЯМАЯ VS ОБХОД
+            ГЕОМЕТРИЧЕСКАЯ ПРЯМАЯ VS ФАКТИЧЕСКИЙ ГРАФ
           </div>
           <DetourVisualSVG detour={synthetic.detour} />
         </div>
@@ -716,6 +914,13 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
             >
               {dossier.districtName} · {building.year ?? "ГОД НЕ УКАЗАН"} · {silhouette.floors} ЭТАЖЕЙ ·{" "}
               {silhouette.heightSource === "data" ? `${Math.round(silhouette.meters)} М` : "ВЫСОТА — ОЦЕНКА"}
+            </div>
+            <div className="mt-3">
+              <FloorStepper
+                floors={stepperFloors}
+                value={targetFloor}
+                onChange={onFloorChange}
+              />
             </div>
             <div className="mt-4 flex items-end justify-between gap-4">
               <div className="min-w-0">
@@ -751,6 +956,50 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
                 </div>
               </div>
             </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3" style={{ borderColor: HAIR }}>
+              <button
+                type="button"
+                onClick={() => void downloadPoster()}
+                disabled={posterBusy}
+                className="px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.12em] disabled:opacity-60"
+                style={{ background: INK, color: ACID, fontFamily: MONO }}
+              >
+                {posterBusy
+                  ? "РИСУЮ ПЛАКАТ…"
+                  : "СКАЧАТЬ PNG-ДОСЬЕ (TELEGRAM 1080×1350)"}
+              </button>
+              <span
+                className="text-[8px] uppercase leading-relaxed tracking-[0.08em]"
+                style={{ fontFamily: MONO, color: MUTE }}
+              >
+                БЕСПЛАТНО · ССЫЛКА-ВОДЯНОЙ ЗНАК В КАЖДОЙ КАРТОЧКЕ
+              </span>
+            </div>
+            {posterError && (
+              <p className="mt-2 text-[11px]" style={{ color: RED, fontFamily: MONO }}>
+                {posterError}
+              </p>
+            )}
+            {synthetic && (
+              <div
+                className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t pt-2 text-[9px] uppercase tracking-[0.06em] md:text-[10px]"
+                style={{ borderColor: HAIR, fontFamily: MONO }}
+              >
+                <span style={{ color: MUTE }}>БЕЗОПАСНОСТЬ ПОСЛЕДНЕЙ МИЛИ (ГИБДД)</span>
+                <span>
+                  ДТП 250 М:{" "}
+                  <b style={{ color: synthetic.safety.crashes250m ? RED : INK }}>
+                    {synthetic.safety.crashes250m}
+                  </b>
+                </span>
+                <span>
+                  МАРШРУТ: <b>{synthetic.safety.schoolRouteCrashes + synthetic.safety.transportRouteCrashes}</b>
+                </span>
+                <span>
+                  СТРОЙКИ 350 М: <b>{synthetic.safety.constructionCount350m}</b>
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="order-3 flex items-start justify-center lg:order-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:justify-end">
@@ -791,25 +1040,25 @@ function HeroPassport({ dossier }: { dossier: BuildingDossier }) {
 const RISK_TITLE: Record<string, string> = {
   transport: "Шумная трасса у окон",
   industry: "Промзона рядом с домом",
-  access: "Метро только по прямой",
-  green: "Парк — только на словах",
+  access: "Пеший обход длиннее прямой",
+  green: "Парк за пределами норматива",
   home: "Старая серия без ремонта",
   density: "Плотный двор и парковка",
-  wind: "Выбросы несёт ветром",
+  wind: "Выбросы приносят на фасад",
 };
 
 function RisksSection({ dossier }: { dossier: BuildingDossier }) {
-  const ads = adCrossCheck(dossier.building);
+  const norms = normCrossCheck(dossier.building);
   const checks = siteChecks(dossier);
-  const rank: Record<AdTag, number> = { CRITICAL: 0, WARNING: 1, VERIFIED: 2 };
-  const top = [...ads].sort((x, y) => rank[x.tag] - rank[y.tag]).slice(0, 3);
+  const rank: Record<NormTag, number> = { CRITICAL: 0, WARNING: 1, VERIFIED: 2 };
+  const top = [...norms].sort((x, y) => rank[x.tag] - rank[y.tag]).slice(0, 3);
 
   return (
     <section className="mt-14 md:mt-20">
       <SectionHead
         index="02 //"
-        title="Что скрывает риелтор"
-        note="ТОП-3 НАХОДКИ · ЗАМЕР ПО ГЕОДАННЫМ"
+        title="Факторы среды и отклонения от норматива"
+        note="SPATIAL // ANOMALIES & NORMS · ТОП-3 · ЗАМЕР VS НОРМАТИВ"
       />
       <div className="mt-6 space-y-3">
         {top.map((row) => {
@@ -851,6 +1100,12 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
                 >
                   {row.value === null ? "НЕТ ЗАМЕРА" : `ЗАМЕР ${row.value.toFixed(2)}`}
                 </span>
+              </div>
+              <div className="mt-1.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
+                <span className="uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
+                  Городской ориентир / норматив:
+                </span>{" "}
+                {row.claim}
               </div>
               <div className="mt-2 flex items-center gap-3">
                 <div
@@ -966,6 +1221,7 @@ function TelemetrySection({
               <DetourCard synthetic={synthetic} />
               <SwarmCard synthetic={synthetic} />
               <TimebombCard synthetic={synthetic} />
+              <PedestrianSafetyCard synthetic={synthetic} />
             </div>
           )}
           <button
@@ -1113,6 +1369,17 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     return Number.isFinite(value) ? roundM(value) : "тихо";
   };
   const parkingNum = (d: BuildingDossier) => d.synthetic?.swarm.pressure ?? null;
+  const crashRadiusNum = (d: BuildingDossier) => d.synthetic?.safety.crashes250m ?? null;
+  const crashRouteNum = (d: BuildingDossier) => {
+    const safety = d.synthetic?.safety;
+    return safety ? safety.schoolRouteCrashes + safety.transportRouteCrashes : null;
+  };
+  const crashMain = (d: BuildingDossier) => {
+    const radius = crashRadiusNum(d);
+    const route = crashRouteNum(d);
+    if (radius === null) return "—";
+    return `${radius} / ${route ?? 0}`;
+  };
   const pathA = detourRatio(a);
   const pathB = detourRatio(b);
 
@@ -1182,6 +1449,17 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
       aSub: Number.isFinite(quietNum(a) ?? Infinity) ? "до трассы" : "шумных трасс нет",
       bSub: Number.isFinite(quietNum(b) ?? Infinity) ? "до трассы" : "шумных трасс нет",
       better: "high",
+    },
+    {
+      key: "crash",
+      label: "ДТП с пешеходами (250 м / маршрут)",
+      aNum: crashRadiusNum(a),
+      bNum: crashRadiusNum(b),
+      aMain: crashMain(a),
+      bMain: crashMain(b),
+      aSub: "250 м / на маршруте",
+      bSub: "250 м / на маршруте",
+      better: "low",
     },
   ];
 }
@@ -1338,7 +1616,7 @@ function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
           className="text-[9px] uppercase tracking-[0.1em]"
           style={{ fontFamily: MONO, color: MUTE }}
         >
-          6 ключевых строк · перетягивание
+          7 ключевых параметров · перетягивание
         </span>
         <span
           className="text-[9px] uppercase tracking-[0.1em]"
@@ -1408,11 +1686,16 @@ function PaywallModal({
   reason,
   onClose,
   onPay,
+  onActivate,
 }: {
   reason: PaywallReason;
   onClose: () => void;
   onPay: () => void;
+  onActivate: () => void;
 }) {
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState(false);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -1420,6 +1703,17 @@ function PaywallModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const submitCode = (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    const normalized = code.trim().toUpperCase();
+    if (PRO_ACCESS_CODES.includes(normalized)) {
+      setCodeError(false);
+      onActivate();
+    } else {
+      setCodeError(true);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: "rgba(17,18,16,0.78)" }}>
@@ -1471,7 +1765,45 @@ function PaywallModal({
             </li>
           ))}
         </ul>
-        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+
+        <form onSubmit={submitCode} className="mt-5 border-y py-4" style={{ borderColor: "#33332F" }}>
+          <label
+            htmlFor="pro-access-code"
+            className="text-[9px] uppercase tracking-[0.14em]"
+            style={{ fontFamily: MONO, color: "#B9B6AD" }}
+          >
+            ВВЕСТИ КЛЮЧ ДОСТУПА
+          </label>
+          <div className="mt-2 flex gap-2">
+            <input
+              id="pro-access-code"
+              value={code}
+              onChange={(event) => {
+                setCode(event.target.value);
+                setCodeError(false);
+              }}
+              aria-label="Ввести ключ доступа"
+              placeholder="MARATHON · PRO2026 · CONSILI"
+              autoComplete="off"
+              className="min-w-0 flex-1 border bg-transparent px-3 py-2.5 text-[13px] uppercase outline-none"
+              style={{ borderColor: codeError ? RED : "#4A4A45", color: PAPER, fontFamily: MONO }}
+            />
+            <button
+              type="submit"
+              className="border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
+              style={{ borderColor: ACID, color: ACID, fontFamily: MONO }}
+            >
+              Войти
+            </button>
+          </div>
+          {codeError && (
+            <p className="mt-2 text-[10px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: RED }}>
+              Ключ не подошёл. Проверьте код или активируйте демо-доступ.
+            </p>
+          )}
+        </form>
+
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <button
             type="button"
             onClick={onPay}
@@ -1482,15 +1814,25 @@ function PaywallModal({
           </button>
           <button
             type="button"
+            onClick={onActivate}
+            className="border px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em]"
+            style={{ borderColor: ACID, color: ACID, fontFamily: MONO }}
+          >
+            Активировать демо-PRO
+          </button>
+        </div>
+        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
             onClick={onClose}
-            className="border px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em]"
+            className="flex-1 border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
             style={{ borderColor: "#4A4A45", color: "#DAD7CE", fontFamily: MONO }}
           >
             Вернуться в демо
           </button>
         </div>
         <p className="mt-3 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: "#7F7C74" }}>
-          MVP: оплата не подключена · лимит сбрасывается в футере
+          MVP: оплата не подключена · ключи MARATHON / PRO2026 / CONSILI
         </p>
       </div>
     </div>
@@ -1503,6 +1845,7 @@ export default function TerminalPage() {
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [used, setUsed] = useState(0);
+  const [pro, setPro] = useState(false);
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1516,6 +1859,7 @@ export default function TerminalPage() {
   const [reportOpen, setReportOpen] = useState(false);
   const [showTelemetry, setShowTelemetry] = useState(false);
   const [showFactors, setShowFactors] = useState(false);
+  const [targetFloor, setTargetFloor] = useState<number | null>(null);
 
   const usedRef = useRef(0);
   const lastPairRef = useRef<string | null>(null);
@@ -1530,6 +1874,8 @@ export default function TerminalPage() {
       const safe = Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
       usedRef.current = safe;
       setUsed(safe);
+      const proRaw = window.localStorage.getItem(PRO_KEY);
+      setPro(proRaw === PRO_KEY_VALUE || proRaw === "1");
     } catch {
       usedRef.current = 0;
     }
@@ -1563,12 +1909,23 @@ export default function TerminalPage() {
     setUsed(0);
     setApprovedPair(null);
     setPaywall(null);
-    setNotice("Демо-лимит сброшен: снова 2 бесплатные проверки.");
+    setNotice("Счётчик проверок сброшен.");
     try {
       window.localStorage.removeItem(SCAN_KEY);
     } catch {
       // ignore
     }
+  }, []);
+
+  const activatePro = useCallback(() => {
+    setPro(true);
+    try {
+      window.localStorage.setItem(PRO_KEY, PRO_KEY_VALUE);
+    } catch {
+      // приватный режим — Pro Pass живёт только в памяти
+    }
+    setPaywall(null);
+    setNotice(`PRO PASS активирован: ${PRO_SCAN_COUNT} проверок доступно.`);
   }, []);
 
   const results = useMemo(() => searchAddresses(entries, query, 8), [entries, query]);
@@ -1579,11 +1936,13 @@ export default function TerminalPage() {
     return `${left}:${right}`;
   };
 
+  const scanLimit = pro ? PRO_SCAN_COUNT : FREE_SCAN_LIMIT;
+
   const pickSingle = useCallback(
     async (id: number, countScan = true) => {
       setQuery("");
       setError(null);
-      if (countScan && usedRef.current >= FREE_SCAN_LIMIT) {
+      if (countScan && usedRef.current >= scanLimit) {
         setPaywall("scan");
         return;
       }
@@ -1606,7 +1965,7 @@ export default function TerminalPage() {
         if (seq === singleSeq.current) setSingleLoading(false);
       }
     },
-    [bumpUsed],
+    [bumpUsed, scanLimit],
   );
 
   // Прямая ссылка ?b=<id> или ?building=<id> открывает дом при маунте.
@@ -1645,7 +2004,8 @@ export default function TerminalPage() {
   }, [slideA, slideB]);
 
   const choose = useCallback(
-    (id: number) => {
+    (id: number, floor: number | null = null) => {
+      setTargetFloor(floor);
       if (mode === "single") {
         void pickSingle(id);
       } else {
@@ -1661,13 +2021,13 @@ export default function TerminalPage() {
     const key = pairKey(slideA, slideB);
     if (lastPairRef.current === key) return;
     lastPairRef.current = key;
-    if (usedRef.current >= FREE_SCAN_LIMIT) {
+    if (usedRef.current >= scanLimit) {
       setPaywall("compare");
       return;
     }
     bumpUsed();
     setApprovedPair(key);
-  }, [mode, slideA, slideB, bumpUsed, used]);
+  }, [mode, slideA, slideB, bumpUsed, used, scanLimit]);
 
   const openReport = useCallback(() => {
     if (!single) return;
@@ -1693,7 +2053,7 @@ export default function TerminalPage() {
   const compareId = mode === "vs" && slideA && slideB ? pairKey(slideA, slideB) : null;
   const compareApproved = compareId !== null && approvedPair === compareId;
 
-  const remaining = Math.max(0, FREE_SCAN_LIMIT - used);
+  const remaining = Math.max(0, scanLimit - used);
   const presetList = useMemo(
     () =>
       PRESET_IDS.map((preset) => ({
@@ -1763,10 +2123,11 @@ export default function TerminalPage() {
                 fontFamily: MONO,
               }}
             >
-              {remaining}/{FREE_SCAN_LIMIT} FREE
+              {remaining}/{scanLimit} {pro ? "PRO" : "FREE"}
             </span>
             <Link
               href="/map"
+              prefetch={false}
               className="border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
@@ -1787,7 +2148,7 @@ export default function TerminalPage() {
               Инженерный рентген дома
             </h1>
             <p className="mt-4 max-w-[560px] text-[14px] leading-snug md:text-[16px]" style={{ color: SOFT_INK }}>
-              Проверка и сравнение домов Москвы по 7 факторам — по геоданным, а не по объявлению.
+              Проверка и сравнение домов Москвы по 7 факторам — по геоданным и нормативам.
             </p>
           </section>
         )}
@@ -1858,7 +2219,7 @@ export default function TerminalPage() {
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => choose(item.id)}
+                      onClick={() => choose(item.id, parseSearchQuery(query).floor)}
                       className="flex w-full items-baseline gap-3 border-b px-3 py-3 text-left last:border-b-0 hover:bg-[#C2FF00]"
                       style={{ borderColor: HAIR }}
                     >
@@ -1910,7 +2271,11 @@ export default function TerminalPage() {
             )}
             {!singleLoading && single && (
               <>
-                <HeroPassport dossier={single} />
+                <HeroPassport
+                  dossier={single}
+                  targetFloor={targetFloor}
+                  onFloorChange={setTargetFloor}
+                />
                 <RisksSection dossier={single} />
                 <TelemetrySection
                   dossier={single}
@@ -2017,7 +2382,7 @@ export default function TerminalPage() {
           >
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <span>
-                MVP // ПРОВЕРЕНО {used}/{FREE_SCAN_LIMIT}
+                MVP // ПРОВЕРЕНО {used}/{scanLimit} {pro ? "· PRO PASS" : ""}
               </span>
               <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : "…"}</span>
               <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>
@@ -2031,7 +2396,7 @@ export default function TerminalPage() {
               >
                 Сбросить демо-лимит
               </button>
-              <Link href="/map" className="underline">
+              <Link href="/map" prefetch={false} className="underline">
                 3D-карта ↗
               </Link>
             </div>
@@ -2047,6 +2412,7 @@ export default function TerminalPage() {
         <PaywallModal
           reason={paywall}
           onClose={() => setPaywall(null)}
+          onActivate={activatePro}
           onPay={() => {
             setPaywall(null);
             setNotice("MVP: оплата ещё не подключена — это витрина Pro Pass. Демо-лимит можно сбросить в футере.");
