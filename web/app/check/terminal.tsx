@@ -47,11 +47,16 @@ import type {
 import {
   CourtyardMatrixSVG,
   DetourVisualSVG,
+  HeroTopoArtSVG,
+  PresetGlyphSVG,
+  PresetScoreDialSVG,
+  RiskGlyphSVG,
   SectorRadarSVG,
   SitePlanSVG,
   SolarCrossSectionSVG,
   VsTugOfWarSVG,
 } from "./graphics";
+import type { PresetGlyphKind, RiskGlyphKind } from "./graphics";
 import { exportDossierPosterPNG } from "./poster-export";
 import type {
   FacadeDir,
@@ -64,6 +69,7 @@ const INK = "#111210";
 const PAPER = "#F3F1EC";
 const SURFACE = "#FBFAF5";
 const ACID = "#C2FF00";
+const AMBER = "#F59E0B";
 const RED = "#FF3300";
 const MUTE = "#6E6C64";
 const HAIR = "rgba(17,18,16,0.14)";
@@ -164,9 +170,23 @@ function SectionHead({
 }) {
   return (
     <div
-      className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t pt-6"
+      className="relative flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t pt-6"
       style={{ borderColor: INK }}
     >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -left-[1px] -top-[10px] select-none text-[12px] leading-none"
+        style={{ fontFamily: MONO, color: MUTE }}
+      >
+        ⌜
+      </span>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-[1px] -top-[10px] select-none text-[12px] leading-none"
+        style={{ fontFamily: MONO, color: MUTE }}
+      >
+        ⌝
+      </span>
       <div className="flex items-baseline gap-3 md:gap-5">
         <span className="text-[10px] font-semibold" style={{ fontFamily: MONO, color: MUTE }}>
           {index}
@@ -199,6 +219,176 @@ function Tag({ tag }: { tag: NormTag }) {
     >
       {tag}
     </span>
+  );
+}
+
+// --- Hero: витринные пресеты и легенда пиктограмм -------------------------
+
+type PresetVisual = {
+  kind: PresetGlyphKind;
+  score: number;
+  caption: string;
+};
+
+// Баллы пресетов — те же, что показывает терминал после загрузки дома.
+const PRESET_VISUALS: Record<number, PresetVisual> = {
+  28121119: { kind: "tower", score: 5.9, caption: "плотный центр" },
+  105651752: { kind: "park", score: 8.5, caption: "камерный двор" },
+  310686398: { kind: "road", score: 3.6, caption: "у магистрали" },
+};
+
+function presetTone(score: number): string {
+  if (score >= VERDICT_HIGH) return ACID;
+  if (score >= VERDICT_MID) return AMBER;
+  return RED;
+}
+
+function shortAddress(address: string | null | undefined): string {
+  if (!address) return "адрес уточняется";
+  const short = address
+    .replace(/\bнабережная\b/g, "наб.")
+    .replace(/\bулица\b/g, "ул.")
+    .replace(/\bпереулок\b/g, "пер.")
+    .replace(/\bпроспект\b/g, "пр-т");
+  return short.charAt(0).toUpperCase() + short.slice(1);
+}
+
+function HeroGlyphLegend() {
+  const items: { kind: RiskGlyphKind; label: string }[] = [
+    { kind: "floor-sun", label: "Этаж и солнце" },
+    { kind: "parking", label: "Парковка" },
+    { kind: "hidden", label: "Скрытый фактор" },
+  ];
+  return (
+    <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-3" style={{ borderColor: HAIR }}>
+      {items.map((item) => (
+        <div key={item.kind} className="flex items-center gap-2">
+          <RiskGlyphSVG kind={item.kind} className="h-7 w-7 shrink-0" />
+          <span
+            className="text-[8px] uppercase leading-tight tracking-[0.08em]"
+            style={{ fontFamily: MONO, color: MUTE }}
+          >
+            {item.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PresetVisualCards({
+  presets,
+  onChoose,
+  slot,
+}: {
+  presets: readonly { id: number; tag: string; entry: SearchEntry | null }[];
+  onChoose: (id: number) => void;
+  slot?: "A" | "B";
+}) {
+  return (
+    <div>
+      <div className="grid gap-2.5 md:grid-cols-3">
+        {presets.map((preset) => {
+          const visual = PRESET_VISUALS[preset.id] ?? {
+            kind: "tower" as PresetGlyphKind,
+            score: 5,
+            caption: "городской дом",
+          };
+          const tone = presetTone(visual.score);
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => onChoose(preset.id)}
+              className="flex min-h-[104px] items-stretch gap-3 border p-3 text-left transition-transform hover:-translate-y-0.5 md:p-3.5"
+              style={{ borderColor: HAIR, background: SURFACE }}
+            >
+              <span
+                className="flex w-[54px] shrink-0 items-center justify-center border-r pr-3"
+                style={{ borderColor: HAIR }}
+              >
+                <PresetGlyphSVG kind={visual.kind} accent={tone} className="h-[58px] w-[48px]" />
+              </span>
+              <span className="min-w-0 flex-1 py-0.5">
+                <span
+                  className="block text-[8px] uppercase tracking-[0.1em]"
+                  style={{ fontFamily: MONO, color: MUTE }}
+                >
+                  {preset.tag}
+                </span>
+                <span className="mt-1.5 block truncate text-[13px] font-semibold leading-tight md:text-[14px]">
+                  {shortAddress(preset.entry?.address)}
+                </span>
+                <span
+                  className="mt-1 block text-[9px] uppercase tracking-[0.08em]"
+                  style={{ fontFamily: MONO, color: MUTE }}
+                >
+                  {visual.caption}
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end justify-between">
+                <PresetScoreDialSVG value={visual.score} tone={tone} className="h-11 w-11" />
+                <span
+                  className="text-[8px] uppercase tracking-[0.08em]"
+                  style={{ fontFamily: MONO, color: MUTE }}
+                >
+                  /10
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {slot && (
+        <span
+          className="mt-2 block text-[9px] uppercase tracking-[0.1em]"
+          style={{ fontFamily: MONO, color: MUTE }}
+        >
+          выбранный пресет попадёт в слот {slot}
+        </span>
+      )}
+    </div>
+  );
+}
+
+const RISK_GLYPH: Record<string, RiskGlyphKind> = {
+  transport: "transport",
+  density: "density",
+  green: "green",
+  industry: "industry",
+  wind: "wind",
+  access: "access",
+  home: "home",
+};
+
+function riskGlyphKind(key: string): RiskGlyphKind {
+  return RISK_GLYPH[key] ?? "hidden";
+}
+
+/** Шкала 0–10 с отметкой нормы (7.0) и текущим замером. */
+function FactorScale({ value, tone }: { value: number | null; tone: string }) {
+  const pct = value === null ? 0 : Math.round(Math.max(0, Math.min(1, value)) * 100);
+  return (
+    <div className="mt-2.5">
+      <div className="relative h-1.5" style={{ background: "rgba(17,18,16,0.1)" }}>
+        <div className="h-full" style={{ width: `${pct}%`, background: tone }} />
+        <span
+          className="absolute -top-1 h-3.5 w-px"
+          style={{ left: "70%", background: INK, opacity: 0.65 }}
+          aria-hidden
+        />
+      </div>
+      <div
+        className="relative mt-1 flex justify-between text-[8px] uppercase tracking-[0.08em]"
+        style={{ fontFamily: MONO, color: MUTE }}
+      >
+        <span>0</span>
+        <span className="absolute left-[70%] -translate-x-1/2" style={{ color: INK }}>
+          норма 7
+        </span>
+        <span>10</span>
+      </div>
+    </div>
   );
 }
 
@@ -896,6 +1086,43 @@ function HeroPassport({
     </p>
   );
 
+  // Три практических ответа на первом экране: их спрашивают раньше, чем
+  // смотрят на индекс. Глифы — слева, текст — справа.
+  const noisy = nearestNoisy(synthetic);
+  const keyAnswers: { kind: RiskGlyphKind; label: string; value: string; note: string }[] = [
+    {
+      kind: "solar",
+      label: "Окна / этаж",
+      value:
+        synthetic === null || synthetic.solar.recommendedFloor === null
+          ? "Любой этаж"
+          : `≥ ${synthetic.solar.recommendedFloor} этаж`,
+      note:
+        synthetic === null
+          ? "Тени соседей не рассчитаны"
+          : synthetic.solar.recommendedFloor === null
+            ? "Тень не достаёт фасад"
+            : `тень соседа до ${synthetic.solar.shadowM} м`,
+    },
+    {
+      kind: "parking",
+      label: "Двор / парковка",
+      value: synthetic === null ? "—" : `${synthetic.swarm.pressure}/10`,
+      note:
+        synthetic === null
+          ? "Нет данных о дворе"
+          : synthetic.swarm.m2PerCar === null
+            ? "Двор занят застройкой"
+            : `${synthetic.swarm.m2PerCar} м² двора на машину`,
+    },
+    {
+      kind: "alert",
+      label: "Окружение",
+      value: noisy === null ? "Тихо" : `Трасса ${Math.round(noisy)} м`,
+      note: noisy === null ? "Шумных трасс рядом нет" : "до ближайшей трассы у окон",
+    },
+  ];
+
   return (
     <section className="mt-8 md:mt-12">
       <div className="border p-5 md:p-10" style={{ borderColor: INK, background: SURFACE }}>
@@ -955,6 +1182,34 @@ function HeroPassport({
                   {v2Verdict(building.index)}
                 </div>
               </div>
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+              {keyAnswers.map((answer) => (
+                <div
+                  key={answer.label}
+                  className="flex items-start gap-2.5 border p-2.5"
+                  style={{ borderColor: HAIR, background: PAPER }}
+                >
+                  <RiskGlyphSVG kind={answer.kind} className="h-8 w-8 shrink-0" />
+                  <div className="min-w-0">
+                    <div
+                      className="text-[8px] uppercase tracking-[0.1em]"
+                      style={{ fontFamily: MONO, color: MUTE }}
+                    >
+                      {answer.label}
+                    </div>
+                    <div className="mt-0.5 text-[13px] font-semibold leading-tight">
+                      {answer.value}
+                    </div>
+                    <div
+                      className="mt-0.5 text-[9px] uppercase leading-tight tracking-[0.06em]"
+                      style={{ fontFamily: MONO, color: MUTE }}
+                    >
+                      {answer.note}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3" style={{ borderColor: HAIR }}>
               <button
@@ -1062,66 +1317,68 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
       />
       <div className="mt-6 space-y-3">
         {top.map((row) => {
-          const pct = Math.round(Math.max(0, Math.min(1, row.value ?? 0)) * 100);
           const barTone = row.tag === "CRITICAL" ? RED : row.tag === "VERIFIED" ? ACID : INK;
+          const fact = row.measured.replace(/\s*·\s*замер\s+[\d.]+$/, "");
           return (
             <div
               key={row.key}
-              className="border p-3 md:p-4"
+              className="flex gap-3 border p-3 md:gap-4 md:p-4"
               style={{
                 borderColor: row.tag === "CRITICAL" ? RED : HAIR,
                 background: SURFACE,
               }}
             >
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Tag tag={row.tag} />
+              <div
+                className="flex h-[52px] w-[52px] shrink-0 items-center justify-center border"
+                style={{ borderColor: HAIR, background: PAPER }}
+              >
+                <RiskGlyphSVG
+                  kind={riskGlyphKind(row.key)}
+                  tone={row.tag === "CRITICAL" ? RED : INK}
+                  className="h-9 w-9"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Tag tag={row.tag} />
+                    <span
+                      className="truncate text-[9px] uppercase tracking-[0.12em]"
+                      style={{ fontFamily: MONO, color: MUTE }}
+                    >
+                      {row.label}
+                    </span>
+                  </div>
                   <span
-                    className="truncate text-[9px] uppercase tracking-[0.12em]"
-                    style={{ fontFamily: MONO, color: MUTE }}
+                    className="shrink-0 text-[11px] font-semibold"
+                    style={{ fontFamily: MONO, color: row.tag === "CRITICAL" ? RED : INK }}
                   >
-                    {row.label}
+                    {row.value === null ? "—" : (row.value * 10).toFixed(1)}
+                    <span className="text-[9px]" style={{ color: MUTE }}>
+                      {" "}
+                      /10
+                    </span>
                   </span>
                 </div>
-                <span
-                  className="text-[8px] uppercase tracking-[0.1em]"
-                  style={{ fontFamily: MONO, color: row.tag === "CRITICAL" ? RED : MUTE }}
-                >
-                  {humanTag(row.tag)}
-                </span>
-              </div>
-              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h3 className="text-[15px] font-semibold leading-tight md:text-[18px]">
-                  {RISK_TITLE[row.key] ?? row.label}
-                </h3>
-                <span
-                  className="shrink-0 text-[11px] font-semibold"
-                  style={{ fontFamily: MONO, color: row.tag === "CRITICAL" ? RED : INK }}
-                >
-                  {row.value === null ? "НЕТ ЗАМЕРА" : `ЗАМЕР ${row.value.toFixed(2)}`}
-                </span>
-              </div>
-              <div className="mt-1.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
-                <span className="uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  Городской ориентир / норматив:
-                </span>{" "}
-                {row.claim}
-              </div>
-              <div className="mt-2 flex items-center gap-3">
-                <div
-                  className="h-1.5 flex-1"
-                  style={{ background: "rgba(17,18,16,0.1)" }}
-                  aria-hidden
-                >
-                  <div className="h-full" style={{ width: `${pct}%`, background: barTone }} />
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h3 className="text-[15px] font-semibold leading-tight md:text-[18px]">
+                    {RISK_TITLE[row.key] ?? row.label}
+                  </h3>
+                  <span
+                    className="text-[8px] uppercase tracking-[0.1em]"
+                    style={{ fontFamily: MONO, color: row.tag === "CRITICAL" ? RED : MUTE }}
+                  >
+                    {humanTag(row.tag)}
+                  </span>
                 </div>
-                <span
-                  className="min-w-0 max-w-[70%] truncate text-[9px] uppercase tracking-[0.04em]"
-                  style={{ fontFamily: MONO, color: MUTE }}
-                  title={row.measured}
+                <FactorScale value={row.value} tone={barTone} />
+                <p
+                  className="mt-1.5 line-clamp-1 text-[11px] leading-snug"
+                  style={{ color: SOFT_INK }}
+                  title={`${row.claim}. ${row.measured}`}
                 >
-                  {row.measured}
-                </span>
+                  {fact}
+                </p>
               </div>
             </div>
           );
@@ -1130,13 +1387,20 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
 
       <div className="mt-8 border-t pt-6" style={{ borderColor: INK }}>
         <Kicker>Проверить на месте · 3 пункта</Kicker>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
           {checks.slice(0, 3).map((check, i) => (
-            <div key={check} className="flex gap-3">
-              <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <p className="text-[13px] leading-snug">{check}</p>
+            <div
+              key={check.key}
+              className="border p-3.5 md:p-4"
+              style={{ borderColor: HAIR, background: SURFACE }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <RiskGlyphSVG kind={riskGlyphKind(check.key)} className="h-9 w-9 shrink-0" />
+                <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+              </div>
+              <p className="mt-3 text-[12px] leading-snug">{check.text}</p>
             </div>
           ))}
         </div>
@@ -2066,8 +2330,82 @@ export default function TerminalPage() {
   const showIntro = mode === "single" ? !single : !(slideA && slideB);
   const showPresets = mode === "single" ? !single : !(slideA && slideB);
 
+  const searchBlock = (
+    <div className="relative">
+      <div className="flex items-center gap-3 border-b pb-3" style={{ borderColor: INK }}>
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={
+            mode === "single"
+              ? "Адрес дома — например «Пресненская набережная, 12»"
+              : `Адрес для дома ${activeSlot} — улица, дом, корпус`
+          }
+          aria-label="Поиск дома по адресу"
+          autoComplete="off"
+          inputMode="search"
+          className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#8D8A80] md:text-[18px]"
+          style={{ color: INK, fontFamily: UI }}
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            className="shrink-0 text-[10px] uppercase tracking-[0.1em]"
+            style={{ fontFamily: MONO, color: MUTE }}
+          >
+            Сброс
+          </button>
+        ) : (
+          <span className="shrink-0 text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Поиск
+          </span>
+        )}
+      </div>
+      {query.trim().length >= 2 && (
+        <div
+          className="absolute left-0 right-0 top-full z-30 mt-1 max-h-80 overflow-y-auto border"
+          style={{ borderColor: INK, background: SURFACE }}
+        >
+          {results.length === 0 ? (
+            <div className="px-4 py-4 text-[13px]" style={{ color: MUTE }}>
+              Ничего не найдено. Попробуйте «Пресненская 12» или «Капранова 4».
+            </div>
+          ) : (
+            results.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => choose(item.id, parseSearchQuery(query).floor)}
+                className="flex w-full items-baseline gap-3 border-b px-3 py-3 text-left last:border-b-0 hover:bg-[#C2FF00]"
+                style={{ borderColor: HAIR }}
+              >
+                <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{item.address}</span>
+                <span className="text-[12px]" style={{ fontFamily: MONO, color: MUTE }}>
+                  →
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen" style={{ background: PAPER, color: INK, fontFamily: UI }}>
+    <div
+      className="min-h-screen"
+      style={{
+        backgroundColor: PAPER,
+        backgroundImage: "radial-gradient(rgba(17,18,16,0.06) 0.7px, transparent 0.7px)",
+        backgroundSize: "22px 22px",
+        color: INK,
+        fontFamily: UI,
+      }}
+    >
       <header
         className="sticky top-0 z-40 border-b"
         style={{ borderColor: INK, background: "rgba(243,241,236,0.94)", backdropFilter: "blur(8px)" }}
@@ -2138,21 +2476,6 @@ export default function TerminalPage() {
       </header>
 
       <main className="mx-auto max-w-[1280px] px-4 pb-16 md:px-10">
-        {showIntro && (
-          <section className={mode === "single" ? "pt-10 md:pt-16" : "pt-8 md:pt-12"}>
-            <Kicker>OBJECT // DIAGNOSTIC TERMINAL · MOSCOW</Kicker>
-            <h1
-              className="mt-3 max-w-[900px] text-[34px] font-semibold uppercase leading-[0.92] md:text-[64px]"
-              style={{ fontFamily: DISPLAY }}
-            >
-              Инженерный рентген дома
-            </h1>
-            <p className="mt-4 max-w-[560px] text-[14px] leading-snug md:text-[16px]" style={{ color: SOFT_INK }}>
-              Проверка и сравнение домов Москвы по 7 факторам — по геоданным и нормативам.
-            </p>
-          </section>
-        )}
-
         {(notice || error || entriesError) && (
           <div
             className="mt-6 border p-3 text-[12px]"
@@ -2174,90 +2497,56 @@ export default function TerminalPage() {
         )}
 
         <section className={showIntro ? "mt-8" : "mt-6 md:mt-8"}>
-          <div className="relative">
-            <div className="flex items-center gap-3 border-b pb-3" style={{ borderColor: INK }}>
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={
-                  mode === "single"
-                    ? "Адрес дома — например «Пресненская набережная, 12»"
-                    : `Адрес для дома ${activeSlot} — улица, дом, корпус`
-                }
-                aria-label="Поиск дома по адресу"
-                autoComplete="off"
-                inputMode="search"
-                className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-[#8D8A80] md:text-[18px]"
-                style={{ color: INK, fontFamily: UI }}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  className="shrink-0 text-[10px] uppercase tracking-[0.1em]"
-                  style={{ fontFamily: MONO, color: MUTE }}
-                >
-                  Сброс
-                </button>
-              ) : (
-                <span className="shrink-0 text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  Поиск
-                </span>
+          <div
+            className={`grid gap-6${
+              showIntro
+                ? " lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)] lg:items-center lg:gap-10"
+                : ""
+            }`}
+          >
+            <div className="min-w-0">
+              {showIntro && (
+                <>
+                  <Kicker>Индекс окружения · проверка дома за 3 секунды</Kicker>
+                  <h1
+                    className="mt-3 text-[27px] font-semibold uppercase leading-[1.02] md:text-[38px] lg:text-[44px]"
+                    style={{ fontFamily: DISPLAY }}
+                  >
+                    Проверить дом,
+                    <br className="hidden md:block" /> в котором будете жить
+                  </h1>
+                  <p
+                    className="mt-3 max-w-[54ch] text-[13px] leading-snug md:text-[14px]"
+                    style={{ color: SOFT_INK }}
+                  >
+                    Семь факторов, контур и район: окна и солнце, двор и парковка, окружение.
+                    Без чтения нормативов — вердикт, три ответа и доказательства в графике.
+                  </p>
+                </>
               )}
+              <div className={showIntro ? "mt-5 md:mt-6" : ""}>{searchBlock}</div>
             </div>
-            {query.trim().length >= 2 && (
+            {showIntro && (
               <div
-                className="absolute left-0 right-0 top-full z-30 mt-1 max-h-80 overflow-y-auto border"
-                style={{ borderColor: INK, background: SURFACE }}
+                className="relative flex items-center justify-center border p-2 md:p-4"
+                style={{ borderColor: HAIR, background: SURFACE }}
               >
-                {results.length === 0 ? (
-                  <div className="px-4 py-4 text-[13px]" style={{ color: MUTE }}>
-                    Ничего не найдено. Попробуйте «Пресненская 12» или «Капранова 4».
-                  </div>
-                ) : (
-                  results.map((item, index) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => choose(item.id, parseSearchQuery(query).floor)}
-                      className="flex w-full items-baseline gap-3 border-b px-3 py-3 text-left last:border-b-0 hover:bg-[#C2FF00]"
-                      style={{ borderColor: HAIR }}
-                    >
-                      <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{item.address}</span>
-                      <span className="text-[12px]" style={{ fontFamily: MONO, color: MUTE }}>
-                        →
-                      </span>
-                    </button>
-                  ))
-                )}
+                <HeroTopoArtSVG className="h-auto w-full max-w-[400px]" />
               </div>
             )}
           </div>
-
           {showPresets && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {presetList.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => choose(preset.id)}
-                  className="border px-3 py-2 text-left text-[12px] leading-tight transition-colors hover:bg-[#111210] hover:text-[#F3F1EC]"
-                  style={{ borderColor: HAIR }}
-                >
-                  <span className="mr-2 text-[9px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: RED }}>
-                    {preset.tag}
-                  </span>
-                  {preset.entry?.address ?? `дом ${preset.id}`}
-                </button>
-              ))}
-              {mode === "vs" && (
-                <span className="text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-                  в слот {activeSlot}
-                </span>
-              )}
+            <div className="mt-5 md:mt-6">
+              <PresetVisualCards
+                presets={presetList}
+                onChoose={(id) => choose(id)}
+                slot={mode === "vs" ? activeSlot : undefined}
+              />
+            </div>
+          )}
+          {showPresets && (
+            <div className="md:max-w-[680px]">
+              <HeroGlyphLegend />
             </div>
           )}
         </section>

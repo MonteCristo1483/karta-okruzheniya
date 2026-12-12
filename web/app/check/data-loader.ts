@@ -890,23 +890,38 @@ const SITE_CHECKS: Record<string, string> = {
 };
 
 /** Чек-лист «что проверить лично» — только под минусы и пробелы этого дома. */
-export function siteChecks(dossier: BuildingDossier): string[] {
-  const checks: string[] = [];
+export type SiteCheck = { key: string; text: string };
+
+export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
+  const checks: SiteCheck[] = [];
   const model = buildReportModel(dossier.building);
   const reasons = model.compactInfo?.reasons ?? [];
   for (const reason of reasons) {
     const bad = reason.tone === "bad";
     if ((bad || reason.gap) && SITE_CHECKS[reason.key]) {
-      checks.push(SITE_CHECKS[reason.key]);
+      checks.push({ key: reason.key, text: SITE_CHECKS[reason.key] });
     }
   }
   if (dossier.building.year === null) {
-    checks.push("Уточните год постройки и этажность: в геоданных их нет.");
+    checks.push({
+      key: "home",
+      text: "Уточните год постройки и этажность: в геоданных их нет.",
+    });
   }
   if (checks.length === 0) {
-    checks.push("Посмотрите двор вечером, парковку и входную группу.");
+    checks.push({
+      key: "density",
+      text: "Посмотрите двор вечером, парковку и входную группу.",
+    });
   }
-  return Array.from(new Set(checks)).slice(0, 6);
+  const seen = new Set<string>();
+  return checks
+    .filter((check) => {
+      if (seen.has(check.key)) return false;
+      seen.add(check.key);
+      return true;
+    })
+    .slice(0, 6);
 }
 
 // --- Сравнение A vs B ------------------------------------------------------

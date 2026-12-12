@@ -20,6 +20,7 @@ const ACID = "#C2FF00";
 const RED = "#FF3300";
 const MUTE = "#6E6C64";
 const GREEN = "#5F8C00";
+const SOFT_INK = "#43423C";
 
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
 const DISPLAY = "var(--font-display-src, 'Unbounded', system-ui, sans-serif)";
@@ -1452,5 +1453,546 @@ export function VsTugOfWarSVG({ rows }: { rows: TugRow[] }) {
         );
       })}
     </div>
+  );
+}
+
+// --- Hero: топография, изометрия квартала и лимб --------------------------
+// Ненавязчивая композиция первого экрана: концентрические изохроны,
+// аксонометрия 3–4 корпусов, солнечный вектор, компас и координаты.
+// Всё — один SVG без внешних зависимостей, чтобы не грузить главную.
+
+/** Замкнутый «органический» контур: круг с мягкой радиальной деформацией. */
+function topoBlob(cx: number, cy: number, r: number, seed: number): string {
+  const steps = 72;
+  let d = "";
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2;
+    const rr =
+      r *
+      (1 +
+        0.045 * Math.sin(3 * a + seed) +
+        0.03 * Math.cos(5 * a + seed * 1.7) +
+        0.018 * Math.sin(7 * a + seed * 0.6));
+    const x = cx + rr * Math.cos(a);
+    const y = cy + rr * Math.sin(a) * 0.92;
+    d += `${i === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)} `;
+  }
+  return `${d}Z`;
+}
+
+export function HeroTopoArtSVG({ className }: { className?: string }) {
+  const rawId = useId();
+  const uid = `hero-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
+  const cx = 240;
+  const cy = 252;
+  const ring = 200;
+
+  // Изометрия: x уходит влево-вниз, y — вправо-вниз, z — вверх.
+  const iso = (x: number, y: number, z: number): Pt => [
+    cx + (x - y) * 0.866,
+    cy + 58 + (x + y) * 0.5 - z,
+  ];
+  const blocks = [
+    { x: -72, y: 18, w: 38, d: 30, h: 56, roof: false },
+    { x: 28, y: -66, w: 46, d: 28, h: 42, roof: false },
+    { x: -32, y: -28, w: 42, d: 42, h: 152, roof: true },
+    { x: 30, y: 10, w: 38, d: 38, h: 96, roof: false },
+  ].sort((a, b) => a.x + a.y - (b.x + b.y));
+
+  const contours = [62, 84, 107, 130, 154, 179, 204, 226].map((r, i) => ({
+    r,
+    d: topoBlob(cx, cy, r, i * 0.9 + 0.4),
+    accent: i === 4,
+  }));
+
+  const ticks = Array.from({ length: 24 }, (_, i) => {
+    const deg = i * 15;
+    const major = deg % 90 === 0;
+    const inner = polar(cx, cy, ring - (major ? 9 : 5), deg);
+    const outer = polar(cx, cy, ring, deg);
+    return { deg, major, inner, outer };
+  });
+  const cardinals = [
+    { deg: 0, label: "0°" },
+    { deg: 90, label: "90°" },
+    { deg: 180, label: "180°" },
+    { deg: 270, label: "270°" },
+  ];
+
+  return (
+    <svg
+      viewBox="0 0 480 540"
+      role="img"
+      aria-label="Топографическая композиция: изохроны, аксонометрия квартала из четырёх корпусов, солнечный вектор и компасный лимб"
+      className={className}
+    >
+      <defs>
+        <pattern id={`${uid}-grid`} width="24" height="24" patternUnits="userSpaceOnUse">
+          <path d="M24 0H0V24" fill="none" stroke="rgba(17,18,16,0.06)" strokeWidth="0.6" />
+        </pattern>
+        <clipPath id={`${uid}-clip`}>
+          <rect x="0" y="0" width="480" height="540" />
+        </clipPath>
+      </defs>
+
+      <g clipPath={`url(#${uid}-clip)`}>
+        <rect x="0" y="0" width="480" height="540" fill={`url(#${uid}-grid)`} />
+
+        {/* Изохроны / топография: тонкие полупрозрачные контуры. */}
+        <g fill="none">
+          {contours.map((item) => (
+            <path
+              key={item.r}
+              d={item.d}
+              stroke={item.accent ? ACID : INK}
+              strokeOpacity={item.accent ? 0.55 : item.r < 100 ? 0.3 : 0.2}
+              strokeWidth={item.accent ? 1.1 : 0.85}
+            />
+          ))}
+        </g>
+
+        {/* Компасный лимб: 24 засечки, градусные подписи. */}
+        <g>
+          <circle cx={cx} cy={cy} r={ring} fill="none" stroke={INK} strokeOpacity="0.34" strokeWidth="1" />
+          <circle
+            cx={cx}
+            cy={cy}
+            r={ring - 12}
+            fill="none"
+            stroke={INK}
+            strokeOpacity="0.16"
+            strokeWidth="0.7"
+            strokeDasharray="2 5"
+          />
+          {ticks.map((tick) => (
+            <line
+              key={tick.deg}
+              x1={tick.inner[0]}
+              y1={tick.inner[1]}
+              x2={tick.outer[0]}
+              y2={tick.outer[1]}
+              stroke={INK}
+              strokeOpacity={tick.major ? 0.62 : 0.3}
+              strokeWidth={tick.major ? 1.2 : 0.8}
+            />
+          ))}
+          {cardinals.map((item) => {
+            const [x, y] = polar(cx, cy, ring + 20, item.deg);
+            return (
+              <text
+                key={item.label}
+                x={x}
+                y={y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fill={MUTE}
+                fontFamily={MONO}
+                fontSize="9"
+                letterSpacing="0.08em"
+              >
+                {item.label}
+              </text>
+            );
+          })}
+        </g>
+
+        {/* Аксонометрия квартала: фронт, боковина, крыша и этажные линии. */}
+        <g>
+          {blocks.map((b) => {
+            const p = (x: number, y: number, z: number) => iso(b.x + x, b.y + y, z);
+            const topPts = [p(0, 0, b.h), p(b.w, 0, b.h), p(b.w, b.d, b.h), p(0, b.d, b.h)]
+              .map((pt) => pt.join(","))
+              .join(" ");
+            const frontPts = [p(0, b.d, b.h), p(b.w, b.d, b.h), p(b.w, b.d, 0), p(0, b.d, 0)]
+              .map((pt) => pt.join(","))
+              .join(" ");
+            const sidePts = [p(b.w, 0, b.h), p(b.w, b.d, b.h), p(b.w, b.d, 0), p(b.w, 0, 0)]
+              .map((pt) => pt.join(","))
+              .join(" ");
+            const floors: number[] = [];
+            for (let z = 14; z < b.h - 6; z += 13) floors.push(z);
+            return (
+              <g key={`${b.x}-${b.y}`}>
+                <polygon points={frontPts} fill="#E5E2D8" stroke={INK} strokeWidth="1.05" strokeLinejoin="miter" />
+                <polygon points={sidePts} fill="#D3CFC3" stroke={INK} strokeWidth="1.05" strokeLinejoin="miter" />
+                <polygon
+                  points={topPts}
+                  fill={b.roof ? ACID : PAPER}
+                  stroke={INK}
+                  strokeWidth="1.05"
+                  strokeLinejoin="miter"
+                />
+                {floors.map((z) => {
+                  const a = p(0, b.d, z);
+                  const c = p(b.w, b.d, z);
+                  const e = p(b.w, 0, z);
+                  return (
+                    <g key={z}>
+                      <line x1={a[0]} y1={a[1]} x2={c[0]} y2={c[1]} stroke={INK} strokeOpacity="0.22" strokeWidth="0.7" />
+                      <line x1={c[0]} y1={c[1]} x2={e[0]} y2={e[1]} stroke={INK} strokeOpacity="0.16" strokeWidth="0.7" />
+                    </g>
+                  );
+                })}
+                <line
+                  x1={p(b.w, b.d, b.h)[0]}
+                  y1={p(b.w, b.d, b.h)[1]}
+                  x2={p(b.w, b.d, 0)[0]}
+                  y2={p(b.w, b.d, 0)[1]}
+                  stroke={INK}
+                  strokeWidth="1.05"
+                />
+              </g>
+            );
+          })}
+        </g>
+
+        {/* Солнечный вектор: линия от солнца к крыше tallest-корпуса. */}
+        <g>
+          <circle cx="364" cy="118" r="10" fill="none" stroke={INK} strokeWidth="1.1" />
+          <circle cx="364" cy="118" r="3" fill={INK} />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+            const [x1, y1] = polar(364, 118, 15, deg);
+            const [x2, y2] = polar(364, 118, 21, deg);
+            return <line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} stroke={INK} strokeWidth="0.9" />;
+          })}
+          <line
+            x1="348"
+            y1="132"
+            x2="236"
+            y2="151"
+            stroke={INK}
+            strokeOpacity="0.55"
+            strokeWidth="0.9"
+            strokeDasharray="4 4"
+          />
+          <text x="300" y="126" fill={MUTE} fontFamily={MONO} fontSize="9" letterSpacing="0.1em">
+            19°
+          </text>
+        </g>
+
+        {/* Прицельные засечки по углам поля. */}
+        <g stroke={INK} strokeOpacity="0.5" strokeWidth="1">
+          {[
+            [28, 34],
+            [452, 34],
+            [28, 470],
+            [452, 470],
+          ].map(([x, y]) => (
+            <g key={`${x}-${y}`}>
+              <line x1={x - 5} y1={y} x2={x + 5} y2={y} />
+              <line x1={x} y1={y - 5} x2={x} y2={y + 5} />
+            </g>
+          ))}
+        </g>
+
+        {/* Техническая подпись: координаты и штрих-код. */}
+        <g>
+          <line x1="28" y1="494" x2="452" y2="494" stroke={INK} strokeOpacity="0.25" strokeWidth="0.8" />
+          <text x="28" y="514" fill={SOFT_INK} fontFamily={MONO} fontSize="10" letterSpacing="0.12em">
+            55.7558° N · 37.6173° E
+          </text>
+          <text x="28" y="528" fill={MUTE} fontFamily={MONO} fontSize="8" letterSpacing="0.16em">
+            MOSCOW · ISOCHRONES 250 M · 2026
+          </text>
+          <g fill={INK} fillOpacity="0.62">
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map((i) => (
+              <rect
+                key={i}
+                x={344 + i * 5.4}
+                y={504 + (i % 3) * 2}
+                width={i % 4 === 0 ? 3 : 1.6}
+                height={14 - (i % 3) * 3}
+              />
+            ))}
+          </g>
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+// --- Пиктограммы факторов и пресетов --------------------------------------
+
+export type RiskGlyphKind =
+  | "transport"
+  | "density"
+  | "green"
+  | "industry"
+  | "wind"
+  | "access"
+  | "home"
+  | "floor-sun"
+  | "parking"
+  | "solar"
+  | "alert"
+  | "hidden";
+
+export function RiskGlyphSVG({
+  kind,
+  tone = INK,
+  className,
+}: {
+  kind: RiskGlyphKind;
+  tone?: string;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 36 36"
+      role="img"
+      aria-hidden="true"
+      focusable="false"
+      className={className}
+      fill="none"
+      stroke={tone}
+      strokeWidth="1.2"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    >
+      {kind === "transport" && (
+        <>
+          <path d="M3 31 16 6" />
+          <path d="M10 32 23 7" />
+          <line x1="7" y1="18" x2="10" y2="18" />
+          <line x1="12" y1="14" x2="15" y2="14" />
+          <path d="M26 24a7 7 0 0 1 7 7" />
+          <path d="M23 24a10 10 0 0 1 10 10" />
+          <path d="M20 24a13 13 0 0 1 13 13" strokeOpacity="0.45" />
+        </>
+      )}
+      {kind === "density" && (
+        <>
+          <rect x="5" y="14" width="8" height="16" />
+          <rect x="15" y="7" width="8" height="23" />
+          <rect x="25" y="18" width="6" height="12" />
+          <line x1="3" y1="30.5" x2="33" y2="30.5" />
+          <line x1="7" y1="18" x2="11" y2="18" />
+          <line x1="17" y1="11" x2="21" y2="11" />
+          <line x1="17" y1="15" x2="21" y2="15" />
+          <line x1="17" y1="19" x2="21" y2="19" />
+          <line x1="27" y1="22" x2="29" y2="22" />
+        </>
+      )}
+      {kind === "green" && (
+        <>
+          <ellipse cx="18" cy="18" rx="14" ry="10" />
+          <ellipse cx="18" cy="18" rx="10" ry="7" strokeOpacity="0.7" />
+          <ellipse cx="18" cy="18" rx="6" ry="4" strokeOpacity="0.45" />
+          <circle cx="18" cy="18" r="1.5" fill={tone} stroke="none" />
+        </>
+      )}
+      {kind === "industry" && (
+        <>
+          <line x1="4" y1="30" x2="32" y2="30" />
+          <path d="M6 30V19h11v11" />
+          <path d="M20 30V11h4v19" />
+          <path d="M26 9c2-3 5-2 4 0s-3 1-2 4" strokeOpacity="0.6" />
+          <line x1="8" y1="23" x2="15" y2="23" />
+          <line x1="8" y1="27" x2="15" y2="27" />
+        </>
+      )}
+      {kind === "wind" && (
+        <>
+          <circle cx="18" cy="18" r="13" strokeOpacity="0.45" />
+          <line x1="18" y1="3" x2="18" y2="8" />
+          <line x1="18" y1="28" x2="18" y2="33" />
+          <line x1="3" y1="18" x2="8" y2="18" />
+          <line x1="28" y1="18" x2="33" y2="18" />
+          <path d="M9 22c4-8 14-8 18 0" />
+          <path d="M24 21l3 1-1 3" />
+          <path d="M13 12h6a2.5 2.5 0 1 0-2.5-2.5" strokeOpacity="0.65" />
+        </>
+      )}
+      {kind === "access" && (
+        <>
+          <path d="M7 28 14 17l10 5 6-11" strokeDasharray="2 2" />
+          <circle cx="7" cy="28" r="2.3" fill={PAPER} />
+          <circle cx="14" cy="17" r="2.3" fill={PAPER} />
+          <circle cx="24" cy="22" r="2.3" fill={PAPER} />
+          <circle cx="30" cy="11" r="2.3" fill={tone} />
+        </>
+      )}
+      {kind === "home" && (
+        <>
+          <path d="M6 30V13l12-7 12 7v17" />
+          <line x1="6" y1="30" x2="30" y2="30" />
+          <rect x="11" y="16" width="5" height="5" />
+          <rect x="20" y="16" width="5" height="5" />
+          <path d="M15 30v-6h6v6" />
+        </>
+      )}
+      {kind === "floor-sun" && (
+        <>
+          <circle cx="26" cy="10" r="4" />
+          <line x1="26" y1="2" x2="26" y2="4" />
+          <line x1="26" y1="16" x2="26" y2="18" />
+          <line x1="18" y1="10" x2="20" y2="10" />
+          <line x1="32" y1="10" x2="34" y2="10" />
+          <line x1="20.3" y1="4.3" x2="21.7" y2="5.7" />
+          <line x1="30.3" y1="14.3" x2="31.7" y2="15.7" />
+          <line x1="31.7" y1="4.3" x2="30.3" y2="5.7" />
+          <line x1="21.7" y1="14.3" x2="20.3" y2="15.7" />
+          <path d="M5 21h17v11H5z" />
+          <line x1="5" y1="25" x2="22" y2="25" />
+          <line x1="5" y1="29" x2="22" y2="29" />
+        </>
+      )}
+      {kind === "parking" && (
+        <>
+          <rect x="6" y="4" width="21" height="28" />
+          <path d="M12 26V11h5a4 4 0 0 1 0 8h-5" />
+          <line x1="31" y1="12" x2="34" y2="12" />
+          <line x1="31" y1="22" x2="34" y2="22" />
+        </>
+      )}
+      {kind === "solar" && (
+        <>
+          <circle cx="18" cy="18" r="7" />
+          <line x1="18" y1="2" x2="18" y2="6" />
+          <line x1="18" y1="30" x2="18" y2="34" />
+          <line x1="2" y1="18" x2="6" y2="18" />
+          <line x1="30" y1="18" x2="34" y2="18" />
+          <line x1="6.7" y1="6.7" x2="9.5" y2="9.5" />
+          <line x1="26.5" y1="26.5" x2="29.3" y2="29.3" />
+          <line x1="29.3" y1="6.7" x2="26.5" y2="9.5" />
+          <line x1="9.5" y1="26.5" x2="6.7" y2="29.3" />
+        </>
+      )}
+      {kind === "alert" && (
+        <>
+          <path d="M18 5 33 31H3z" strokeLinejoin="miter" />
+          <line x1="18" y1="14" x2="18" y2="23" />
+          <circle cx="18" cy="27" r="1.2" fill={tone} stroke="none" />
+        </>
+      )}
+      {kind === "hidden" && (
+        <>
+          <circle cx="18" cy="18" r="11" strokeDasharray="3 2" />
+          <circle cx="18" cy="18" r="4" />
+          <line x1="18" y1="3" x2="18" y2="8" />
+          <line x1="18" y1="28" x2="18" y2="33" />
+          <line x1="3" y1="18" x2="8" y2="18" />
+          <line x1="28" y1="18" x2="33" y2="18" />
+          <line x1="8.5" y1="8.5" x2="12" y2="12" />
+          <line x1="24" y1="24" x2="27.5" y2="27.5" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+export type PresetGlyphKind = "tower" | "park" | "road";
+
+export function PresetGlyphSVG({
+  kind,
+  accent = ACID,
+  className,
+}: {
+  kind: PresetGlyphKind;
+  accent?: string;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 64 72"
+      role="img"
+      aria-hidden="true"
+      focusable="false"
+      className={className}
+      fill="none"
+      stroke={INK}
+      strokeWidth="1.15"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    >
+      <g strokeOpacity="0.45">
+        <line x1="4" y1="64" x2="60" y2="64" />
+      </g>
+      {kind === "tower" && (
+        <>
+          <rect x="11" y="30" width="13" height="34" fill={PAPER} />
+          <rect x="25" y="14" width="14" height="50" fill={PAPER} />
+          <rect x="40" y="36" width="12" height="28" fill={PAPER} />
+          <path d="M18 14v-5M24 24h15" />
+          <g fill={accent} stroke="none">
+            <rect x="15" y="36" width="5" height="2" />
+            <rect x="15" y="43" width="5" height="2" />
+            <rect x="29" y="20" width="6" height="2" />
+            <rect x="29" y="28" width="6" height="2" />
+            <rect x="29" y="36" width="6" height="2" />
+            <rect x="44" y="42" width="4" height="2" />
+            <rect x="44" y="49" width="4" height="2" />
+          </g>
+        </>
+      )}
+      {kind === "park" && (
+        <>
+          <path d="M23 64V40l9-7 9 7v24" fill={PAPER} />
+          <path d="M19 40 32 29l13 11" />
+          <rect x="29" y="48" width="6" height="9" fill={PAPER} />
+          <g fill={accent} stroke="none" strokeOpacity="1">
+            <circle cx="53" cy="47" r="5" />
+            <rect x="52" y="52" width="2" height="12" fill={INK} />
+            <circle cx="10" cy="54" r="4" />
+            <rect x="9" y="58" width="2" height="6" fill={INK} />
+          </g>
+          <path d="M6 35c5-6 13-6 18 0M38 34c5-6 13-6 18 0" strokeOpacity="0.35" />
+        </>
+      )}
+      {kind === "road" && (
+        <>
+          <path d="M8 64V38l12-6 12 6v26" fill={PAPER} />
+          <path d="M35 64 63 24" />
+          <path d="M42 64 63 33" strokeOpacity="0.55" />
+          <path d="M38 64 63 28" strokeDasharray="3 4" strokeOpacity="0.75" />
+          <g fill={accent} stroke="none">
+            <rect x="13" y="44" width="5" height="2" />
+            <rect x="21" y="44" width="5" height="2" />
+            <rect x="13" y="51" width="5" height="2" />
+            <rect x="21" y="51" width="5" height="2" />
+          </g>
+        </>
+      )}
+    </svg>
+  );
+}
+
+export function PresetScoreDialSVG({
+  value,
+  tone,
+  className,
+}: {
+  value: number;
+  tone: string;
+  className?: string;
+}) {
+  const safe = clamp(value, 0, 10);
+  const radius = 18;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <svg viewBox="0 0 48 48" role="img" aria-label={`Балл ${safe.toFixed(1)} из 10`} className={className}>
+      <circle cx="24" cy="24" r={radius} fill="none" stroke="rgba(17,18,16,0.14)" strokeWidth="2.4" />
+      <circle
+        cx="24"
+        cy="24"
+        r={radius}
+        fill="none"
+        stroke={tone}
+        strokeWidth="2.4"
+        strokeDasharray={`${(circumference * safe) / 10} ${circumference}`}
+        transform="rotate(-90 24 24)"
+      />
+      <text
+        x="24"
+        y="28"
+        textAnchor="middle"
+        fill={INK}
+        fontFamily={MONO}
+        fontSize="12"
+        fontWeight="600"
+      >
+        {safe.toFixed(1)}
+      </text>
+    </svg>
   );
 }
