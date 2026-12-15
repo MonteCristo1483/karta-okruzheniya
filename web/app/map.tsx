@@ -149,6 +149,8 @@ type DistrictManifest = {
 
 // Сводка района для плашки: медиана индекса, доля домов с индексом ≥7 и число домов.
 type DistrictSummary = DistrictEntry & {
+  // Внутренняя точка полигона из districts-summary.json; старые снапшоты её не имеют.
+  center?: [number, number];
   homes: number;
   homesV2: number;
   median: number;
@@ -159,6 +161,13 @@ type DistrictSummary = DistrictEntry & {
   share5: number | null;
   status: string;
 };
+
+// Якорь района для плашки и flyTo: center внутри полигона, иначе центр bbox.
+function districtAnchor(d: DistrictSummary): [number, number] {
+  const c = d.center;
+  if (c && Number.isFinite(c[0]) && Number.isFinite(c[1])) return [c[0], c[1]];
+  return [(d.bbox[0] + d.bbox[2]) / 2, (d.bbox[1] + d.bbox[3]) / 2];
+}
 
 // «1 дом», «3 дома», «12 домов» — подпись в третьей строке плашки.
 function homesLabel(n: number): string {
@@ -5562,7 +5571,7 @@ export default function Map() {
         if (!map) return;
         setDistrictSelected(d.id);
         map.flyTo({
-          center: [(d.bbox[0] + d.bbox[2]) / 2, (d.bbox[1] + d.bbox[3]) / 2],
+          center: districtAnchor(d),
           zoom: fitZoomForBbox(d.bbox),
           pitch: 50,
           bearing: 0,
@@ -5743,10 +5752,7 @@ export default function Map() {
 
         for (const d of candidates) {
           if (plateMarkers.length >= DISTRICT_PLATE_LIMIT) break;
-          const center: [number, number] = [
-            (d.bbox[0] + d.bbox[2]) / 2,
-            (d.bbox[1] + d.bbox[3]) / 2,
-          ];
+          const center = districtAnchor(d);
           const p = map.project(center);
           if (
             p.x < DISTRICT_PLATE_EDGE_PX ||
