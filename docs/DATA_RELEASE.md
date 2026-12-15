@@ -15,12 +15,20 @@ Deploy берёт `data.zip` в таком порядке:
 
 ## 1. Собрать архив (на машине, где есть актуальные данные)
 
-Собирать **Python zipfile** (не `Compress-Archive`): содержимое каталога
-лежит в корне архива, без верхней папки.
+Собирать **Python zipfile** (не `Compress-Archive`) скриптом
+`pipeline/pack_data.py`: содержимое каталога лежит в корне архива, без верхней
+папки. Скрипт сам исключает рабочие каталоги `districts/*_fix|*_check`,
+служебный мусор (`__MACOSX`, `.DS_Store`, `Thumbs.db`, `*.tmp`/`*.bak`) и
+проверяет, что все файлы из `districts/manifest.json` на месте.
 
 ```powershell
-pipeline\.venv\Scripts\python.exe -c "import zipfile,pathlib; root=pathlib.Path('web/public/data'); z=zipfile.ZipFile('data.zip','w',zipfile.ZIP_DEFLATED); [z.write(p, p.relative_to(root).as_posix()) for p in root.rglob('*') if p.is_file()]; z.close()"
+pipeline\.venv\Scripts\python.exe pipeline\pack_data.py
+# сухой прогон без записи архива:
+pipeline\.venv\Scripts\python.exe pipeline\pack_data.py --dry-run
 ```
+
+В архив дополнительно кладётся `districts/manifest.json.gz`; несжатый
+`districts/manifest.json` остаётся — его читают клиент, деплой и валидатор.
 
 Внутри `data.zip` (формат `--format new`, три района):
 
@@ -117,8 +125,9 @@ git rm -rf .
    `pipeline/check_golden.py <каталог>` → 18/18 (если есть данные golden).
 4. Сверить, что `presnya_buildings.geojson` не изменился, если задача его
    не касалась (sha256 до/после).
-5. Упаковать **Python zipfile** (не Compress-Archive): содержимое каталога
-   в корне архива, без верхней папки.
+5. Упаковать `pipeline/pack_data.py` (**Python zipfile**, не Compress-Archive):
+   содержимое каталога в корне архива, без верхней папки; `*_fix`/`*_check`
+   и мусор исключаются автоматически.
 6. Загрузить `data.zip` в Release с тегом `data` (раздел 2), записать
    размер и sha256 в описание релиза.
 7. Записать в `docs/decisions.md`: что изменилось, размер архива, число
