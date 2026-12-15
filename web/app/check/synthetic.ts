@@ -770,14 +770,69 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   });
 
   // Шум дороги штрафует сильнее, чем низкая/средняя постройка во дворе.
-  const sectorScore = (sector: FacadeSector): number =>
-    Math.min(sector.noisyM ?? 300, 300) * 2.4 +
-    Math.min(sector.tallNeighborM ?? 200, 200) * 0.8 +
-    Math.min(sector.lowNeighborM ?? 200, 200) * 0.15 +
-    (sector.noisyOccluded ? 60 : 0);
-  const sortedSectors = [...facade].sort((a, b) => sectorScore(b) - sectorScore(a));
-  const bestDir = sortedSectors[0]?.dir ?? null;
-  const worstDir = sortedSectors[sortedSectors.length - 1]?.dir ?? null;
+  const roadActiveOf = (sector: FacadeSector): number | null =>
+    sector.noisyOccluded ? null : sector.noisyM;
+  const wallClose = (sector: FacadeSector): boolean =>
+    sector.tallNeighborM !== null && sector.tallNeighborM < WALL_CRITICAL_M;
+  const roadClose = (sector: FacadeSector): boolean => {
+    const road = roadActiveOf(sector);
+    return road !== null && road < 60;
+  };
+  const sunnySide = (dir: FacadeDir): boolean =>
+    dir === "S" || dir === "E" || dir === "W";
+  // Лучшая сторона для окон: никогда CRITICAL и не стена впритык (< 30 м).
+  // Сначала OPTIMAL без высотной стены < 35 м и дороги < 60 м, с бонусом за
+  // ЮГ/ВОСТОК/ЗАПАД; если таких нет — WARNING с максимальной дистанцией до стены.
+  const eligible = facade.filter(
+    (sector) => sector.status !== "CRITICAL" && !wallClose(sector),
+  );
+  const openSectors = eligible.filter(
+    (sector) =>
+      sector.status === "OPTIMAL" &&
+      !(sector.tallNeighborM !== null && sector.tallNeighborM < LOW_ONLY_TALL_FAR_M) &&
+      !roadClose(sector),
+  );
+  const bestRank = (sector: FacadeSector): number => {
+    const road = roadActiveOf(sector) ?? 300;
+    const tall = sector.tallNeighborM ?? 200;
+    const low = sector.lowNeighborM ?? 200;
+    return (
+      (sunnySide(sector.dir) ? 2000 : 0) +
+      Math.min(tall, 200) * 10 +
+      Math.min(road, 300) * 4 +
+      Math.min(low, 200)
+    );
+  };
+  const warningSectors = eligible.filter((sector) => sector.status === "WARNING");
+  const bestPool = openSectors.length
+    ? openSectors
+    : warningSectors.length
+      ? warningSectors
+      : eligible;
+  const bestSector = bestPool.length
+    ? [...bestPool].sort((a, b) => {
+        if (!openSectors.length) {
+          const tallDiff = (b.tallNeighborM ?? 999) - (a.tallNeighborM ?? 999);
+          if (tallDiff !== 0) return tallDiff;
+        }
+        return bestRank(b) - bestRank(a);
+      })[0]
+    : null;
+  const bestDir = bestSector?.dir ?? null;
+
+  // Избегать (окна соседа впритык / шумная дорога): самая тяжёлая CRITICAL-сторона.
+  const criticalSectors = facade.filter((sector) => sector.status === "CRITICAL");
+  const avoidRank = (sector: FacadeSector): number => {
+    const wall = wallClose(sector)
+      ? (WALL_CRITICAL_M - (sector.tallNeighborM ?? WALL_CRITICAL_M)) * 10
+      : 0;
+    const road = roadClose(sector) ? 65 - (roadActiveOf(sector) ?? 65) : 0;
+    return 1000 + wall + road;
+  };
+  const worstSector = criticalSectors.length
+    ? [...criticalSectors].sort((a, b) => avoidRank(b) - avoidRank(a))[0]
+    : ([...facade].sort((a, b) => bestRank(a) - bestRank(b))[0] ?? null);
+  const worstDir = worstSector?.dir ?? null;
 
   // Солнце: тень соседа на фасаде = H − d·tan(19°). Юг/восток/запад.
   let shadowM = 0;

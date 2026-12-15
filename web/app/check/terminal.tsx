@@ -306,29 +306,6 @@ function shortAddress(address: string | null | undefined): string {
   return short.charAt(0).toUpperCase() + short.slice(1);
 }
 
-function HeroGlyphLegend() {
-  const items: { kind: RiskGlyphKind; label: string }[] = [
-    { kind: "floor-sun", label: "Этаж и солнце" },
-    { kind: "parking", label: "Парковка" },
-    { kind: "hidden", label: "Мало данных" },
-  ];
-  return (
-    <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-3" style={{ borderColor: HAIR }}>
-      {items.map((item) => (
-        <div key={item.kind} className="flex items-center gap-2">
-          <RiskGlyphSVG kind={item.kind} className="h-7 w-7 shrink-0" />
-          <span
-            className="text-[8px] uppercase leading-tight tracking-[0.08em]"
-            style={{ fontFamily: MONO, color: MUTE }}
-          >
-            {item.label}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function PresetVisualCards({
   presets,
   onChoose,
@@ -340,7 +317,10 @@ function PresetVisualCards({
 }) {
   return (
     <div>
-      <div className="grid gap-2.5 md:grid-cols-3">
+      <div className="mb-2 text-[10px] leading-snug md:text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
+        Примеры разбора реальных домов Москвы:
+      </div>
+      <div className="grid gap-2 md:grid-cols-3">
         {presets.map((preset) => {
           const visual = PRESET_VISUALS[preset.id] ?? {
             kind: "tower" as PresetGlyphKind,
@@ -353,14 +333,14 @@ function PresetVisualCards({
               key={preset.id}
               type="button"
               onClick={() => onChoose(preset.id)}
-              className="flex min-h-[104px] items-stretch gap-3 border p-3 text-left transition-transform hover:-translate-y-0.5 md:p-3.5"
+              className="flex min-h-[72px] items-stretch gap-2.5 border p-2.5 text-left transition-transform hover:-translate-y-0.5 md:min-h-[86px] md:gap-3 md:p-3"
               style={{ borderColor: HAIR, background: SURFACE }}
             >
               <span
-                className="flex w-[54px] shrink-0 items-center justify-center border-r pr-3"
+                className="flex w-[44px] shrink-0 items-center justify-center border-r pr-2.5 md:w-[50px] md:pr-3"
                 style={{ borderColor: HAIR }}
               >
-                <PresetGlyphSVG kind={visual.kind} accent={tone} className="h-[58px] w-[48px]" />
+                <PresetGlyphSVG kind={visual.kind} accent={tone} className="h-[42px] w-[36px] md:h-[48px] md:w-[40px]" />
               </span>
               <span className="min-w-0 flex-1 py-0.5">
                 <span
@@ -369,18 +349,18 @@ function PresetVisualCards({
                 >
                   {preset.tag}
                 </span>
-                <span className="mt-1.5 block truncate text-[13px] font-semibold leading-tight md:text-[14px]">
+                <span className="mt-1 block truncate text-[12px] font-semibold leading-tight md:text-[13px]">
                   {shortAddress(preset.entry?.address)}
                 </span>
                 <span
-                  className="mt-1 block text-[9px] uppercase tracking-[0.08em]"
+                  className="mt-0.5 block text-[8px] uppercase tracking-[0.08em] md:text-[9px]"
                   style={{ fontFamily: MONO, color: MUTE }}
                 >
                   {visual.caption}
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end justify-between">
-                <PresetScoreDialSVG value={visual.score} tone={tone} className="h-11 w-11" />
+                <PresetScoreDialSVG value={visual.score} tone={tone} className="h-9 w-9 md:h-10 md:w-10" />
                 <span
                   className="text-[8px] uppercase tracking-[0.08em]"
                   style={{ fontFamily: MONO, color: MUTE }}
@@ -910,6 +890,7 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
 function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const swarm = synthetic.swarm;
   const tone = swarm.pressure <= 3 ? RED : swarm.pressure <= 6 ? INK : "#3E6B00";
+  const densityPct = Math.round((swarm.footprintM2 / (Math.PI * 200 * 200)) * 100);
   return (
     <SyntheticCard index="04" title="Свобода парковки во дворе" note="РАДИУС 200 М">
       <div className="text-[10px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
@@ -935,7 +916,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            КОРПУСОВ
+            КОРПУСОВ В РАДИУСЕ 200 М
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
             {swarm.total} · {swarm.residential} жилых
@@ -943,26 +924,26 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ~КВАРТИР
+            ОЦЕНКА КВАРТИР РЯДОМ
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
-            {swarm.flats.toLocaleString("ru-RU")}
+            ~{swarm.flats.toLocaleString("ru-RU")}
           </div>
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ~МАШИН ВО ДВОРАХ
+            МАШИН ВЕЧЕРОМ (~АВТО)
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
-            {swarm.cars.toLocaleString("ru-RU")}
+            ~{swarm.cars.toLocaleString("ru-RU")}
           </div>
         </div>
         <div>
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ПЛОЩАДЬ ДВОРА
+            ПЛОТНОСТЬ ЗАСТРОЙКИ (%)
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
-            {swarm.courtyardM2.toLocaleString("ru-RU")} м²
+            {densityPct}%
           </div>
         </div>
       </div>
@@ -1243,7 +1224,7 @@ function HeroPassport({
                   {v2Verdict(building.index)} · район «{dossier.districtName}», {dossier.districtHomes} домов
                 </div>
               </div>
-              <div className="ml-auto w-full max-w-[200px] sm:max-w-[220px]">
+              <div className="mx-auto w-full max-w-[200px] sm:max-w-[220px] md:ml-auto md:mr-0">
                 <BuildingPortrait
                   id={building.id}
                   floors={silhouette.floors}
@@ -1287,9 +1268,6 @@ function HeroPassport({
               </div>
             </div>
             <div className="mt-4">
-              <FloorStepper floors={stepperFloors} value={targetFloor} onChange={onFloorChange} />
-            </div>
-            <div className="mt-3">
               <button
                 type="button"
                 onClick={() => void downloadPoster()}
@@ -1329,41 +1307,70 @@ function dirList(sectors: FacadeSector[], fallback: string): string {
   return sectors.map((sector) => DIR_AT[sector.label] ?? fallback).join(" и ");
 }
 
-/** Человеческий вывод про свет и окна: этаж, сторона и что мешает. */
+/** Человеческий вывод про свет и окна: этаж, свободные стороны и что мешает. */
 function lightConclusion(synthetic: SyntheticIndices | null): string {
   if (!synthetic) return "Пока не хватает данных о соседних домах, чтобы посчитать свет.";
   const solar = synthetic.solar;
-  const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir) ?? null;
+  const blockingSector = solar.blockingSector
+    ? synthetic.facade.find((sector) => sector.dir === solar.blockingSector) ?? null
+    : null;
+  const blocking = blockingSector?.label ?? null;
+  const shadowTime =
+    solar.blockingSector === "E"
+      ? "утренняя"
+      : solar.blockingSector === "S"
+        ? "дневная"
+        : "вечерняя";
+  const freeSides = synthetic.facade.filter((sector) => {
+    const road = sector.noisyOccluded ? null : sector.noisyM;
+    return (
+      sector.status === "OPTIMAL" &&
+      !(sector.tallNeighborM !== null && sector.tallNeighborM < 35) &&
+      !(road !== null && road < 60)
+    );
+  });
+  const freeList = freeSides
+    .map((sector) => DIR_TO[sector.label] ?? "юг")
+    .join(" и ");
+  const choose = freeList
+    ? ` Свободный вид — на ${freeList}.`
+    : synthetic.bestDir
+      ? ` Лучше выбирать окна на ${
+          DIR_TO[
+            synthetic.facade.find((sector) => sector.dir === synthetic.bestDir)?.label ?? ""
+          ] ?? "юг"
+        } — там больше простора.`
+      : "";
   const tight = synthetic.facade.filter(
     (sector) => sector.tallNeighborM !== null && sector.tallNeighborM < 30,
   );
   const noisy = synthetic.facade.filter(
     (sector) => sector.noisyM !== null && !sector.noisyOccluded && sector.noisyM < 80,
   );
-  const blocking = solar.blockingSector
-    ? synthetic.facade.find((sector) => sector.dir === solar.blockingSector)?.label ?? null
-    : null;
   const head =
     solar.recommendedFloor === null
-      ? "Солнце есть на любом этаже — высотные соседи его не закрывают."
-      : `Солнце с ${solar.recommendedFloor}-го этажа: тень${blocking ? ` с ${DIR_FROM[blocking] ?? "юга"}` : ""} поднимается до ${solar.shadowM} м.`;
-  const choose = best ? ` Лучше выбирать окна на ${DIR_TO[best.label] ?? "юг"}` : "";
+      ? "Прямое солнце есть на любом этаже — высотные соседи его не закрывают."
+      : `Прямое солнце с ${solar.recommendedFloor}-го этажа${
+          blocking
+            ? ` (ниже возможна ${shadowTime} тень с ${DIR_FROM[blocking] ?? "запада"})`
+            : ""
+        }.`;
   let note = "";
   if (tight.length) {
-    const min = tight.reduce<number | null>(
-      (acc, sector) =>
-        sector.tallNeighborM === null
-          ? acc
-          : acc === null
-            ? sector.tallNeighborM
-            : Math.min(acc, sector.tallNeighborM),
-      null,
-    );
-    note = ` (на ${dirList(tight, "юге")} высотные дома стоят впритык${min !== null ? ` — в ${Math.round(min)} м` : ""})`;
+    const parts = tight.map((sector) => {
+      const floors = floorsOfHeight(sector.tallNeighborHeightM);
+      const dist =
+        sector.tallNeighborM !== null ? ` (${Math.round(sector.tallNeighborM)} м)` : "";
+      return `на ${DIR_AT[sector.label] ?? "севере"} близко соседний ${
+        floors ? `${floors}-этажный ` : ""
+      }дом${dist}`;
+    });
+    const sentence = parts.join("; ");
+    note = ` ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
   } else if (noisy.length) {
-    note = ` (на ${dirList(noisy, "юге")} шумит дорога)`;
+    note = ` На ${dirList(noisy, "севере")} шумит дорога.`;
   }
-  return `${head}${choose}${note}.`;
+  return `${head}${choose}${note}`;
 }
 
 /** Человеческий вывод про свободу парковки во дворе. */
@@ -1467,12 +1474,6 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
                       style={{ ...chip, borderColor: INK, fontFamily: MONO }}
                     >
                       {BALANCE_TONE_TEXT[row.tone]}
-                    </span>
-                    <span
-                      className="truncate text-[9px] uppercase tracking-[0.12em]"
-                      style={{ fontFamily: MONO, color: MUTE }}
-                    >
-                      {row.label}
                     </span>
                   </div>
                 </div>
@@ -2520,21 +2521,19 @@ export default function TerminalPage() {
         className="sticky top-0 z-40 border-b"
         style={{ borderColor: INK, background: "rgba(243,241,236,0.94)", backdropFilter: "blur(8px)" }}
       >
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 md:px-10">
-          <div className="flex items-baseline gap-3">
-            <span
-              className="text-[15px] font-semibold uppercase leading-none tracking-[0.01em] md:text-[18px]"
-              style={{ fontFamily: DISPLAY }}
-            >
-              Карта окружения · Москва
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-4 md:gap-6">
-            <div className="flex items-baseline gap-4 md:gap-5">
+        <div className="mx-auto grid max-w-[1280px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-2.5 md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-6 md:px-10 md:py-3">
+          <span
+            className="min-w-0 text-[13px] font-semibold uppercase leading-[1.15] tracking-[0.01em] md:text-[18px]"
+            style={{ fontFamily: DISPLAY }}
+          >
+            Карта окружения · Москва
+          </span>
+          <div className="col-span-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 md:order-last md:col-span-1 md:flex-nowrap md:gap-x-6">
+            <div className="flex items-baseline gap-3 md:gap-5">
               <button
                 type="button"
                 onClick={() => setMode("single")}
-                className="border-b-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] md:text-[11px]"
+                className="border-b-2 pb-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] md:pb-1 md:text-[11px] md:tracking-[0.1em]"
                 style={{
                   fontFamily: MONO,
                   borderColor: mode === "single" ? INK : "transparent",
@@ -2546,7 +2545,7 @@ export default function TerminalPage() {
               <button
                 type="button"
                 onClick={() => setMode("vs")}
-                className="border-b-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] md:text-[11px]"
+                className="border-b-2 pb-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] md:pb-1 md:text-[11px] md:tracking-[0.1em]"
                 style={{
                   fontFamily: MONO,
                   borderColor: mode === "vs" ? INK : "transparent",
@@ -2557,7 +2556,7 @@ export default function TerminalPage() {
               </button>
             </div>
             <span
-              className="border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em]"
+              className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
               style={{
                 borderColor: remaining === 0 ? RED : INK,
                 background: remaining === 0 ? RED : "transparent",
@@ -2570,7 +2569,7 @@ export default function TerminalPage() {
             <Link
               href="/map"
               prefetch={false}
-              className="border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC]"
+              className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
               3D-КАРТА ↗
@@ -2644,11 +2643,6 @@ export default function TerminalPage() {
                 onChoose={(id) => choose(id)}
                 slot={mode === "vs" ? activeSlot : undefined}
               />
-            </div>
-          )}
-          {showPresets && (
-            <div className="md:max-w-[680px]">
-              <HeroGlyphLegend />
             </div>
           )}
         </section>
