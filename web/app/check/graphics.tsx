@@ -125,11 +125,11 @@ const R_C = 150;
 const R_MAX = 112;
 const radarR = (meters: number) => 18 + (92 * clamp(meters, 0, 120)) / 120;
 
-const DIR_NAME: Record<FacadeDir, string> = {
-  N: "СЕВЕР",
-  E: "ВОСТОК",
-  S: "ЮГ",
-  W: "ЗАПАД",
+const DIR_SHORT: Record<FacadeDir, string> = {
+  N: "С",
+  E: "В",
+  S: "Ю",
+  W: "З",
 };
 
 const DIR_WHERE: Record<FacadeDir, string> = {
@@ -243,6 +243,10 @@ export function SectorRadarSVG({
       return !(road !== null && road < 65) && sector.status !== "CRITICAL";
     })
     .map((sector) => sector.label.toUpperCase());
+  const cards = synthetic.facade.map((sector) => ({
+    sector,
+    label: radarLabel(radarSide(sector)),
+  }));
 
   return (
     <div className="w-full">
@@ -310,7 +314,7 @@ export function SectorRadarSVG({
         {DIR_ORDER.map((dir) => {
           const angle = DIR_ANGLE[dir];
           const [x, y] = polar(R_C, R_C, R_MAX, angle);
-          const [tx, ty] = polar(R_C, R_C, R_MAX + 21, angle);
+          const [tx, ty] = polar(R_C, R_C, R_MAX + 14, angle);
           return (
             <g key={dir}>
               <line
@@ -324,15 +328,14 @@ export function SectorRadarSVG({
               />
               <text
                 x={tx}
-                y={ty + 2.8}
+                y={ty + 3.4}
                 textAnchor="middle"
-                fontSize={8.5}
+                fontSize={11}
                 fontWeight={700}
                 fontFamily={MONO}
                 fill={INK}
-                letterSpacing={0.2}
               >
-                {DIR_NAME[dir]}
+                {DIR_SHORT[dir]}
               </text>
             </g>
           );
@@ -348,13 +351,12 @@ export function SectorRadarSVG({
           }),
         )}
 
-        {/* Секторы: что на каждой стороне дома и на каком расстоянии. */}
+        {/* Секторы: только графика и крупная дистанция, без длинных подписей. */}
         {synthetic.facade.map((sector) => {
           const angle = DIR_ANGLE[sector.dir];
           const side = radarSide(sector);
-          const label = radarLabel(side);
           const r = side.meters === null ? R_MAX : radarR(side.meters);
-          const labelR = clamp(r + 15, 46, 100);
+          const labelR = clamp(r + 12, 48, 92);
           const [lx, ly] = polar(R_C, R_C, labelR, angle);
           const [ax, ay] = polar(R_C, R_C, r + 8, angle);
           const [p1x, p1y] = polar(R_C, R_C, r + 3, angle - 5);
@@ -410,32 +412,18 @@ export function SectorRadarSVG({
               )}
               <text
                 x={lx}
-                y={ly - 2}
+                y={ly + 4}
                 textAnchor="middle"
-                fontSize={8}
+                fontSize={11}
                 fontWeight={700}
                 fontFamily={MONO}
                 fill={titleTone}
                 stroke={PAPER}
-                strokeWidth={2.4}
+                strokeWidth={2.6}
                 paintOrder="stroke"
                 strokeLinejoin="round"
               >
-                {label.title}
-              </text>
-              <text
-                x={lx}
-                y={ly + 6}
-                textAnchor="middle"
-                fontSize={6.6}
-                fontFamily={MONO}
-                fill={MUTE}
-                stroke={PAPER}
-                strokeWidth={2}
-                paintOrder="stroke"
-                strokeLinejoin="round"
-              >
-                {label.hint}
+                {side.meters === null ? "120+ м" : `${fmtMeters(side.meters)} м`}
               </text>
             </g>
           );
@@ -451,21 +439,6 @@ export function SectorRadarSVG({
           </g>
         )}
         <circle cx={R_C} cy={R_C} r={2.4} fill={ACID} stroke={INK} strokeWidth={0.8} />
-        <text
-          x={R_C}
-          y={R_C + 27}
-          textAnchor="middle"
-          fontSize={7.2}
-          fontWeight={700}
-          fontFamily={MONO}
-          fill={INK}
-          stroke={PAPER}
-          strokeWidth={2.2}
-          paintOrder="stroke"
-          strokeLinejoin="round"
-        >
-          ВАШ ДОМ
-        </text>
 
         {/* Засечки-уголки, как на чертеже. */}
         <g stroke={MUTE} strokeWidth={0.8} fill="none" opacity={0.75}>
@@ -498,6 +471,51 @@ export function SectorRadarSVG({
             </span>
           )}
         </div>
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        {cards.map(({ sector, label }) => {
+          const tone =
+            sector.status === "CRITICAL" ? RED : sector.status === "OPTIMAL" ? "#3E6B00" : INK;
+          const badge =
+            sector.advice === "TAKE"
+              ? "ЛУЧШЕ ОКНА"
+              : sector.advice === "AVOID"
+                ? "НЕ БРАТЬ"
+                : "С ОГОВОРКОЙ";
+          return (
+            <div
+              key={sector.dir}
+              className="min-w-0 border p-2"
+              style={{
+                borderColor: sector.status === "CRITICAL" ? RED : "rgba(17,18,16,0.18)",
+                background: sector.status === "CRITICAL" ? "rgba(255,51,0,0.05)" : "rgba(255,255,255,0.25)",
+              }}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
+                <span
+                  className="text-[10px] font-semibold uppercase tracking-[0.08em]"
+                  style={{ fontFamily: MONO, color: tone }}
+                >
+                  {sector.label.toUpperCase()}
+                </span>
+                <span
+                  className="text-[8px] font-semibold uppercase tracking-[0.06em]"
+                  style={{ fontFamily: MONO, color: tone }}
+                >
+                  {badge}
+                </span>
+              </div>
+              <div className="mt-1 text-[11px] font-semibold leading-snug">{label.title}</div>
+              <div
+                className="mt-0.5 text-[9px] leading-snug"
+                style={{ fontFamily: MONO, color: MUTE }}
+              >
+                {label.hint.replace(/[()]/g, "")}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

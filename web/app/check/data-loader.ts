@@ -915,6 +915,20 @@ const DIR_NAME_RU: Record<string, string> = {
   W: "ЗАПАД",
 };
 
+const DIR_TO_RU: Record<string, string> = {
+  N: "север",
+  E: "восток",
+  S: "юг",
+  W: "запад",
+};
+
+const DIR_ADJ_RU: Record<string, string> = {
+  N: "северной",
+  E: "восточной",
+  S: "южной",
+  W: "западной",
+};
+
 /** Чек-лист «что проверить лично» — всегда ровно 3 конкретных пункта. */
 export type SiteCheck = { key: string; text: string };
 
@@ -952,9 +966,10 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
     },
     {
       key: "solar",
-      text: blocking
-        ? `Солнце: тень приходит с ${DIR_FROM[blocking] ?? "юга"}${solar.recommendedFloor !== null ? `, на эту сторону солнце с ${solar.recommendedFloor}-го этажа` : ""}. Днём проверьте, попадает ли свет в окна выбранного этажа.`
-        : "Солнце: тени соседей нет — днём проверьте, не закрывают ли окна деревья, козырьки или соседние корпуса.",
+      text:
+        blocking && solar.recommendedFloor !== null
+          ? `Освещённость: с ${DIR_ADJ_RU[blocking] ?? "западной"} стороны соседний дом затеняет этажи ниже ${solar.recommendedFloor}-го — проверьте свет в комнатах, если окна выходят на ${DIR_TO_RU[blocking] ?? "запад"}.`
+          : "Освещённость: тени соседей нет — днём проверьте, не закрывают ли окна деревья, козырьки или соседние корпуса.",
     },
     {
       key: "home",
@@ -1023,10 +1038,19 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
   const transportFact = `${transportParts.join(", ")}.`;
 
   const industry = synthetic?.timebomb.find((item) => item.key === "industrial") ?? null;
+  const indDist = industry && industry.distanceM !== null ? industry.distanceM : null;
   const industryFact =
-    industry && industry.distanceM !== null
-      ? `Ближайший промышленный объект — ${fmtM(industry.distanceM)}.`
+    indDist !== null
+      ? `Ближайший промышленный объект — ${fmtM(indDist)}.`
       : "Промышленных источников в 300 м не найдено.";
+  // Промзона ближе 300 м не может быть «сильной стороной», даже если фактор
+  // v2 считает только крупные ТЭЦ и отдаёт высокий балл.
+  const industryTone: LocationBalanceTone =
+    indDist !== null && indDist < 300
+      ? indDist < 150
+        ? "bad"
+        : "warn"
+      : toneOf("industry");
 
   const accessParts: string[] = [];
   if (schoolRow) accessParts.push(`школа — ${fmtMin(schoolRow.minutes)} (${fmtM(schoolRow.walkM)})`);
@@ -1039,6 +1063,12 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
   const accessFact = accessParts.length
     ? `${accessParts.join(", ")}.`
     : "Пешие маршруты до инфраструктуры не рассчитаны.";
+  const schoolClose =
+    schoolRow !== null && (schoolRow.minutes <= 12 || schoolRow.walkM < 900);
+  const kindergartenClose = kindergartenRow !== null && kindergartenRow.minutes <= 10;
+  const shopsClose = shopsRow !== null && shopsRow.minutes <= 8;
+  const accessTone: LocationBalanceTone =
+    schoolClose && kindergartenClose && shopsClose ? "good" : toneOf("access");
 
   const greenFact = parkRow
     ? `Ближайший парк или сквер — в ${fmtM(parkRow.walkM)} (${fmtMin(parkRow.minutes)} пешком).`
@@ -1068,14 +1098,14 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
     {
       key: "industry",
       label: "Промышленность",
-      tone: toneOf("industry"),
+      tone: industryTone,
       fact: industryFact,
       norm: "Санитарная зона: промышленный объект не ближе 300 м.",
     },
     {
       key: "access",
       label: "Пешая инфраструктура",
-      tone: toneOf("access"),
+      tone: accessTone,
       fact: accessFact,
       norm: "Школа и детский сад — в пределах 10 минут ходьбы, продукты — до 10 минут.",
     },
