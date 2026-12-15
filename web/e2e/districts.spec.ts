@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -23,6 +24,52 @@ const SUMMARY: DistrictSummary[] = Array.isArray(PARSED)
 
 const CENTER: [number, number] = [37.62, 55.76];
 
+// Плашки районов не должны пересекаться с HUD-капсулой слоёв ([data-layers-capsule]).
+const plateHudOverlaps = (page: Page) =>
+  page.evaluate(() => {
+    const capsule = document.querySelector("[data-layers-capsule]");
+    if (!capsule) return [{ id: "no-capsule", left: 0, top: 0, right: 0, bottom: 0 }];
+    const hud = capsule.getBoundingClientRect();
+    const plates = Array.from(document.querySelectorAll('[data-testid="district-plate"]'));
+    return plates
+      .filter((plate) => {
+        const r = plate.getBoundingClientRect();
+        return (
+          r.left < hud.right &&
+          r.right > hud.left &&
+          r.top < hud.bottom &&
+          r.bottom > hud.top
+        );
+      })
+      .map((plate) => {
+        const r = plate.getBoundingClientRect();
+        return {
+          id: plate.getAttribute("data-district-id"),
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+        };
+      });
+  });
+
+const jumpTo = (
+  page: Page,
+  center: [number, number],
+  zoom: number,
+) =>
+  page.evaluate(
+    ({ center, zoom }) => {
+      const map = (
+        window as unknown as {
+          __map?: { jumpTo: (options: { center: number[]; zoom: number }) => void };
+        }
+      ).__map;
+      map?.jumpTo({ center, zoom });
+    },
+    { center, zoom },
+  );
+
 test("Районы: плашки медианы на z12, перелёт по клику, пусто на z16.4", async ({
   page,
 }) => {
@@ -35,17 +82,7 @@ test("Районы: плашки медианы на z12, перелёт по к
     Boolean((window as unknown as { __map?: unknown }).__map),
   );
 
-  await page.evaluate(
-    ([center]) => {
-      const map = (
-        window as unknown as {
-          __map?: { jumpTo: (options: { center: number[]; zoom: number }) => void };
-        }
-      ).__map;
-      map?.jumpTo({ center, zoom: 12 });
-    },
-    [CENTER],
-  );
+  await jumpTo(page, CENTER, 12);
 
   const plates = page.getByTestId("district-plate");
   await expect
@@ -53,6 +90,10 @@ test("Районы: плашки медианы на z12, перелёт по к
     .toBeGreaterThanOrEqual(5);
   const count = await plates.count();
   expect(count, "плашек не больше 12").toBeLessThanOrEqual(12);
+  expect(
+    await plateHudOverlaps(page),
+    "на десктопе плашки не пересекаются с HUD-капсулой",
+  ).toEqual([]);
 
   // Плашка показывает долю домов с индексом ≥7: «≥7» и число 0..100 рядом.
   const plateTexts = await plates.allTextContents();
@@ -129,4 +170,35 @@ test("Районы: плашки медианы на z12, перелёт по к
   });
   expect(layersVisible?.zoom ?? 0).toBeGreaterThanOrEqual(13.4);
   expect(layersVisible?.fill).toBe(true);
+});
+
+test("Районы: на мобильном 390x844 плашки не перекрываются капсулой слоёв на z12", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("map/");
+  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.waitForFunction(() =>
+    Boolean((window as unknown as { __map?: unknown }).__map),
+  );
+  await expect(page.locator("[data-layers-capsule]")).toBeVisible();
+
+  await jumpTo(page, CENTER, 12);
+
+  const plates = page.getByTestId("district-plate");
+  await expect
+    .poll(async () => plates.count(), { timeout: 15_000, intervals: [250] })
+    .toBeGreaterThanOrEqual(1);
+  await expect
+    .poll(async () => (await plateHudOverlaps(page)).length, {
+      timeout: 5_000,
+      intervals: [250],
+    })
+    .toBe(0);
+  expect(
+    await plateHudOverlaps(page),
+    "на мобильном плашки не пересекаются с HUD-капсулой",
+  ).toEqual([]);
 });
