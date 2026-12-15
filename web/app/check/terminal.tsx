@@ -19,12 +19,13 @@ import BuildingPortrait from "../building-portrait";
 import BuildingReport from "../building-report";
 import { mapHrefForBuilding } from "../cross-links";
 import {
-  PUBLIC_BASE,
   VERDICT_HIGH,
   VERDICT_MID,
   silhouetteOf,
   v2Verdict,
 } from "../report-model";
+import { shareUrlForBuilding, shareUrlForCompare } from "../share";
+import { ShareFeedback, useShareAction } from "../share-ui";
 import {
   BuildingLoadError,
   FREE_SCAN_LIMIT,
@@ -1226,6 +1227,7 @@ function HeroPassport({
       : Math.max(1, Math.min(stepperFloors, Math.round(targetFloor)));
   const [posterBusy, setPosterBusy] = useState(false);
   const [posterError, setPosterError] = useState<string | null>(null);
+  const { result: shareResult, share: sharePassport } = useShareAction();
   const downloadPoster = useCallback(async () => {
     setPosterBusy(true);
     setPosterError(null);
@@ -1390,15 +1392,33 @@ function HeroPassport({
               </div>
             </div>
             <div className="mt-4">
-              <button
-                type="button"
-                onClick={() => void downloadPoster()}
-                disabled={posterBusy}
-                className="px-4 py-3 text-[11px] font-semibold disabled:opacity-60"
-                style={{ background: INK, color: ACID, fontFamily: MONO }}
-              >
-                {posterBusy ? "Рисую карточку…" : "Скачать карточку дома (PNG для Telegram)"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void downloadPoster()}
+                  disabled={posterBusy}
+                  className="px-4 py-3 text-[11px] font-semibold disabled:opacity-60"
+                  style={{ background: INK, color: ACID, fontFamily: MONO }}
+                >
+                  {posterBusy ? "Рисую карточку…" : "Скачать карточку дома (PNG для Telegram)"}
+                </button>
+                <button
+                  type="button"
+                  data-testid="passport-share"
+                  onClick={() =>
+                    void sharePassport({
+                      url: shareUrlForBuilding(building.id),
+                      title: `${building.address ?? `Дом ${building.id}`} — Карта окружения`,
+                      text: `Индекс окружения ${fmtIndex(building.index)}/10`,
+                    })
+                  }
+                  className="border px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.1em]"
+                  style={{ borderColor: INK, fontFamily: MONO }}
+                >
+                  Поделиться
+                </button>
+              </div>
+              <ShareFeedback result={shareResult} testId="passport-share-feedback" />
               <div className="mt-2 text-[10px] leading-relaxed" style={{ color: MUTE }}>
                 Бесплатно. Карточку удобно переслать в Telegram или сохранить в галерею.
               </div>
@@ -2378,6 +2398,7 @@ export default function TerminalPage() {
   const [showTelemetry, setShowTelemetry] = useState(false);
   const [showFactors, setShowFactors] = useState(false);
   const [targetFloor, setTargetFloor] = useState<number | null>(null);
+  const { result: compareShareResult, share: shareCompare } = useShareAction();
 
   const usedRef = useRef(0);
   const lastPairRef = useRef<string | null>(null);
@@ -2627,17 +2648,6 @@ export default function TerminalPage() {
   const exportReport = useCallback(() => {
     setPaywall("export");
   }, []);
-
-  // Канонический URL шаринга по SPEC — /r/?b=<id>: он ведёт в отчёт дома.
-  const share = useCallback(async (): Promise<boolean> => {
-    if (!single) return false;
-    try {
-      await navigator.clipboard.writeText(`${PUBLIC_BASE}/r/?b=${single.building.id}`);
-      return true;
-    } catch {
-      return false;
-    }
-  }, [single]);
 
   const compareId =
     mode === "vs" && slideA && slideB
@@ -3028,6 +3038,24 @@ export default function TerminalPage() {
                   title="Вердикт: какой дом лучше"
                   note={`${slideA.districtName} vs ${slideB.districtName}`}
                 />
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    data-testid="compare-share"
+                    onClick={() =>
+                      void shareCompare({
+                        url: shareUrlForCompare(slideA.building.id, slideB.building.id),
+                        title: `Сравнение домов: ${slideA.building.address ?? slideA.building.id} и ${slideB.building.address ?? slideB.building.id}`,
+                        text: `Индекс окружения: ${fmtIndex(slideA.building.index)} против ${fmtIndex(slideB.building.index)}`,
+                      })
+                    }
+                    className="border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
+                    style={{ borderColor: INK, fontFamily: MONO }}
+                  >
+                    Поделиться
+                  </button>
+                </div>
+                <ShareFeedback result={compareShareResult} testId="compare-share-feedback" />
                 <div className="mt-5">
                   <WinnerCard a={slideA} b={slideB} />
                   <VsKeyTable a={slideA} b={slideB} />
@@ -3104,7 +3132,7 @@ export default function TerminalPage() {
       </main>
 
       {reportOpen && single && single.building.isHome !== false && (
-        <BuildingReport building={single.building} onClose={() => setReportOpen(false)} onShare={share} />
+        <BuildingReport building={single.building} onClose={() => setReportOpen(false)} />
       )}
 
       {paywall && (
