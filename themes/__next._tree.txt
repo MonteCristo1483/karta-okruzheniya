@@ -11,4 +11,4 @@
 :HL["/karta-okruzheniya/_next/static/media/a036da9e181f7bda.p.17c61zbdzi3u-.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"themes","h":96,"c":"$Q2"}]]
-0:{"b":"zEqaiAxep8HEZHCOWlofn","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"dI5JMB8r8yfm4CXiuAw5j","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
