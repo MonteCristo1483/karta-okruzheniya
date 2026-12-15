@@ -14,7 +14,9 @@
      нежилые здания в ГИС ЖКХ отсутствуют — для Пресни это ~40% реестра.
   4. PostGIS: таблица building_years (точки реестра + год) и spatial join
      к buildings_presnya -> building_year_match (osm_id, year, distance_m),
-     ближайший объект в пределах 50 м.
+     ближайший объект в пределах 50 м или точка реестра внутри полигона.
+     Если buildingYear пуст, берётся operationYear как fallback с пометкой
+     year_source = 'gis_operation_year' (в UI/экспорте источник сохраняется).
 
 Фазы (по одной или все разом): registry -> exchange -> passports -> load.
 Кэш паспортов: data/processed/build_year_cache.ndjson — прерывание
@@ -63,6 +65,10 @@ PASSPORT_THREADS = 10
 PASSPORT_PAUSE = 0.15  # сек между запросами в потоке
 PASSPORT_RETRIES = 3
 MATCH_RADIUS_M = 50
+MIN_YEAR = 1700
+MAX_YEAR = 2100
+SOURCE_BUILDING_YEAR = "gis_building_year"
+SOURCE_OPERATION_YEAR = "gis_operation_year"
 
 HEADERS = {"Accept": "application/json", "User-Agent": "Mozilla/5.0"}
 
@@ -213,6 +219,59 @@ def session() -> requests.Session:
     return s
 
 
+def normalize_year(value) -> int | None:
+    """Год из паспорта/кэша -> int в допустимом диапазоне, иначе None."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        year = int(value)
+    except (TypeError, ValueError):
+        return None
+    if year < MIN_YEAR or year > MAX_YEAR:
+        return None
+    return year
+
+
+def resolve_year(
+    building_year, operation_year
+) -> tuple[int | None, str | None]:
+    """Год постройки; operation_year — только fallback, с источником.
+
+    Возвращает (год, year_source). operation_year никогда не отдаётся как
+    gis_building_year — потребители видят источник и могут пометить его.
+    """
+    by = normalize_year(building_year)
+    if by is not None:
+        return by, SOURCE_BUILDING_YEAR
+    op = normalize_year(operation_year)
+    if op is not None:
+        return op, SOURCE_OPERATION_YEAR
+    return None, None
+
+
+def passport_record(fias: str, passport: dict | None) -> dict:
+    """Нормализует ответ паспорта ГИС ЖКХ в запись кэша."""
+    rec: dict = {"fias": fias, "found": passport is not None}
+    if passport is not None:
+        rec["building_year"] = normalize_year(passport.get("buildingYear"))
+        rec["operation_year"] = normalize_year(passport.get("operationYear"))
+        rec["series"] = passport.get("planSeries")
+        rec["material"] = material_str(passport.get("intWallMaterialList"))
+    return rec
+
+
+def houses_for_passports(
+    registry: list[dict], houses: dict[str, dict]
+) -> dict[str, dict]:
+    """Все дома ГИС ЖКХ из реестра (без сужения до ближайшего DISTINCT ON)."""
+    registry_fias = {r["fias"] for r in registry}
+    return {
+        fias: house
+        for fias, house in houses.items()
+        if fias in registry_fias and house.get("guid")
+    }
+
+
 def material_str(value) -> str | None:
     if not value:
         return None
@@ -265,15 +324,7 @@ def passports(houses: dict[str, dict]) -> dict[str, dict]:
                 return
             h = houses[fias]
             p = fetch_passport(h["type_code"], h["guid"])
-            rec = {"fias": fias, "found": p is not None}
-            if p is not None:
-                try:
-                    rec["building_year"] = int(p["buildingYear"]) if p.get("buildingYear") else None
-                except (ValueError, TypeError):
-                    rec["building_year"] = None
-                rec["operation_year"] = p.get("operationYear")
-                rec["series"] = p.get("planSeries")
-                rec["material"] = material_str(p.get("intWallMaterialList"))
+            rec = passport_record(fias, p)
             with lock:
                 cache[fias] = rec
                 with PASSPORT_CACHE.open("a", encoding="utf-8") as fh:
@@ -295,61 +346,53 @@ def passports(houses: dict[str, dict]) -> dict[str, dict]:
 # Фаза 4: PostGIS — building_years + spatial join к buildings_presnya
 # ---------------------------------------------------------------------------
 
-def filter_registry_near_homes(rows: list[dict], only_fias: set[str] | None = None) -> list[dict]:
-    """Оставляет точки реестра в 50 м от жилых домов Москвы (а при only_fias — только ближайшую из only_fias к каждому дому)."""
-    subset = [r for r in rows if only_fias is None or r["fias"] in only_fias]
-    if not subset:
+def filter_registry_near_homes(rows: list[dict]) -> list[dict]:
+    """Оставляет точки реестра в 50 м от любых зданий Москвы или внутри них.
+
+    Префильтр не зависит от старого is_home: дома, которые станут жилыми
+    после переклассификации по паспорту, тоже получают шанс на паспорт.
+    """
+    if not rows:
         return []
     with psycopg.connect(DB_DSN) as conn, conn.cursor() as cur:
         cur.execute(
             "CREATE TEMP TABLE tmp_reg (fias TEXT, lon DOUBLE PRECISION, lat DOUBLE PRECISION, geom GEOMETRY(Point, 4326))"
         )
         with cur.copy("COPY tmp_reg (fias, lon, lat) FROM STDIN") as copy:
-            for r in subset:
+            for r in rows:
                 copy.write_row((r["fias"], r["lon"], r["lat"]))
         cur.execute("UPDATE tmp_reg SET geom = ST_SetSRID(ST_MakePoint(lon, lat), 4326)")
         cur.execute("CREATE INDEX ON tmp_reg USING GIST (geom)")
-        if only_fias is None:
-            cur.execute(
-                f"""
-                SELECT DISTINCT r.fias
-                FROM tmp_reg r
-                JOIN moscow m ON ST_Intersects(r.geom, m.geometry)
-                JOIN buildings b
-                  ON b.is_home
-                 AND b.geometry && ST_Expand(r.geom, 0.0009)
-                 AND ST_DWithin(ST_PointOnSurface(b.geometry)::geography, r.geom::geography, {MATCH_RADIUS_M})
-                """
-            )
-        else:
-            cur.execute(
-                f"""
-                SELECT DISTINCT fias FROM (
-                    SELECT DISTINCT ON (b.osm_id) r.fias
-                    FROM buildings b
-                    JOIN moscow m ON ST_Intersects(b.geometry, m.geometry)
-                    JOIN tmp_reg r
-                      ON r.geom && ST_Expand(b.geometry, 0.0009)
-                     AND ST_DWithin(ST_PointOnSurface(b.geometry)::geography, r.geom::geography, {MATCH_RADIUS_M})
-                    WHERE b.is_home
-                    ORDER BY b.osm_id, ST_DistanceSphere(ST_PointOnSurface(b.geometry), r.geom)
-                ) t
-                """
-            )
+        cur.execute(
+            f"""
+            SELECT DISTINCT r.fias
+            FROM tmp_reg r
+            JOIN moscow m ON ST_Intersects(r.geom, m.geometry)
+            JOIN buildings b
+              ON b.geometry && ST_Expand(r.geom, 0.0009)
+             AND (ST_Intersects(r.geom, b.geometry)
+                  OR ST_DWithin(
+                        ST_PointOnSurface(b.geometry)::geography,
+                        r.geom::geography,
+                        {MATCH_RADIUS_M}
+                     ))
+            """
+        )
         keep = {row[0] for row in cur.fetchall()}
     return [r for r in rows if r["fias"] in keep]
 
 
 CREATE_YEARS = """
 CREATE TABLE building_years (
-    fias_guid     TEXT PRIMARY KEY,
-    unom          BIGINT,
-    address       TEXT,
-    building_year SMALLINT,
+    fias_guid      TEXT PRIMARY KEY,
+    unom           BIGINT,
+    address        TEXT,
+    building_year  SMALLINT,
     operation_year SMALLINT,
-    series        TEXT,
-    material      TEXT,
-    geom          GEOMETRY(POINT, 4326) NOT NULL
+    year_source    TEXT,
+    series         TEXT,
+    material       TEXT,
+    geom           GEOMETRY(POINT, 4326) NOT NULL
 )
 """
 
@@ -357,19 +400,29 @@ CREATE_MATCH = f"""
 CREATE TABLE building_year_match AS
 SELECT DISTINCT ON (b.osm_id)
        b.osm_id,
-       y.building_year,
-       round(ST_DistanceSphere(ST_PointOnSurface(b.geometry), y.geom)) AS distance_m
+       COALESCE(y.building_year, y.operation_year) AS building_year,
+       CASE WHEN y.building_year IS NOT NULL
+            THEN '{SOURCE_BUILDING_YEAR}'
+            ELSE '{SOURCE_OPERATION_YEAR}' END AS year_source,
+       CASE WHEN ST_Intersects(b.geometry, y.geom) THEN 0
+            ELSE round(ST_DistanceSphere(ST_PointOnSurface(b.geometry), y.geom))
+       END AS distance_m
 FROM buildings b
 JOIN moscow m ON ST_Intersects(b.geometry, m.geometry)
 JOIN building_years y
-  ON y.building_year IS NOT NULL
+  ON (y.building_year IS NOT NULL OR y.operation_year IS NOT NULL)
  AND y.geom && ST_Expand(b.geometry, 0.0009)
- AND ST_DWithin(
-       ST_PointOnSurface(b.geometry)::geography,
-       y.geom::geography,
-       {MATCH_RADIUS_M}
+ AND (
+       ST_Intersects(b.geometry, y.geom)
+       OR ST_DWithin(
+            ST_PointOnSurface(b.geometry)::geography,
+            y.geom::geography,
+            {MATCH_RADIUS_M}
+          )
      )
-ORDER BY b.osm_id, ST_DistanceSphere(ST_PointOnSurface(b.geometry), y.geom)
+ORDER BY b.osm_id,
+         CASE WHEN y.building_year IS NOT NULL THEN 0 ELSE 1 END,
+         ST_DistanceSphere(ST_PointOnSurface(b.geometry), y.geom)
 """
 
 
@@ -383,12 +436,15 @@ def load_db(registry: list[dict], houses: dict, cache: dict) -> None:
             rec = cache.get(r["fias"])
             if not h or not rec or not rec.get("found"):
                 continue
+            building_year = normalize_year(rec.get("building_year"))
+            operation_year = normalize_year(rec.get("operation_year"))
+            _year, year_source = resolve_year(building_year, operation_year)
             cur.execute(
                 """
                 INSERT INTO building_years
                     (fias_guid, unom, address, building_year, operation_year,
-                     series, material, geom)
-                VALUES (%s, %s, %s, %s, %s, %s, %s,
+                     year_source, series, material, geom)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s,
                         ST_SetSRID(ST_MakePoint(%s, %s), 4326))
                 ON CONFLICT (fias_guid) DO NOTHING
                 """,
@@ -396,8 +452,9 @@ def load_db(registry: list[dict], houses: dict, cache: dict) -> None:
                     r["fias"],
                     r["unom"],
                     h.get("address") or r["address"],
-                    rec.get("building_year"),
-                    rec.get("operation_year"),
+                    building_year,
+                    operation_year,
+                    year_source,
                     rec.get("series"),
                     rec.get("material"),
                     r["lon"],
@@ -409,16 +466,38 @@ def load_db(registry: list[dict], houses: dict, cache: dict) -> None:
         cur.execute("CREATE INDEX building_year_match_osm_idx ON building_year_match (osm_id)")
         cur.execute("SELECT count(*) FROM building_years WHERE building_year IS NOT NULL")
         years_n = cur.fetchone()[0]
+        cur.execute(
+            "SELECT count(*) FROM building_years WHERE building_year IS NULL "
+            "AND operation_year IS NOT NULL"
+        )
+        op_only_n = cur.fetchone()[0]
+        cur.execute(
+            "SELECT count(*) FILTER (WHERE year_source = %s), "
+            "       count(*) FILTER (WHERE year_source = %s) "
+            "FROM building_year_match",
+            (SOURCE_BUILDING_YEAR, SOURCE_OPERATION_YEAR),
+        )
+        match_by, match_fallback = cur.fetchone()
         cur.execute("SELECT count(*) FROM building_year_match")
         match_n = cur.fetchone()[0]
         cur.execute(
             "SELECT count(*) FROM buildings b JOIN moscow m ON ST_Intersects(b.geometry, m.geometry) WHERE b.is_home"
         )
         total = cur.fetchone()[0]
+        cur.execute(
+            "SELECT count(*) FROM buildings b "
+            "JOIN moscow m ON ST_Intersects(b.geometry, m.geometry) "
+            "JOIN building_year_match y ON y.osm_id = b.osm_id "
+            "WHERE b.is_home"
+        )
+        homes_with_year = cur.fetchone()[0]
         conn.commit()
     print(
-        f"building_years (с годом): {years_n}; "
-        f"привязано к зданиям OSM Москвы: {match_n} (жилых в Москве: {total})"
+        f"building_years (с buildingYear): {years_n}, "
+        f"только operationYear: {op_only_n}; "
+        f"привязано к зданиям OSM Москвы: {match_n} "
+        f"(источник building_year: {match_by}, fallback operation_year: {match_fallback}); "
+        f"жилых с годом: {homes_with_year} из {total}"
     )
 
 
@@ -437,14 +516,14 @@ def main() -> int:
     cache: dict[str, dict] = {}
 
     if "registry" in phases:
-        print("1/4: читаю адресный реестр Москвы и фильтрую в 50 м от жилых домов...")
+        print("1/4: читаю адресный реестр Москвы и фильтрую в 50 м от зданий...")
         raw_registry = read_registry(district)
         registry = filter_registry_near_homes(raw_registry)
         PROC.mkdir(parents=True, exist_ok=True)
         REGISTRY_JSON.write_text(
             json.dumps(registry, ensure_ascii=False), encoding="utf-8"
         )
-        print(f"  зданий с FIAS всего: {len(raw_registry)}, около жилых домов (≤50 м): {len(registry)}")
+        print(f"  зданий с FIAS всего: {len(raw_registry)}, около зданий OSM (≤50 м/внутри): {len(registry)}")
     elif REGISTRY_JSON.exists():
         registry = json.loads(REGISTRY_JSON.read_text(encoding="utf-8"))
 
@@ -457,10 +536,9 @@ def main() -> int:
         houses = json.loads(HOUSES_JSON.read_text(encoding="utf-8"))
 
     if "passports" in phases:
-        print("3/4: отбор ближайших домов ГИС ЖКХ к жилым домам OSM и загрузка паспортов...")
-        matched_reg = filter_registry_near_homes(registry, set(houses.keys()))
-        matched_houses = {r["fias"]: houses[r["fias"]] for r in matched_reg if r["fias"] in houses}
-        print(f"  ближайших домов ГИС ЖКХ для жилых зданий Москвы: {len(matched_houses)} (из {len(houses)})")
+        print("3/4: загрузка паспортов для всех домов ГИС ЖКХ из реестра...")
+        matched_houses = houses_for_passports(registry, houses)
+        print(f"  домов ГИС ЖКХ из реестра: {len(matched_houses)} (из {len(houses)})")
         cache = passports(matched_houses)
     elif PASSPORT_CACHE.exists():
         cache = {

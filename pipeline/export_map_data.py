@@ -65,6 +65,7 @@ SELECT b.osm_id,
        ) AS addr_street,
        b.addr_housenumber,
        y.building_year,
+       y.year_source,
        b.is_home
 FROM {buildings} b
 JOIN buildings_with_height h ON h.osm_id = b.osm_id
@@ -151,11 +152,12 @@ def collect(
                 "breakdown": breakdown if is_home else None,
                 "address": ", ".join(p for p in (street, housenumber) if p) or None,
                 "year": year,
+                "year_source": year_source,
                 "is_home": bool(is_home),
             },
             "geometry": json.loads(geom_json),
         }
-        for osm_id, geom_json, height, index, breakdown, street, housenumber, year, is_home
+        for osm_id, geom_json, height, index, breakdown, street, housenumber, year, year_source, is_home
         in cur.fetchall()
     ]
 
