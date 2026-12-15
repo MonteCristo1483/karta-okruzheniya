@@ -11,7 +11,7 @@ export const DEFAULT_COLOR_STOPS: ColorStops = {
   t2: 5.5,
   t3: 5.8,
   t4: 6.4,
-  mid: 5.8,
+  mid: 5.5,
 };
 
 export function isColorStopsOrdered(stops: ColorStops): boolean {

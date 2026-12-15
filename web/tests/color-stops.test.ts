@@ -27,10 +27,17 @@ test("Пороги окраски: fallback mid для домов без инд�
   assert.equal(resolveBuildingIndex(Number.NaN), DEFAULT_COLOR_STOPS.mid);
   assert.equal(resolveBuildingIndex(0), 0, "0 — валидный индекс, не fallback");
   assert.equal(colorBucket(null), colorBucket(DEFAULT_COLOR_STOPS.mid));
+  assert.equal(colorBucket(null), 2, "fallback без индекса — средняя (3-я) ступень");
+  assert.equal(colorBucket(undefined), 2);
+  assert.ok(
+    DEFAULT_COLOR_STOPS.mid >= DEFAULT_COLOR_STOPS.t2 &&
+      DEFAULT_COLOR_STOPS.mid < DEFAULT_COLOR_STOPS.t3,
+    "mid должен попадать в среднюю ступень",
+  );
 });
 
 test("Пороги окраски: границы пяти ступеней", () => {
-  const stops: ColorStops = { t1: 5.1, t2: 5.5, t3: 5.8, t4: 6.4, mid: 5.8 };
+  const stops: ColorStops = { t1: 5.1, t2: 5.5, t3: 5.8, t4: 6.4, mid: 5.5 };
   assert.equal(colorBucket(4.9, stops), 0);
   assert.equal(colorBucket(5.1, stops), 1);
   assert.equal(colorBucket(5.5, stops), 2);
