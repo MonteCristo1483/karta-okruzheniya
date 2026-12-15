@@ -6,7 +6,8 @@
 //              высота соседа, ближайшая шумная трасса и её перекрытие.
 // 02 SOLAR   — колодец: минимальный солнечный этаж по тени соседей.
 // 03 DETOUR  — коэффициент крюка: пешком по маршруту vs «по прямой».
-// 04 SWARM   — давление человейника и парковки в радиусе 200 м.
+// 04 SWARM   — оценка давления человейника и парковки в окружении 200 м
+//              (свободная от застройки площадь, не только двор).
 // 05 TIMEBOMB— стройки, промзоны и рельсы в 300 м: метры и азимут.
 // 06 LAST MILE — реальные наезды на пешеходов (ГИБДД / dtp-stat.ru):
 //              250 м от дома, буфер 40 м вдоль пеших маршрутов и стройки.
@@ -88,6 +89,8 @@ export type DetourIndex = {
   maxRatio: number | null;
 };
 
+export type SwarmState = "estimate" | "no_residential";
+
 export type SwarmIndex = {
   /** Жилых корпусов вокруг, шт. */
   residential: number;
@@ -97,12 +100,18 @@ export type SwarmIndex = {
   floorAreaM2: number;
   flats: number;
   cars: number;
-  /** Свободная площадь квартала: πR² − застройка, м². */
+  /** Свободная от застройки площадь в круге 200 м: πR² − пятна домов, м².
+   *  Это оценка окружения (включает чужие дворы и проезды), не замер двора. */
   courtyardM2: number;
-  /** Площадь двора на один автомобиль, м² (норма ~25). */
+  /** Оценка свободной площади окружения на автомобиль, м² (норма 25). */
   m2PerCar: number | null;
-  /** 0..10, где 10 — свободно, 1–3 — жёсткий человейник. */
-  pressure: number;
+  /** Оценка 1..10: 5 — норма 25 м²/авто, 10 — свободно, 1–3 — тесно.
+   *  null — нет жилых корпусов/машин, давление не считаем. */
+  pressure: number | null;
+  /** true — рассчитано эвристикой по контурам; это оценка, а не замер. */
+  estimated: boolean;
+  /** estimate — есть что оценивать; no_residential — жилых корпусов/машин нет. */
+  state: SwarmState;
 };
 
 export type TimebombKey = "construction" | "industrial" | "railway";
@@ -252,6 +261,17 @@ const SITE_RADIUS_M = 180;
 const SITE_ZONE_RADIUS_M = 200;
 const SITE_AREA_ZONE_RADIUS_M = 250;
 const SWARM_RADIUS_M = 200;
+/** Калибровка веб-эвристики парковки/двора (не скоринг config/scoring.json). */
+export const SWARM_LIVE_AREA_SHARE = 0.72;
+export const SWARM_FLAT_AREA_M2 = 52;
+export const SWARM_CARS_PER_FLAT = 0.45;
+/** Норма площади на машину, м²: ей соответствует нейтральная оценка 5/10. */
+export const PARKING_NORM_M2_PER_CAR = 25;
+export const PARKING_PRESSURE_NEUTRAL = 5;
+/** Каждое удвоение площади на машину меняет оценку на 2 балла (шкала log2). */
+export const PARKING_PRESSURE_SLOPE = 2;
+export const PARKING_PRESSURE_MIN = 1;
+export const PARKING_PRESSURE_MAX = 10;
 const CANDIDATE_RADIUS_M = 260;
 const SITE_MAX_FOOTPRINTS = 60;
 const SITE_MAX_REDZONES = 24;
@@ -278,6 +298,55 @@ export const NOISE_FAR_M = 120;
 const WALL_OPEN_MIN_M = 60;
 /** Дорога ближе 60 м не считается «свободной стороной» при выборе лучшей. */
 const OPEN_ROAD_MIN_M = 60;
+
+/** Оценка свободы парковки 1..10 по площади на машину: 25 → 5, 10 → ≤3, 50 → ≥7.
+ *  null — машин/жилых корпусов нет, оценку не строим. */
+export function parkingPressure(m2PerCar: number | null): number | null {
+  if (m2PerCar === null || !Number.isFinite(m2PerCar) || m2PerCar < 0) return null;
+  const safe = Math.max(m2PerCar, 0.01);
+  const raw =
+    PARKING_PRESSURE_NEUTRAL +
+    PARKING_PRESSURE_SLOPE * Math.log2(safe / PARKING_NORM_M2_PER_CAR);
+  return Math.max(
+    PARKING_PRESSURE_MIN,
+    Math.min(PARKING_PRESSURE_MAX, Math.round(raw)),
+  );
+}
+
+export function parkingPressureWord(pressure: number | null): string {
+  if (pressure === null) return "нет жилых корпусов";
+  if (pressure <= 3) return "очень тесно";
+  if (pressure <= 6) return "плотно";
+  return "свободно";
+}
+
+/** Текст-вывод про парковку: всегда помечает оценку и не называет круг 200 м двором без оговорки. */
+export function parkingVerdict(swarm: SwarmIndex): string {
+  if (swarm.pressure === null) {
+    return "Оценка парковки: в радиусе 200 м нет жилых корпусов — давление на парковку не считаем.";
+  }
+  const pressure = Math.round(swarm.pressure);
+  const perCar =
+    swarm.m2PerCar === null
+      ? ""
+      : `, ~${swarm.m2PerCar} м² свободной от застройки площади окружения на машину при норме 25 м²`;
+  const head = `Оценка свободы парковки в окружении 200 м: ${pressure} из 10${perCar} (эвристика по контурам, не замер двора).`;
+  const cars = swarm.cars.toLocaleString("ru-RU");
+  if (pressure >= 7) return `${head} Вечером место для машины найти проще.`;
+  if (pressure >= 4) return `${head} Вечером бывает тесно.`;
+  return `${head} Жилых корпусов вокруг: ${swarm.residential}, ~${cars} машин — вечером парковка забита.`;
+}
+
+/** Пояснение под карточкой парковки: честно про пустое состояние и оценку окружения. */
+export function parkingEstimateNote(swarm: SwarmIndex): string {
+  if (swarm.pressure === null) {
+    return "В радиусе 200 м нет жилых корпусов — оценку парковки не строим.";
+  }
+  const flats = swarm.flats.toLocaleString("ru-RU");
+  const cars = swarm.cars.toLocaleString("ru-RU");
+  const perCar = swarm.m2PerCar === null ? "—" : `${swarm.m2PerCar} м²`;
+  return `~${flats} квартир и ~${cars} машин в радиусе 200 м: ${perCar} свободной от застройки площади окружения на машину (оценка по контурам, не только двор) при норме 25 м².`;
+}
 
 /** Единые пороги и чистые предикаты сторон света для схемы, карточек и сводок. */
 export function isWallTight(tallNeighborM: number | null): boolean {
@@ -918,7 +987,9 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     }
 
     // В парковке и дворе сам дом тоже занимает место и создаёт машины.
-    if (centerDist <= SWARM_RADIUS_M || wallDist <= SWARM_RADIUS_M) {
+    // Считаем только корпуса с центром в круге 200 м: дом за границей, чья
+    // стена ближе 200 м, не должен раздувать площадь и число жилых корпусов.
+    if (centerDist <= SWARM_RADIUS_M) {
       total += 1;
       const footprint = footprintAreaM2(building.geometry as unknown as Geometry);
       footprintM2 += footprint;
@@ -1205,24 +1276,27 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     .filter((sector) => isNoiseClose(sector.roadM))
     .map((sector) => sector.dir);
 
-  // Человейник: квартиры и машины в радиусе 200 м.
-  const flats = (floorAreaM2 * 0.72) / 52;
-  const cars = flats * 0.45;
+  // Человейник: оценка квартир, машин и свободной площади в окружении 200 м.
+  const flats = (floorAreaM2 * SWARM_LIVE_AREA_SHARE) / SWARM_FLAT_AREA_M2;
+  const carsRaw = flats * SWARM_CARS_PER_FLAT;
+  const cars = Math.round(carsRaw);
   const courtyardM2 = Math.max(0, Math.PI * SWARM_RADIUS_M ** 2 - footprintM2);
-  const m2PerCar = cars > 0 && courtyardM2 > 0 ? courtyardM2 / cars : null;
-  const demand = m2PerCar !== null && m2PerCar > 0 ? 25 / m2PerCar : 0;
-  const pressure =
-    courtyardM2 <= 0 ? 1 : Math.max(1, Math.min(10, Math.round(10 - 9 * Math.min(1, demand / 3))));
+  // cars=0 (нет жилых корпусов) — не 10/10 и не 0 м²: честное null-состояние.
+  const hasCars = cars > 0;
+  const m2PerCar = hasCars ? courtyardM2 / cars : null;
+  const pressure = parkingPressure(m2PerCar);
   const swarm: SwarmIndex = {
     residential,
     total,
     footprintM2: Math.round(footprintM2),
     floorAreaM2: Math.round(floorAreaM2),
     flats: Math.round(flats),
-    cars: Math.round(cars),
+    cars,
     courtyardM2: Math.round(courtyardM2),
     m2PerCar: m2PerCar === null ? null : Math.round(m2PerCar),
     pressure,
+    estimated: pressure !== null,
+    state: pressure === null ? "no_residential" : "estimate",
   };
 
   // Таймбомба: стройка/промзона из GIS, ж/д из breakdown (в redzones её нет).

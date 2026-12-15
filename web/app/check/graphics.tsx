@@ -6,13 +6,13 @@
 //
 // 01 SectorRadarSVG        — радар 360°: стены и трассы по сторонам света.
 // 02 SolarCrossSectionSVG  — разрез: этажи, сосед, теневой колодец и прицел этажа.
-// 03 CourtyardMatrixSVG    — 24 парковочных слота + шкала давления двора.
+// 03 CourtyardMatrixSVG    — схема-оценка парковки в окружении 200 м.
 // 04 SitePlanSVG           — генплан участка 250×250 м в реальной геометрии.
 // 05 DetourVisualSVG       — геометрическая прямая vs фактический граф улиц.
 // 06 VsTugOfWarSVG         — двусторонние шкалы A vs B.
 
 import { useId } from "react";
-import { radarLabel, radarSide, summarizeFacade } from "./synthetic";
+import { parkingPressureWord, radarLabel, radarSide, summarizeFacade } from "./synthetic";
 import type { FacadeDir, SyntheticIndices } from "./synthetic";
 
 const INK = "#111210";
@@ -965,22 +965,26 @@ export function SolarCrossSectionSVG({
   );
 }
 
-// --- 03. Матрица двора и парковки ------------------------------------------
+// --- 03. Схема-оценка парковки в окружении 200 м ---------------------------
 
 export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"] }) {
-  const pressure = clamp(Math.round(swarm.pressure), 1, 10);
-  const occupied = Math.round(24 * (1 - pressure / 10));
-  const tone = pressure <= 3 ? RED : pressure <= 6 ? INK : GREEN;
-  const freedomWord = pressure <= 3 ? "Двор перегружен" : pressure <= 6 ? "Плотно" : "Просторно";
+  const pressure = swarm.pressure === null ? null : clamp(Math.round(swarm.pressure), 1, 10);
+  const occupied = pressure === null ? 0 : Math.round(24 * (1 - pressure / 10));
+  const tone = pressure === null ? MUTE : pressure <= 3 ? RED : pressure <= 6 ? INK : GREEN;
+  const freedomWord = parkingPressureWord(pressure);
   const cars = swarm.cars.toLocaleString("ru-RU");
   const perCar = swarm.m2PerCar;
   const perCarTone = perCar === null ? MUTE : perCar < 10 ? RED : perCar < 25 ? INK : GREEN;
+  const ariaLabel =
+    pressure === null
+      ? `Оценка парковки в окружении 200 метров: нет жилых корпусов, машин: ${cars}, площадь на машину не считаем`
+      : `Оценка свободы парковки в окружении 200 метров: ${pressure} из 10 (${freedomWord}), машин: ${cars}, ${perCar ?? "—"} м² свободной от застройки площади на машину (эвристика по контурам, не замер двора)`;
 
   return (
     <svg
       viewBox="0 0 260 240"
       role="img"
-      aria-label={`Двор в радиусе 200 метров: свобода парковки ${pressure} из 10 (${freedomWord}), ${cars} машин, ${perCar ?? "—"} квадратных метров двора на машину`}
+      aria-label={ariaLabel}
       className="mx-auto block h-auto w-full max-w-[340px]"
     >
       {/* 24 слота: зелёный свободен, красный занят вечером. */}
@@ -1013,13 +1017,13 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
         );
       })}
       <text x={27} y={108} fontSize={6} fontFamily={MONO} fill={MUTE}>
-        Зелёные — свободно · Красные — занято вечером
+        Схема-оценка: зелёные свободны · красные заняты вечером
       </text>
 
       {/* Сегментный прибор свободы парковки 1/10 … 10/10. */}
       {Array.from({ length: 10 }).map((_, index) => {
         const a0 = 270 + index * 18;
-        const lit = index < pressure;
+        const lit = pressure !== null && index < pressure;
         return (
           <path
             key={index}
@@ -1040,10 +1044,10 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
         fontFamily={DISPLAY}
         fill={tone}
       >
-        {pressure}/10
+        {pressure === null ? "—" : pressure}/10
       </text>
       <text x={64} y={190} textAnchor="middle" fontSize={6} fontFamily={MONO} fill={MUTE}>
-        СВОБОДА ПАРКОВКИ
+        ОЦЕНКА ПАРКОВКИ
       </text>
       <text
         x={64}
@@ -1086,7 +1090,7 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
         {perCar ?? "—"} м²
       </text>
       <text x={252} y={184} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
-        ДВОРА НА МАШИНУ · НОРМА 25
+        ПЛОЩАДЬ НА МАШИНУ · НОРМА 25
       </text>
 
       {/* Легенда. */}
@@ -1099,7 +1103,7 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
         СВОБОДНО
       </text>
       <text x={252} y={227} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
-        24 МЕСТА · 200 М
+        ОЦЕНКА · 200 М
       </text>
 
       <g stroke={MUTE} strokeWidth={0.7} fill="none" opacity={0.7}>
