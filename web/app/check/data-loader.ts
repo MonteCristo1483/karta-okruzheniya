@@ -37,7 +37,6 @@ import type {
 
 export type { SyntheticIndices } from "./synthetic";
 
-export const FREE_SCAN_LIMIT = 2;
 export const PRO_PRICE_RUB = 290;
 export const PRO_SCAN_COUNT = 20;
 
