@@ -12,7 +12,7 @@
 // 06 VsTugOfWarSVG         — двусторонние шкалы A vs B.
 
 import { useId } from "react";
-import { activeNoiseM } from "./synthetic";
+import { radarLabel, radarSide, summarizeFacade } from "./synthetic";
 import type { FacadeDir, SyntheticIndices } from "./synthetic";
 
 const INK = "#111210";
@@ -154,11 +154,6 @@ const DIR_UPPER: Record<FacadeDir, string> = {
   W: "ЗАПАД",
 };
 
-function floorsOfHeight(height: number | null | undefined): number | null {
-  if (height === null || height === undefined || !Number.isFinite(height)) return null;
-  return Math.max(1, Math.round(height / 3));
-}
-
 function floorsWord(n: number): string {
   const mod10 = Math.abs(n) % 10;
   const mod100 = Math.abs(n) % 100;
@@ -167,94 +162,7 @@ function floorsWord(n: number): string {
   return "этажей";
 }
 
-/** Что на этой стороне дома: высотная стена, низкая постройка, дорога/ж-д или простор. */
-type RadarSide = {
-  kind: "wall" | "low" | "road" | "rail" | "free";
-  meters: number | null;
-  floors?: number | null;
-  /** Активная дистанция до шума (дороги или ж/д) для проверки «тихо» (< 100 м). */
-  noiseMeters: number | null;
-};
-
-function radarSide(sector: SyntheticIndices["facade"][number]): RadarSide {
-  const noise = activeNoiseM(sector);
-  const noiseMeters = noise;
-  const tallM = sector.tallNeighborM;
-  // Стена впритык (< 30 м) важнее шума < 65 м.
-  if (tallM !== null && tallM < 30) {
-    return {
-      kind: "wall",
-      meters: tallM,
-      floors: floorsOfHeight(sector.tallNeighborHeightM),
-      noiseMeters,
-    };
-  }
-  if (noise !== null && noise < 65) {
-    return {
-      kind: sector.noisyKind === "rail" ? "rail" : "road",
-      meters: noise,
-      noiseMeters,
-    };
-  }
-  const mainM = sector.neighborM;
-  if (mainM !== null) {
-    const mainH = sector.neighborHeightM;
-    const isLow = mainH !== null && mainH <= 11;
-    return {
-      kind: isLow ? "low" : "wall",
-      meters: mainM,
-      floors: floorsOfHeight(mainH),
-      noiseMeters,
-    };
-  }
-  return { kind: "free", meters: noise, noiseMeters };
-}
-
-function radarLabel(side: RadarSide): { title: string; hint: string } {
-  const quiet =
-    side.noiseMeters === null || side.noiseMeters >= 100;
-  const openView = quiet && (side.meters ?? 0) >= 15;
-  if (side.kind === "wall") {
-    const floors = side.floors ? `${side.floors} эт.` : "сосед";
-    return {
-      title: `Дом ${floors} в ${fmtMeters(side.meters ?? 0)} м`,
-      hint: (side.meters ?? 0) < 30 ? "(окна в окна)" : "(стена напротив)",
-    };
-  }
-  if (side.kind === "low") {
-    const floors = side.floors ? `${side.floors} эт.` : "1–3 эт.";
-    return {
-      title: `Низкое здание (${floors}) в ${fmtMeters(side.meters ?? 0)} м`,
-      hint: openView
-        ? "(обзор открыт · тихо)"
-        : (side.meters ?? 0) < 15
-          ? "(близко · обзор ограничен)"
-          : "(шум ближе 100 м)",
-    };
-  }
-  if (side.kind === "road") {
-    return {
-      title: `Выходит на дорогу (${fmtMeters(side.meters ?? 0)} м)`,
-      hint: "шумнее",
-    };
-  }
-  if (side.kind === "rail") {
-    return {
-      title: `Выходит на ж/д (${fmtMeters(side.meters ?? 0)} м)`,
-      hint: "шумнее",
-    };
-  }
-  if (side.meters === null || side.meters > 120) {
-    return {
-      title: "Свободно 120+ м",
-      hint: openView ? "(в сторону двора · тихо)" : "(шум ближе 100 м)",
-    };
-  }
-  return {
-    title: `Свободно ${fmtMeters(side.meters)} м`,
-    hint: openView ? "(в сторону двора · тихо)" : "(шум ближе 100 м)",
-  };
-}
+// Классификация стороны и подписи — единые чистые функции в synthetic.ts.
 
 export function SectorRadarSVG({
   synthetic,
@@ -266,46 +174,38 @@ export function SectorRadarSVG({
   const rawId = useId();
   const uid = `radar-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
   const house = footprintPath(footprint, R_C, R_C, 34);
-  const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir)?.label ?? "—";
-  const critical = synthetic.facade.filter((sector) => sector.status === "CRITICAL");
-  const wallCritical = critical
-    .filter((sector) => sector.tallNeighborM !== null && sector.tallNeighborM < 30)
-    .map((sector) => sector.label);
-  const softWorst =
-    critical.length === 0
-      ? synthetic.facade.find((sector) => sector.status === "WARNING") ?? null
-      : null;
-  const roadSides = synthetic.facade
-    .filter((sector) => {
-      const noise = activeNoiseM(sector);
-      return sector.noisyKind === "road" && noise !== null && noise < 65;
-    })
-    .map((sector) => sector.label.toUpperCase());
-  const railSides = synthetic.facade
-    .filter((sector) => {
-      const noise = activeNoiseM(sector);
-      return sector.noisyKind === "rail" && noise !== null && noise < 65;
-    })
-    .map((sector) => sector.label.toUpperCase());
-  const quietSides = synthetic.facade
-    .filter((sector) => {
-      const noise = activeNoiseM(sector);
-      const neighborClose = sector.neighborM !== null && sector.neighborM < 15;
-      const roadClose = noise !== null && noise < 100;
-      return !neighborClose && !roadClose && sector.status !== "CRITICAL";
-    })
-    .map((sector) => sector.label.toUpperCase());
+  const summary = summarizeFacade(synthetic.facade);
+  const best =
+    synthetic.facade.find((sector) => sector.dir === synthetic.bestDir)?.label ?? "—";
+  const labelOf = (dir: FacadeDir) =>
+    (synthetic.facade.find((sector) => sector.dir === dir)?.label ?? dir).toUpperCase();
+  const wallCritical = summary.tightWallDirs.map(labelOf);
+  const softWorst = summary.softWorstDir ? labelOf(summary.softWorstDir) : null;
+  const roadSides = summary.roadDirs.map(labelOf);
+  const railSides = summary.railDirs.map(labelOf);
+  const quietSides = summary.quietDirs.map(labelOf);
   const cards = synthetic.facade.map((sector) => ({
     sector,
     label: radarLabel(radarSide(sector)),
   }));
+  const ariaLabel = [
+    "Куда выходят окна",
+    `свет и простор — ${best}`,
+    wallCritical.length ? `стена впритык — ${wallCritical.join(", ")}` : null,
+    softWorst ? `меньше солнца — ${softWorst}` : null,
+    `тихая сторона (во двор) — ${quietSides.join(", ") || "нет"}`,
+    `на дорогу — ${roadSides.join(", ") || "нет"}`,
+    `к ж/д — ${railSides.join(", ") || "нет"}`,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join("; ");
 
   return (
     <div className="w-full">
       <svg
         viewBox={`0 0 ${RADAR} ${RADAR}`}
         role="img"
-        aria-label={`Куда выходят окна: свет и простор — ${best}; тихая сторона во двор — ${quietSides.join(", ") || "нет"}; на дорогу — ${roadSides.join(", ") || "нет"}; к ж/д — ${railSides.join(", ") || "нет"}`}
+        aria-label={ariaLabel}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
@@ -502,6 +402,7 @@ export function SectorRadarSVG({
       </svg>
 
       <div
+        data-testid="radar-summary"
         className="mt-1.5 border-t pt-1.5 text-[10px] leading-snug sm:text-[11px]"
         style={{ borderColor: "rgba(17,18,16,0.14)", fontFamily: MONO }}
       >
@@ -516,7 +417,7 @@ export function SectorRadarSVG({
           {softWorst && (
             <span style={{ color: MUTE }}>
               {" "}
-              · меньше солнца: <b>{softWorst.label.toUpperCase()}</b>
+              · меньше солнца: <b>{softWorst}</b>
             </span>
           )}
         </div>
@@ -550,6 +451,7 @@ export function SectorRadarSVG({
           return (
             <div
               key={sector.dir}
+              data-testid={`radar-side-${sector.dir}`}
               className="min-w-0 border p-2"
               style={{
                 borderColor: sector.status === "CRITICAL" ? RED : "rgba(17,18,16,0.18)",

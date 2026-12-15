@@ -31,3 +31,48 @@ test("Главная: ?b=<id> сразу открывает дом", async ({ pa
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({ timeout: 20_000 });
   expect(new URL(page.url()).searchParams.get("b")).toBe(String(CITY_ID));
 });
+
+test("Главная: ?b=1180386050 — сводка, aria и карточки «Куда выходят окна» согласованы", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("?b=1180386050");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({ timeout: 20_000 });
+  const radar = page.getByRole("img", { name: /Куда выходят окна/ });
+  await expect(radar).toBeVisible({ timeout: 20_000 });
+  const aria = (await radar.getAttribute("aria-label")) ?? "";
+  expect(aria).toContain("свет и простор");
+
+  const wrapper = radar.locator("xpath=..");
+  const summary = await wrapper.getByTestId("radar-summary").innerText();
+  const part = (line: RegExp) => {
+    const match = summary.match(line);
+    return (match?.[1] ?? "нет").split("·")[0].trim();
+  };
+  const quiet = part(/Тихая сторона \(во двор\):\s*([^\n]+)/i);
+  if (quiet !== "—") expect(aria.toLowerCase()).toContain(quiet.toLowerCase());
+  const road = part(/На дорогу:\s*([^\n]+)/i);
+  expect(aria.toLowerCase()).toContain(road.toLowerCase());
+  const rail = part(/К ж\/д:\s*([^\n]+)/i);
+  expect(aria.toLowerCase()).toContain(rail.toLowerCase());
+  const tight = part(/стена впритык:\s*([^\n]+)/i);
+  if (tight !== "нет") expect(aria.toLowerCase()).toContain(tight.toLowerCase());
+  const soft = part(/меньше солнца:\s*([^\n]+)/i);
+  if (soft !== "нет") expect(aria.toLowerCase()).toContain(soft.toLowerCase());
+
+  const cards = wrapper.locator('[data-testid^="radar-side-"]');
+  await expect(cards).toHaveCount(4);
+  for (const card of await cards.all()) {
+    const text = await card.innerText();
+    // Свободный сектор — открытый простор, а не «во двор».
+    if (/Свободно/.test(text)) expect(text).not.toMatch(/во двор/i);
+    // Одна карточка не может одновременно утверждать «тихо» и «шум ближе 100 м».
+    expect(text).not.toMatch(/тихо[^]*шум ближе 100|шум ближе 100[^]*тихо/i);
+  }
+  expect(errors).toEqual([]);
+});
