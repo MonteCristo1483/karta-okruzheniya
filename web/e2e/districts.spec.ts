@@ -205,17 +205,33 @@ test("Районы: плашки медианы на z12, перелёт по к
     const map = (
       window as unknown as {
         __map?: {
-          getLayer: (id: string) => unknown;
+          getLayer: (id: string) => { maxzoom?: number } | undefined;
           getZoom: () => number;
+          queryRenderedFeatures: (options: { layers: string[] }) => unknown[];
         };
       }
     ).__map;
     return map
-      ? { zoom: map.getZoom(), fill: Boolean(map.getLayer("districts-fill")) }
+      ? {
+          zoom: map.getZoom(),
+          fill: Boolean(map.getLayer("districts-fill")),
+          line: Boolean(map.getLayer("districts-line")),
+          fillMaxzoom: map.getLayer("districts-fill")?.maxzoom,
+          lineMaxzoom: map.getLayer("districts-line")?.maxzoom,
+          fillRendered: map.queryRenderedFeatures({ layers: ["districts-fill"] }).length,
+          lineRendered: map.queryRenderedFeatures({ layers: ["districts-line"] }).length,
+        }
       : null;
   });
   expect(layersVisible?.zoom ?? 0).toBeGreaterThanOrEqual(13.4);
   expect(layersVisible?.fill).toBe(true);
+  expect(layersVisible?.line).toBe(true);
+  // Слои не просто существуют в стиле — за DISTRICT_PLATE_MAX_ZOOM (13.4)
+  // они реально скрыты: maxzoom <= 13.45 и на z16.4 ничего не рендерится.
+  expect(layersVisible?.fillMaxzoom ?? Infinity).toBeLessThanOrEqual(13.4501);
+  expect(layersVisible?.lineMaxzoom ?? Infinity).toBeLessThanOrEqual(13.4501);
+  expect(layersVisible?.fillRendered).toBe(0);
+  expect(layersVisible?.lineRendered).toBe(0);
 });
 
 test("Районы: плашка и flyTo Некрасовки по center внутри полигона, а не по bbox-центру", async ({

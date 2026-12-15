@@ -28,6 +28,8 @@ import { MAP_FOG } from "./theme";
 import type { Theme } from "./theme";
 import { shareUrlForReport } from "./report-model";
 import { assetUrl } from "./asset-base";
+import { DEFAULT_COLOR_STOPS } from "./color-stops";
+import type { ColorStops } from "./color-stops";
 import methodology from "../config/methodology.json";
 
 // Пути относительные — статический экспорт живёт в подпапке
@@ -518,22 +520,12 @@ const buildingShadowOpacityExpr = (maxOpacity: number) =>
     maxOpacity,
   ] as never;
 
-// FX-2: пороги цвета — квантили реального распределения индекса.
+// FX-2: пороги цвета — 5 ступеней по распределению индекса.
 // Жёсткий step 5/7 после скоринга v4 давал ~56% зданий одним бежевым
 // (бэклог FX №2). Линейный градиент в RGB не подошёл: смешение пастелей
-// даёт выцветшие промежуточные тона. Поэтому — 5 ступеней (квинтили),
-// каждая по ~20% зданий, соседние оттенки близки по тону, но насыщенные.
+// даёт выцветшие промежуточные тона. Поэтому — 5 насыщенных ступеней;
+// калибровка под v2 (153 280 домов) и fallback mid — в color-stops.ts.
 // Цвет — презентация: формула индекса (scoring.json) не затрагивается.
-// null = данных мало, фолбэк на старый step 5/7.
-type ColorStops = { t1: number; t2: number; t3: number; t4: number; mid: number };
-
-const DEFAULT_COLOR_STOPS: ColorStops = {
-  t1: 6.1,
-  t2: 6.8,
-  t3: 7.4,
-  t4: 7.9,
-  mid: 7.1,
-};
 
 const NON_HOME_DIM_MIN_ZOOM = 13.5;
 // Дома видны с z13 плоскими: тайлы z13 уже приходят вместе с подложкой,
