@@ -13,11 +13,11 @@
 // ?b=<id> (или ?building=<id>) сразу открывает дом; выбранный дом всегда
 // пишется в адресную строку, чтобы ссылкой можно было поделиться.
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import BuildingPortrait from "../building-portrait";
 import BuildingReport from "../building-report";
+import { mapHrefForBuilding } from "../cross-links";
 import {
   PUBLIC_BASE,
   VERDICT_HIGH,
@@ -2766,6 +2766,13 @@ export default function TerminalPage() {
     </div>
   );
 
+  // Выбранный дом уходит на карту в ?building=<id>; без дома — просто /map/.
+  const mapHref = mapHrefForBuilding(
+    mode === "single" && single && single.building.isHome !== false
+      ? single.building.id
+      : null,
+  );
+
   return (
     <div
       className="min-h-screen"
@@ -2829,14 +2836,13 @@ export default function TerminalPage() {
             >
               {pro ? `Полный доступ: ${remaining}/${scanLimit}` : `Бесплатно: ${remaining}/${scanLimit}`}
             </span>
-            <Link
-              href="/map"
-              prefetch={false}
+            <a
+              href={mapHref}
               className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
               3D-КАРТА ↗
-            </Link>
+            </a>
           </div>
         </div>
       </header>
@@ -3089,9 +3095,9 @@ export default function TerminalPage() {
               >
                 Сбросить демо-лимит
               </button>
-              <Link href="/map" prefetch={false} className="underline">
+              <a href={mapHref} className="underline">
                 3D-карта ↗
-              </Link>
+              </a>
             </div>
           </div>
         </footer>

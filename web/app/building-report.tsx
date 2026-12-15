@@ -211,11 +211,14 @@ export default function BuildingReport({
   onClose,
   onShare,
   originRect = null,
+  terminalHref = null,
 }: {
   building: SelectedBuilding;
   onClose: () => void;
   onShare: () => Promise<boolean> | boolean;
   originRect?: SheetRect | null;
+  /** Ссылка на терминал с этим домом; в самом терминале не передаётся. */
+  terminalHref?: string | null;
 }) {
   const model = buildReportModel(building);
   const silhouette = model.silhouette;
@@ -433,6 +436,21 @@ export default function BuildingReport({
               <span aria-hidden>←</span>
               Назад
             </button>
+            {terminalHref && (
+              <a
+                href={terminalHref}
+                data-testid="report-terminal-link"
+                className="border px-3 py-2 text-[12px] font-semibold"
+                style={{
+                  borderColor: HAIRLINE,
+                  borderRadius: 2,
+                  backgroundColor: BG,
+                  color: INK,
+                }}
+              >
+                Инженерный разбор
+              </a>
+            )}
             <button
               type="button"
               onClick={() => void share()}

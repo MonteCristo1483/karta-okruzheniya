@@ -15,6 +15,7 @@ import {
   shareUrlForReport,
 } from "./report-model";
 import type { SelectedBuilding } from "./report-model";
+import { terminalHrefForBuilding } from "./cross-links";
 import Spine from "./spine";
 import methodology from "../config/methodology.json";
 
@@ -524,6 +525,17 @@ export default function BuildingSheet({
                   →
                 </span>
               </button>
+
+              <a
+                href={terminalHrefForBuilding(building.id)}
+                data-testid="sheet-terminal-link"
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-[2px] border border-ink/15 bg-transparent px-5 py-3 text-sm font-semibold text-ink transition-colors duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:bg-ink/[0.04] active:bg-ink/[0.07]"
+              >
+                <span>Инженерный разбор</span>
+                <span aria-hidden className="text-[11px] leading-none text-ink/50">
+                  ↗
+                </span>
+              </a>
 
               <button
                 type="button"
