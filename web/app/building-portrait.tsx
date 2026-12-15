@@ -89,7 +89,7 @@ function PortraitFrame({
 }) {
   return (
     <div
-      className="relative w-full overflow-hidden border bg-[#0A0A0A] min-h-[300px] md:min-h-[520px]"
+      className="relative w-full overflow-hidden border bg-[#0A0A0A]"
       style={{ borderColor: "#262626" }}
     >
       {/* Угловые засечки — как на техническом чертеже. */}

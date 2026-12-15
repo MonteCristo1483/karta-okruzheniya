@@ -58,6 +58,15 @@ import {
 } from "./graphics";
 import type { PresetGlyphKind, RiskGlyphKind } from "./graphics";
 import { exportDossierPosterPNG } from "./poster-export";
+import {
+  deleteParamIgnoreCase,
+  getParamIgnoreCase,
+  parseCompareParam,
+  parseHouseId,
+  walkTimes,
+  walkTimesLabel,
+  walkTimesNumber,
+} from "./terminal-helpers";
 import { activeNoiseM } from "./synthetic";
 import type {
   FacadeDir,
@@ -88,13 +97,32 @@ const PRO_ACCESS_CODES = ["MARATHON", "PRO2026", "CONSILI"];
 function writeHouseParam(id: number) {
   try {
     const url = new URL(window.location.href);
-    url.searchParams.delete("building");
-    url.searchParams.delete("view");
+    for (const key of ["building", "view", "cmp", "b"]) {
+      deleteParamIgnoreCase(url.searchParams, key);
+    }
     url.searchParams.set("b", String(id));
     window.history.replaceState(null, "", url.toString());
   } catch {
     // history недоступен — ссылка просто останется прежней
   }
+}
+
+// Сравнение двух домов в адресной строке: ?cmp=<A>,<B>.
+function writeCompareParam(aId: number, bId: number) {
+  try {
+    const url = new URL(window.location.href);
+    for (const key of ["building", "view", "b", "cmp"]) {
+      deleteParamIgnoreCase(url.searchParams, key);
+    }
+    url.searchParams.set("cmp", `${aId},${bId}`);
+    window.history.replaceState(null, "", url.toString());
+  } catch {
+    // history недоступен — ссылка просто останется прежней
+  }
+}
+
+function pairKeyIds(aId: number, bId: number): string {
+  return `${Math.min(aId, bId)}:${Math.max(aId, bId)}`;
 }
 
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
@@ -1149,12 +1177,6 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
 
 // --- Практические ответы героя ---------------------------------------------
 
-function loudestDetour(synthetic: SyntheticIndices | null) {
-  const rows = synthetic?.detour.rows ?? [];
-  if (rows.length === 0) return null;
-  return [...rows].sort((x, y) => y.ratio - x.ratio)[0];
-}
-
 type NearestNoise = { m: number; kind: NoiseKind };
 
 function nearestNoise(synthetic: SyntheticIndices | null): NearestNoise | null {
@@ -1839,9 +1861,8 @@ function roundM(value: number): string {
   return `${Math.round(value)} м`;
 }
 
-function detourRatio(dossier: BuildingDossier): { ratio: number; minutes: number } | null {
-  const row = loudestDetour(dossier.synthetic);
-  return row ? { ratio: row.ratio, minutes: row.minutes } : null;
+function walkTimesOf(dossier: BuildingDossier) {
+  return walkTimes(dossier.synthetic?.detour.rows ?? null);
 }
 
 function quietDistance(dossier: BuildingDossier): number | null {
@@ -1898,8 +1919,8 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     if (radius === null) return "—";
     return `${radius} / ${route ?? "—"}`;
   };
-  const pathA = detourRatio(a);
-  const pathB = detourRatio(b);
+  const pathA = walkTimesOf(a);
+  const pathB = walkTimesOf(b);
 
   return [
     {
@@ -1948,11 +1969,11 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     },
     {
       key: "path",
-      label: "Пешком до метро и школы",
-      aNum: pathA?.minutes ?? null,
-      bNum: pathB?.minutes ?? null,
-      aMain: pathA ? `${Math.round(pathA.minutes)} мин` : "—",
-      bMain: pathB ? `${Math.round(pathB.minutes)} мин` : "—",
+      label: "Пешком до метро / школы, мин",
+      aNum: walkTimesNumber(pathA),
+      bNum: walkTimesNumber(pathB),
+      aMain: walkTimesLabel(pathA),
+      bMain: walkTimesLabel(pathB),
       aSub: "по графу улиц",
       bSub: "по графу улиц",
       better: "low",
@@ -2371,6 +2392,7 @@ export default function TerminalPage() {
   const [slideB, setSlideB] = useState<BuildingDossier | null>(null);
   const [activeSlot, setActiveSlot] = useState<Slot>("A");
   const [loadingSlot, setLoadingSlot] = useState<Slot | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
   const [approvedPair, setApprovedPair] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [showTelemetry, setShowTelemetry] = useState(false);
@@ -2379,6 +2401,7 @@ export default function TerminalPage() {
 
   const usedRef = useRef(0);
   const lastPairRef = useRef<string | null>(null);
+  const freePairRef = useRef<string | null>(null);
   const singleSeq = useRef(0);
   const slotSeq = useRef<Record<Slot, number>>({ A: 0, B: 0 });
 
@@ -2435,6 +2458,8 @@ export default function TerminalPage() {
 
   const activatePro = useCallback(() => {
     setPro(true);
+    // Активация PRO должна переоткрыть ранее заблокированное сравнение.
+    lastPairRef.current = null;
     try {
       window.localStorage.setItem(PRO_KEY, PRO_KEY_VALUE);
     } catch {
@@ -2445,12 +2470,6 @@ export default function TerminalPage() {
   }, []);
 
   const results = useMemo(() => searchAddresses(entries, query, 8), [entries, query]);
-
-  const pairKey = (a: BuildingDossier, b: BuildingDossier) => {
-    const left = Math.min(a.building.id, b.building.id);
-    const right = Math.max(a.building.id, b.building.id);
-    return `${left}:${right}`;
-  };
 
   const scanLimit = pro ? PRO_SCAN_COUNT : FREE_SCAN_LIMIT;
 
@@ -2472,7 +2491,6 @@ export default function TerminalPage() {
         // Прямая ссылка (?b=/?building=) — это просмотр, а не проверка:
         // демо-лимит она не тратит, иначе друг по ссылке упрётся в paywall.
         if (countScan) bumpUsed();
-        writeHouseParam(id);
       } catch (err: unknown) {
         if (seq === singleSeq.current) {
           setError(err instanceof Error ? err.message : "Не удалось загрузить дом");
@@ -2484,15 +2502,39 @@ export default function TerminalPage() {
     [bumpUsed, scanLimit],
   );
 
-  // Прямая ссылка ?b=<id> или ?building=<id> открывает дом при маунте.
+  // Прямая ссылка ?cmp=<A>,<B> открывает сравнение, ?b=<id>/?building=<id> —
+  // дом (регистр имён параметров не важен, в т.ч. ?B=).
   const deeplinkRef = useRef(false);
   useEffect(() => {
     if (deeplinkRef.current) return;
     deeplinkRef.current = true;
     const params = new URLSearchParams(window.location.search);
-    const raw = (params.get("b") ?? params.get("building") ?? "").trim();
-    if (!/^\d+$/.test(raw)) return;
-    void pickSingle(Number(raw), false);
+    const pair = parseCompareParam(params);
+    if (pair) {
+      const [aId, bId] = pair;
+      setMode("vs");
+      setActiveSlot("A");
+      setCompareLoading(true);
+      freePairRef.current = pairKeyIds(aId, bId);
+      Promise.all([loadBuildingDossier(aId), loadBuildingDossier(bId)])
+        .then(([a, b]) => {
+          setSlideA(a);
+          setSlideB(b);
+          setActiveSlot("A");
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : "Не удалось загрузить дома для сравнения");
+        })
+        .finally(() => setCompareLoading(false));
+      return;
+    }
+    const raw = (
+      getParamIgnoreCase(params, "b") ??
+      getParamIgnoreCase(params, "building") ??
+      ""
+    ).trim();
+    const id = parseHouseId(raw);
+    if (id !== null) void pickSingle(id, false);
   }, [pickSingle]);
 
   const pickSlot = useCallback(async (slot: Slot, id: number) => {
@@ -2531,19 +2573,36 @@ export default function TerminalPage() {
     [mode, activeSlot, pickSingle, pickSlot],
   );
 
-  // Сравнение — одна проверка на новую пару. Лимит проверяем до показа таблицы.
+  // Сравнение — одна проверка на новую пару. Лимит проверяем до показа таблицы;
+  // пара из прямой ссылки ?cmp= — просмотр, демо-лимит не тратит.
   useEffect(() => {
     if (mode !== "vs" || !slideA || !slideB) return;
-    const key = pairKey(slideA, slideB);
+    const key = pairKeyIds(slideA.building.id, slideB.building.id);
+    if (approvedPair === key) return;
     if (lastPairRef.current === key) return;
     lastPairRef.current = key;
+    if (freePairRef.current === key) {
+      freePairRef.current = null;
+      setApprovedPair(key);
+      return;
+    }
     if (usedRef.current >= scanLimit) {
       setPaywall("compare");
       return;
     }
     bumpUsed();
     setApprovedPair(key);
-  }, [mode, slideA, slideB, bumpUsed, used, scanLimit]);
+  }, [mode, slideA, slideB, approvedPair, bumpUsed, used, scanLimit]);
+
+  // Выбранный дом/пара всегда в адресной строке, чтобы ссылкой можно было
+  // поделиться: ?b=<id> для одного дома, ?cmp=<A>,<B> для сравнения.
+  useEffect(() => {
+    if (mode === "single" && single) {
+      writeHouseParam(single.building.id);
+    } else if (mode === "vs" && slideA && slideB) {
+      writeCompareParam(slideA.building.id, slideB.building.id);
+    }
+  }, [mode, single, slideA, slideB]);
 
   const openReport = useCallback(() => {
     if (!single) return;
@@ -2566,8 +2625,24 @@ export default function TerminalPage() {
     }
   }, [single]);
 
-  const compareId = mode === "vs" && slideA && slideB ? pairKey(slideA, slideB) : null;
+  const compareId =
+    mode === "vs" && slideA && slideB
+      ? pairKeyIds(slideA.building.id, slideB.building.id)
+      : null;
   const compareApproved = compareId !== null && approvedPair === compareId;
+
+  const openCompare = useCallback(() => {
+    setError(null);
+    setMode("vs");
+    if (!slideA && !slideB) {
+      if (single) {
+        setSlideA(single);
+        setActiveSlot("B");
+      } else {
+        setActiveSlot("A");
+      }
+    }
+  }, [single, slideA, slideB]);
 
   const remaining = Math.max(0, scanLimit - used);
   const presetList = useMemo(
@@ -2685,7 +2760,7 @@ export default function TerminalPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setMode("vs")}
+                onClick={openCompare}
                 className="border-b-2 pb-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] md:pb-1 md:text-[11px] md:tracking-[0.1em]"
                 style={{
                   fontFamily: MONO,
@@ -2810,9 +2885,17 @@ export default function TerminalPage() {
                   onOpenReport={openReport}
                   onExport={exportReport}
                   onCompare={() => {
-                    if (!slideA) setSlideA(single);
-                    setActiveSlot(slideA ? "A" : "B");
+                    setError(null);
                     setMode("vs");
+                    if (slideA?.building.id === single.building.id) {
+                      setActiveSlot(slideB ? "B" : "A");
+                    } else if (slideB?.building.id === single.building.id) {
+                      setActiveSlot(slideA ? "A" : "B");
+                    } else {
+                      setSlideA(single);
+                      setSlideB(null);
+                      setActiveSlot("B");
+                    }
                   }}
                 />
               </>
@@ -2822,6 +2905,11 @@ export default function TerminalPage() {
 
         {mode === "vs" && (
           <section className="mt-8">
+            {compareLoading && !slideA && !slideB && (
+              <div className="mb-4 text-[11px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: MUTE }}>
+                Загружаю два дома для сравнения…
+              </div>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
               <VsSlot
                 slot="A"

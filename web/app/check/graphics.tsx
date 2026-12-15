@@ -1789,9 +1789,9 @@ export function VsTugOfWarSVG({ rows }: { rows: TugRow[] }) {
                 </span>
               )}
             </div>
-            <div className="mt-1 grid grid-cols-[54px_minmax(0,1fr)_54px] items-center gap-2">
+            <div className="mt-1 grid grid-cols-[minmax(0,84px)_minmax(0,1fr)_minmax(0,84px)] items-center gap-2">
               <span
-                className="truncate text-right text-[13px] font-semibold leading-none md:text-[14px]"
+                className="whitespace-nowrap text-right text-[12px] font-semibold leading-none md:text-[14px]"
                 style={{ fontFamily: MONO, color: row.favor === "A" ? INK : MUTE }}
               >
                 {row.aMain}
@@ -1825,7 +1825,7 @@ export function VsTugOfWarSVG({ rows }: { rows: TugRow[] }) {
                 <line x1={120} y1={0} x2={120} y2={16} stroke={INK} strokeWidth={1.4} />
               </svg>
               <span
-                className="truncate text-[13px] font-semibold leading-none md:text-[14px]"
+                className="whitespace-nowrap text-[12px] font-semibold leading-none md:text-[14px]"
                 style={{ fontFamily: MONO, color: row.favor === "B" ? INK : MUTE }}
               >
                 {row.bMain}
