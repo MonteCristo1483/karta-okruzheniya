@@ -9,7 +9,7 @@ test("Главная: терминал и кнопка 3D-КАРТА ведёт 
   await page.goto("./");
 
   await expect(
-    page.getByRole("heading", { name: /Проверить дом/ }),
+    page.getByRole("heading", { name: /Инженерный разбор дома/i }),
   ).toBeVisible();
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
 
@@ -27,7 +27,7 @@ test("Главная: терминал и кнопка 3D-КАРТА ведёт 
 test("Главная: ?b=<id> сразу открывает дом", async ({ page }) => {
   await page.goto(`?b=${CITY_ID}`);
 
-  // Интро сменяется паспортом дома: появляется шкала индекса и заголовок.
-  await expect(page.getByText("Индекс 0–10").first()).toBeVisible({ timeout: 20_000 });
+  // Интро сменяется паспортом дома: появляется блок «Паспорт дома».
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({ timeout: 20_000 });
   expect(new URL(page.url()).searchParams.get("b")).toBe(String(CITY_ID));
 });

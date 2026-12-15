@@ -132,35 +132,88 @@ const DIR_NAME: Record<FacadeDir, string> = {
   W: "ЗАПАД",
 };
 
-/** Что на этой стороне дома: соседняя стена, шумная дорога или простор. */
-type RadarSide = { kind: "wall" | "road" | "free"; meters: number | null };
+const DIR_WHERE: Record<FacadeDir, string> = {
+  N: "севере",
+  E: "востоке",
+  S: "юге",
+  W: "западе",
+};
+
+const DIR_FROM: Record<FacadeDir, string> = {
+  N: "севера",
+  E: "востока",
+  S: "юга",
+  W: "запада",
+};
+
+const DIR_UPPER: Record<FacadeDir, string> = {
+  N: "СЕВЕР",
+  E: "ВОСТОК",
+  S: "ЮГ",
+  W: "ЗАПАД",
+};
+
+function floorsOfHeight(height: number | null | undefined): number | null {
+  if (height === null || height === undefined || !Number.isFinite(height)) return null;
+  return Math.max(1, Math.round(height / 3));
+}
+
+/** Что на этой стороне дома: высотная стена, низкая постройка, дорога или простор. */
+type RadarSide = {
+  kind: "wall" | "low" | "road" | "free";
+  meters: number | null;
+  floors?: number | null;
+};
 
 function radarSide(sector: SyntheticIndices["facade"][number]): RadarSide {
-  const wall = sector.neighborM;
   const road = sector.noisyOccluded ? null : sector.noisyM;
-  if (sector.status === "OPTIMAL") {
-    const free = Math.min(wall ?? Infinity, road ?? Infinity);
-    return { kind: "free", meters: Number.isFinite(free) ? free : null };
+  if (road !== null && road < 65) return { kind: "road", meters: road };
+  const tallM = sector.tallNeighborM;
+  const lowM = sector.lowNeighborM;
+  if (sector.lowOnly && lowM !== null) {
+    return { kind: "low", meters: lowM, floors: floorsOfHeight(sector.lowNeighborHeightM) };
   }
-  if (wall !== null && (wall < 30 || road === null || wall <= road)) {
-    return { kind: "wall", meters: wall };
+  if (tallM !== null && (lowM === null || tallM <= lowM)) {
+    return { kind: "wall", meters: tallM, floors: floorsOfHeight(sector.tallNeighborHeightM) };
   }
-  if (road !== null) return { kind: "road", meters: road };
-  if (wall !== null) return { kind: "wall", meters: wall };
-  return { kind: "free", meters: null };
+  if (lowM !== null) {
+    return { kind: "low", meters: lowM, floors: floorsOfHeight(sector.lowNeighborHeightM) };
+  }
+  if (tallM !== null) {
+    return { kind: "wall", meters: tallM, floors: floorsOfHeight(sector.tallNeighborHeightM) };
+  }
+  const free = Math.min(sector.neighborM ?? Infinity, road ?? Infinity);
+  return { kind: "free", meters: Number.isFinite(free) ? free : null };
 }
 
 function radarLabel(side: RadarSide): { title: string; hint: string } {
   if (side.kind === "wall") {
-    return { title: `Дом в ${fmtMeters(side.meters ?? 0)} м`, hint: "(окна в окна)" };
+    const floors = side.floors ? `${side.floors} эт.` : "сосед";
+    return {
+      title: `Дом ${floors} в ${fmtMeters(side.meters ?? 0)} м`,
+      hint: (side.meters ?? 0) < 30 ? "(окна в окна)" : "(стена напротив)",
+    };
+  }
+  if (side.kind === "low") {
+    const floors = side.floors ? `${side.floors} эт.` : "1–3 эт.";
+    return {
+      title: `Низкое здание (${floors}) в ${fmtMeters(side.meters ?? 0)} м`,
+      hint: "(обзор открыт · тихо)",
+    };
   }
   if (side.kind === "road") {
-    return { title: `Дорога в ${fmtMeters(side.meters ?? 0)} м`, hint: "(шумно)" };
+    return {
+      title: `Выходит на дорогу (${fmtMeters(side.meters ?? 0)} м)`,
+      hint: "шумнее",
+    };
   }
   if (side.meters === null || side.meters > 120) {
-    return { title: "Свободно 120+ м", hint: "(простор и свет)" };
+    return { title: "Свободно 120+ м", hint: "(в сторону двора · тихо)" };
   }
-  return { title: `Свободно ${fmtMeters(side.meters)} м`, hint: "(простор и свет)" };
+  return {
+    title: `Свободно ${fmtMeters(side.meters)} м`,
+    hint: "(в сторону двора · тихо)",
+  };
 }
 
 export function SectorRadarSVG({
@@ -178,13 +231,25 @@ export function SectorRadarSVG({
   const avoid = critical.length
     ? critical
     : synthetic.facade.filter((sector) => sector.dir === synthetic.worstDir).map((s) => s.label);
+  const roadSides = synthetic.facade
+    .filter((sector) => {
+      const road = sector.noisyOccluded ? null : sector.noisyM;
+      return road !== null && road < 65;
+    })
+    .map((sector) => sector.label.toUpperCase());
+  const quietSides = synthetic.facade
+    .filter((sector) => {
+      const road = sector.noisyOccluded ? null : sector.noisyM;
+      return !(road !== null && road < 65) && sector.status !== "CRITICAL";
+    })
+    .map((sector) => sector.label.toUpperCase());
 
   return (
     <div className="w-full">
       <svg
         viewBox={`0 0 ${RADAR} ${RADAR}`}
         role="img"
-        aria-label={`Куда выходят окна: лучше выбирать окна на ${best}; не брать на ${avoid.join(", ") || "нет"}`}
+        aria-label={`Куда выходят окна: свет и простор — ${best}; тихая сторона во двор — ${quietSides.join(", ") || "нет"}; на дорогу — ${roadSides.join(", ") || "нет"}`}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
@@ -416,11 +481,20 @@ export function SectorRadarSVG({
         style={{ borderColor: "rgba(17,18,16,0.14)", fontFamily: MONO }}
       >
         <div>
-          Рекомендация: выбирать окна на <b>{best.toUpperCase()}</b>
+          Свет и простор: <b>{best.toUpperCase()}</b>
           {avoid.length > 0 && (
             <span style={{ color: RED }}>
               {" "}
-              · не брать на <b>{avoid.join(", ").toUpperCase()}</b>
+              · стена впритык: <b>{avoid.join(", ").toUpperCase()}</b>
+            </span>
+          )}
+        </div>
+        <div>
+          Тихая сторона (во двор): <b>{quietSides.join(", ") || "—"}</b>
+          {roadSides.length > 0 && (
+            <span style={{ color: RED }}>
+              {" "}
+              · На дорогу: <b>{roadSides.join(", ")}</b>
             </span>
           )}
         </div>
@@ -441,15 +515,19 @@ export function SolarCrossSectionSVG({
   const rawId = useId();
   const uid = `solar-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
   const solar = synthetic.solar;
-  const shadowSector = solar.shadowDir
-    ? synthetic.facade.find((sector) => sector.dir === solar.shadowDir) ?? null
+  const blockingDir: FacadeDir | null = solar.blockingSector ?? solar.shadowDir;
+  const shadowSector = blockingDir
+    ? synthetic.facade.find((sector) => sector.dir === blockingDir) ?? null
     : null;
   const nearest = [...synthetic.facade]
     .filter((sector) => sector.neighborM !== null)
     .sort((a, b) => (a.neighborM ?? 0) - (b.neighborM ?? 0))[0] ?? null;
   const context = shadowSector ?? nearest;
-  const dist = context?.neighborM ?? solar.minWallDistM ?? 0;
-  const neighborH = context?.neighborHeightM ?? (solar.shadowM > 0 ? solar.shadowM + dist * SUN_TAN : 0);
+  const dist =
+    (context?.tallNeighborM ?? context?.neighborM) ?? solar.minWallDistM ?? 0;
+  const neighborH =
+    (context?.tallNeighborHeightM ?? context?.neighborHeightM) ??
+    (solar.shadowM > 0 ? solar.shadowM + dist * SUN_TAN : 0);
   // Не зажимаем этаж пользователя в «3 эт. из 3»: высота OSM может быть
   // стилобатом, поэтому минимум 16 этажей (как в FloorStepper).
   const floors = Math.max(
@@ -507,12 +585,29 @@ export function SolarCrossSectionSVG({
         ? "1 этаж"
         : `1–${shadowTo} этаж`;
   const gapCenter = (towerRight + neighborX) / 2;
+  const blockingLabel = blockingDir ? `с ${DIR_FROM[blockingDir]}` : "";
+  const blockingTime =
+    blockingDir === "E"
+      ? "утром"
+      : blockingDir === "S"
+        ? "днём"
+        : blockingDir === "W"
+          ? "вечером"
+          : "";
+  const openUpper = solar.openSunSectors.map((dir) => DIR_UPPER[dir]);
+  const summary =
+    blockingDir === null || threshold === null
+      ? "Солнце на все стороны с 1 этажа"
+      : openUpper.length > 0
+        ? `На ${openUpper.join(" и ")} солнце с 1 этажа · На ${DIR_UPPER[blockingDir]} — с ${threshold} этажа`
+        : `Тень на все стороны до ${shadowTo ?? 1} этажа`;
+  const neighborName = blockingDir ? `Дом ${blockingLabel}` : "Соседний дом";
 
   return (
     <svg
-      viewBox="0 0 320 220"
+      viewBox="0 0 320 248"
       role="img"
-      aria-label={`На каких этажах будет солнце: в доме ${floors} этажей, соседний дом в ${Math.round(dist)} метрах, ${callout}${target !== null ? `, ${targetVerdict}` : ""}`}
+      aria-label={`На каких этажах будет солнце: в доме ${floors} этажей, соседний дом в ${Math.round(dist)} метрах, ${callout}${blockingDir ? `, тень ${blockingLabel} ${blockingTime}` : ""}${target !== null ? `, ${targetVerdict}` : ""}`}
       className="mx-auto block h-auto w-full max-w-[360px]"
     >
       <defs>
@@ -559,11 +654,11 @@ export function SolarCrossSectionSVG({
             stroke="none"
           />
           <text
-            x={gapCenter}
+            x={gapCenter - 4}
             y={(shadowY + ground) / 2}
-            transform={`rotate(-90 ${gapCenter} ${(shadowY + ground) / 2})`}
+            transform={`rotate(-90 ${gapCenter - 4} ${(shadowY + ground) / 2})`}
             textAnchor="middle"
-            fontSize={shadowPx > 70 ? 6.6 : 6}
+            fontSize={shadowPx > 70 ? 6.2 : 5.6}
             fontWeight={700}
             fontFamily={MONO}
             fill="rgba(17,18,16,0.8)"
@@ -571,22 +666,22 @@ export function SolarCrossSectionSVG({
             strokeWidth={2}
             paintOrder="stroke"
           >
-            {shadowPx > 70 ? "Тень от соседнего дома" : "Тень"}
+            {blockingDir ? `Тень ${blockingLabel}` : "Тень соседа"}
           </text>
-          {shadowRange && shadowPx > 70 && (
+          {shadowRange && shadowPx > 40 && (
             <text
-              x={gapCenter + 7}
+              x={gapCenter + 4}
               y={(shadowY + ground) / 2}
-              transform={`rotate(-90 ${gapCenter + 7} ${(shadowY + ground) / 2})`}
+              transform={`rotate(-90 ${gapCenter + 4} ${(shadowY + ground) / 2})`}
               textAnchor="middle"
-              fontSize={6}
+              fontSize={5.4}
               fontFamily={MONO}
               fill="rgba(17,18,16,0.8)"
               stroke={PAPER}
               strokeWidth={2}
               paintOrder="stroke"
             >
-              ({shadowRange})
+              {`(${blockingTime ? `${blockingTime}, ` : ""}${shadowRange})`}
             </text>
           )}
         </g>
@@ -731,7 +826,7 @@ export function SolarCrossSectionSVG({
             strokeWidth={2}
             paintOrder="stroke"
           >
-            {`Соседний дом · ${Math.round(neighborH)} м`}
+            {`${neighborName} · ${Math.round(neighborH)} м`}
           </text>
           <line
             x1={neighborX + neighborW / 2}
@@ -836,11 +931,31 @@ export function SolarCrossSectionSVG({
         {`Москва · солнце 19° · в доме ${floors} этажей`}
       </text>
 
+      <rect
+        x={4}
+        y={220}
+        width={312}
+        height={16}
+        fill={INK}
+        rx={1}
+      />
+      <text
+        x={160}
+        y={231}
+        textAnchor="middle"
+        fontSize={6.4}
+        fontWeight={700}
+        fontFamily={MONO}
+        fill={ACID}
+      >
+        {summary}
+      </text>
+
       <g stroke={MUTE} strokeWidth={0.7} fill="none" opacity={0.7}>
         <path d="M4 12 V4 H12" />
         <path d="M308 4 H316 V12" />
-        <path d="M4 208 V216 H12" />
-        <path d="M308 216 H316 V208" />
+        <path d="M4 236 V244 H12" />
+        <path d="M308 244 H316 V236" />
       </g>
     </svg>
   );
@@ -852,18 +967,19 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
   const pressure = clamp(Math.round(swarm.pressure), 1, 10);
   const occupied = Math.round(24 * (1 - pressure / 10));
   const tone = pressure <= 3 ? RED : pressure <= 6 ? INK : GREEN;
+  const freedomWord = pressure <= 3 ? "Двор перегружен" : pressure <= 6 ? "Плотно" : "Просторно";
   const cars = swarm.cars.toLocaleString("ru-RU");
   const perCar = swarm.m2PerCar;
   const perCarTone = perCar === null ? MUTE : perCar < 10 ? RED : perCar < 25 ? INK : GREEN;
 
   return (
     <svg
-      viewBox="0 0 260 224"
+      viewBox="0 0 260 240"
       role="img"
-      aria-label={`Двор в радиусе 200 метров: занятость ${pressure} из 10, ${cars} машин, ${perCar ?? "—"} квадратных метров двора на машину`}
+      aria-label={`Двор в радиусе 200 метров: свобода парковки ${pressure} из 10 (${freedomWord}), ${cars} машин, ${perCar ?? "—"} квадратных метров двора на машину`}
       className="mx-auto block h-auto w-full max-w-[340px]"
     >
-      {/* 24 слота: красный занят, кислотный свободен. */}
+      {/* 24 слота: зелёный свободен, красный занят вечером. */}
       {Array.from({ length: 24 }).map((_, index) => {
         const col = index % 6;
         const row = Math.floor(index / 6);
@@ -892,8 +1008,11 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
           </g>
         );
       })}
+      <text x={27} y={108} fontSize={6} fontFamily={MONO} fill={MUTE}>
+        Зелёные — свободно · Красные — занято вечером
+      </text>
 
-      {/* Сегментный прибор давления 1/10 … 10/10. */}
+      {/* Сегментный прибор свободы парковки 1/10 … 10/10. */}
       {Array.from({ length: 10 }).map((_, index) => {
         const a0 = 270 + index * 18;
         const lit = index < pressure;
@@ -920,7 +1039,18 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
         {pressure}/10
       </text>
       <text x={64} y={190} textAnchor="middle" fontSize={6} fontFamily={MONO} fill={MUTE}>
-        ЗАНЯТОСТЬ ДВОРА
+        СВОБОДА ПАРКОВКИ
+      </text>
+      <text
+        x={64}
+        y={200}
+        textAnchor="middle"
+        fontSize={6.6}
+        fontWeight={700}
+        fontFamily={MONO}
+        fill={tone}
+      >
+        {freedomWord.toUpperCase()}
       </text>
 
       <line x1={132} y1={124} x2={132} y2={186} stroke="rgba(17,18,16,0.14)" strokeWidth={0.8} />
@@ -956,23 +1086,23 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
       </text>
 
       {/* Легенда. */}
-      <rect x={27} y={204} width={8} height={8} fill={RED} />
-      <text x={39} y={211} fontSize={6.2} fontFamily={MONO} fill={MUTE}>
-        МЕСТО ЗАНЯТО
+      <rect x={27} y={220} width={8} height={8} fill={RED} />
+      <text x={39} y={227} fontSize={6.2} fontFamily={MONO} fill={MUTE}>
+        ЗАНЯТО ВЕЧЕРОМ
       </text>
-      <rect x={104} y={204} width={8} height={8} fill="rgba(194,255,0,0.18)" stroke={GREEN} strokeWidth={0.6} />
-      <text x={116} y={211} fontSize={6.2} fontFamily={MONO} fill={MUTE}>
+      <rect x={114} y={220} width={8} height={8} fill="rgba(194,255,0,0.18)" stroke={GREEN} strokeWidth={0.6} />
+      <text x={126} y={227} fontSize={6.2} fontFamily={MONO} fill={MUTE}>
         СВОБОДНО
       </text>
-      <text x={252} y={211} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
+      <text x={252} y={227} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
         24 МЕСТА · 200 М
       </text>
 
       <g stroke={MUTE} strokeWidth={0.7} fill="none" opacity={0.7}>
         <path d="M4 12 V4 H12" />
         <path d="M248 4 H256 V12" />
-        <path d="M4 212 V220 H12" />
-        <path d="M248 220 H256 V212" />
+        <path d="M4 228 V236 H12" />
+        <path d="M248 236 H256 V228" />
       </g>
     </svg>
   );
@@ -1019,24 +1149,14 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
   const axisLabels = [-120, -60, 0, 60, 120];
   const footprints = site.footprints;
   const close = footprints.filter((item) => item.minDistM < 30).length;
-  const route = site.routeLine;
   const constructionZones = site.redzones.filter(
     (zone) => zone.polygon && zone.kind === "construction",
   ).length;
-  const routePath = route
-    .map(([x, y], index) => `${index === 0 ? "M" : "L"} ${planX(x).toFixed(1)} ${planY(y).toFixed(1)}`)
-    .join(" ");
-  const routeEnd = route.length ? route[route.length - 1] : null;
-  const routePrev = route.length > 1 ? route[route.length - 2] : null;
-  let routeM = 0;
-  for (let i = 1; i < route.length; i++) {
-    routeM += Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]);
-  }
-  const routeAngle =
-    routeEnd && routePrev
-      ? (Math.atan2(-(routeEnd[1] - routePrev[1]), routeEnd[0] - routePrev[0]) * 180) / Math.PI
-      : 0;
-  const labels = [...footprints].sort((a, b) => a.minDistM - b.minDistM).slice(0, 12);
+  const labels = [...footprints]
+    .filter((item) => item.minDistM <= 100)
+    .sort((a, b) => a.minDistM - b.minDistM)
+    .slice(0, 20);
+  const roadSides = new Set(site.roadSides);
   const hasData = site.targetRings.length > 0 || footprints.length > 0;
 
   return (
@@ -1044,7 +1164,7 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
       <svg
         viewBox={`0 0 ${PLAN} ${PLAN}`}
         role="img"
-        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и полигонов строек, ${constructionZones} строек, ${site.crashes.length} наездов на пешеходов, пеший маршрут ${route.length ? "построен" : "нет"}`}
+        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и полигонов строек, ${constructionZones} строек, ${site.crashes.length} наездов на пешеходов; улица на сторонах: ${site.roadSides.join(", ") || "нет"}`}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
@@ -1146,23 +1266,6 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
             />
           ))}
 
-          {/* Пеший маршрут до транспорта: тёмная подложка + синяя линия пути. */}
-          {route.length > 1 && (
-            <g>
-              <path d={routePath} fill="none" stroke={INK} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />
-              <path d={routePath} fill="none" stroke={ROUTE_BLUE} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />
-              {routeEnd && (
-                <polygon
-                  points={`${planX(routeEnd[0])},${planY(routeEnd[1])} ${planX(routeEnd[0]) - 9},${planY(routeEnd[1]) - 4} ${planX(routeEnd[0]) - 9},${planY(routeEnd[1]) + 4}`}
-                  transform={`rotate(${routeAngle} ${planX(routeEnd[0])} ${planY(routeEnd[1])})`}
-                  fill={ROUTE_BLUE}
-                  stroke={INK}
-                  strokeWidth={0.8}
-                />
-              )}
-            </g>
-          )}
-
           {/* Исследуемый дом: реальный полигон в центре. */}
           {site.targetRings.length > 0 ? (
             <path
@@ -1203,7 +1306,7 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
           })}
         </g>
 
-        {/* Подписи высоты соседей. */}
+        {/* Подписи этажности соседей в радиусе 100 м. */}
         {labels.map((item, index) => {
           const center = planCenter(item.rings);
           if (!center) return null;
@@ -1212,9 +1315,9 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
             <text
               key={`l${index}`}
               x={planX(center[0])}
-              y={planY(center[1]) + 2.4}
+              y={planY(center[1]) + 2.2}
               textAnchor="middle"
-              fontSize={5.8}
+              fontSize={5.4}
               fontWeight={700}
               fontFamily={MONO}
               fill={item.minDistM < 30 ? RED : INK}
@@ -1223,7 +1326,64 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
               paintOrder="stroke"
               strokeLinejoin="round"
             >
-              {item.height} м
+              {`${Math.max(1, Math.round(item.height / 3))} эт.`}
+            </text>
+          );
+        })}
+
+        {/* Стороны участка: где улица/дорога, а где двор. */}
+        {(["N", "E", "S", "W"] as const).map((dir) => {
+          const isRoad = roadSides.has(dir);
+          const text = isRoad ? "УЛИЦА / ДОРОГА" : "ДВОР";
+          const fill = isRoad ? RED : "#3E6B00";
+          const common = {
+            fontSize: 6.3,
+            fontWeight: 700,
+            fontFamily: MONO,
+            fill,
+            stroke: PAPER,
+            strokeWidth: 2.2,
+            paintOrder: "stroke" as const,
+            strokeLinejoin: "round" as const,
+          };
+          if (dir === "N") {
+            return (
+              <text key={dir} x={PLAN_C} y={PLAN_C - PLAN_HALF + 12} textAnchor="middle" {...common}>
+                {text}
+              </text>
+            );
+          }
+          if (dir === "S") {
+            return (
+              <text key={dir} x={PLAN_C} y={PLAN_C + PLAN_HALF - 7} textAnchor="middle" {...common}>
+                {text}
+              </text>
+            );
+          }
+          if (dir === "W") {
+            return (
+              <text
+                key={dir}
+                x={PLAN_C - PLAN_HALF + 9}
+                y={PLAN_C}
+                textAnchor="middle"
+                transform={`rotate(-90 ${PLAN_C - PLAN_HALF + 9} ${PLAN_C})`}
+                {...common}
+              >
+                {text}
+              </text>
+            );
+          }
+          return (
+            <text
+              key={dir}
+              x={PLAN_C + PLAN_HALF - 9}
+              y={PLAN_C}
+              textAnchor="middle"
+              transform={`rotate(90 ${PLAN_C + PLAN_HALF - 9} ${PLAN_C})`}
+              {...common}
+            >
+              {text}
             </text>
           );
         })}
@@ -1309,10 +1469,6 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
             Близкие стены (до 30 м) и стройки
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="inline-block h-[3px] w-[14px]" style={{ background: ROUTE_BLUE }} />
-            Пеший путь к метро или остановке
-          </span>
-          <span className="inline-flex items-center gap-1.5">
             <span aria-hidden style={{ color: RED, fontFamily: MONO }}>
               ⊗
             </span>
@@ -1320,24 +1476,42 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
           </span>
         </div>
         <div className="mt-1.5" style={{ fontFamily: MONO, color: MUTE }}>
-          Соседних домов: {footprints.length} · ближе 30 м: {close} · путь к метро:{" "}
-          {route.length > 1 ? `${Math.round(routeM)} м` : "нет данных"} · строек: {constructionZones}
+          Соседних домов: {footprints.length} · ближе 30 м: {close} · улица:{" "}
+          {site.roadSides.length ? site.roadSides.join(", ") : "рядом нет"} · строек: {constructionZones}
         </div>
       </div>
     </div>
   );
 }
 
-// --- 05. Путь пешком: прямая по карте и обход ------------------------------
+// --- 05. Пешая доступность в минутах ---------------------------------------
 
-export function DetourVisualSVG({ detour }: { detour: SyntheticIndices["detour"] }) {
-  const row = detour.rows.length
-    ? [...detour.rows].sort((a, b) => b.ratio - a.ratio)[0]
-    : null;
-  const ratio = row?.ratio ?? 1;
-  const tone = ratio >= 1.5 ? RED : INK;
+const WALK_ROWS: { key: string; label: string }[] = [
+  { key: "transport", label: "Транспорт / Метро" },
+  { key: "schools", label: "Школа" },
+  { key: "kindergartens", label: "Детский сад" },
+  { key: "parks", label: "Парк / сквер" },
+  { key: "shops", label: "Продукты" },
+];
 
-  if (!row) {
+function walkTone(minutes: number): string {
+  if (minutes <= 7) return GREEN;
+  if (minutes <= 15) return "#B37A00";
+  return RED;
+}
+
+/**
+ * ПЕШАЯ ДОСТУПНОСТЬ В МИНУТАХ: горизонтальные шкалы реального времени по
+ * графу улиц до пяти ключевых точек. Без сравнения с прямой и без «крюка»:
+ * человеку важны минуты, а не геометрическое отношение.
+ */
+export function WalkAccessSVG({ detour }: { detour: SyntheticIndices["detour"] }) {
+  const rows = WALK_ROWS.map((meta) => {
+    const row = detour.rows.find((item) => item.key === meta.key);
+    return row ? { ...meta, row } : null;
+  }).filter((item): item is { key: string; label: string; row: SyntheticIndices["detour"]["rows"][number] } => item !== null);
+
+  if (rows.length === 0) {
     return (
       <svg
         viewBox="0 0 280 104"
@@ -1361,92 +1535,105 @@ export function DetourVisualSVG({ detour }: { detour: SyntheticIndices["detour"]
     );
   }
 
-  const maxM = Math.max(row.straightM, row.walkM, 1);
-  const straightW = 16 + (216 * row.straightM) / maxM;
-  const walkW = 16 + (216 * row.walkM) / maxM;
-  const zig = Array.from({ length: 18 }).map((_, index) => {
-    const x = 14 + ((walkW - 14) * index) / 17;
-    const y = 86 + (index % 2 === 0 ? 5 : -5);
-    return [x, y] as Pt;
-  });
-  const zigPath = zig.map(([x, y], index) => `${index === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
-  const straightText = Math.round(row.straightM).toLocaleString("ru-RU");
-  const walkText = Math.round(row.walkM).toLocaleString("ru-RU");
-  const minutesText = Math.round(row.minutes);
+  const maxMinutes = Math.max(...rows.map((item) => item.row.minutes), 1);
+  const scaleMax = Math.max(20, Math.ceil(maxMinutes / 5) * 5);
+  const barX = 88;
+  const barW = 134;
+  const top = 12;
+  const rowH = 23;
+  const chartBottom = top + rows.length * rowH;
+  const aria = rows
+    .map((item) => `${item.label} ${Math.round(item.row.minutes)} минут${item.key === "transport" ? `, ${Math.round(item.row.walkM)} метров` : ""}`)
+    .join("; ");
 
   return (
     <svg
-      viewBox="0 0 280 128"
+      viewBox="0 0 280 176"
       role="img"
-      aria-label={`${row.label}: по карте напрямую ${straightText} метров, пешком в обход дорог ${walkText} метров, ${minutesText} минут`}
+      aria-label={`Пешая доступность в минутах по графу улиц: ${aria}`}
       className="mx-auto block h-auto w-full max-w-[360px]"
     >
-      <text x={266} y={18} textAnchor="end" fontSize={15} fontWeight={700} fontFamily={DISPLAY} fill={tone}>
-        ×{ratio.toFixed(1)}
-      </text>
-      <text x={266} y={26} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
-        ВО СКОЛЬКО РАЗ ДЛИННЕЕ ПРЯМОЙ
-      </text>
+      {rows.map((item, index) => {
+        const y = top + index * rowH;
+        const minutes = item.row.minutes;
+        const tone = walkTone(minutes);
+        const width = Math.max(2, (barW * clamp(minutes, 0, scaleMax)) / scaleMax);
+        const value =
+          item.key === "transport"
+            ? `${Math.max(1, Math.round(minutes))} мин · ${Math.round(item.row.walkM)} м`
+            : `${Math.max(1, Math.round(minutes))} мин`;
+        return (
+          <g key={item.key}>
+            <text
+              x={6}
+              y={y + 9}
+              fontSize={6.8}
+              fontFamily={MONO}
+              fill={SOFT_INK}
+              fontWeight={700}
+            >
+              {item.label}
+            </text>
+            <rect x={barX} y={y + 2} width={barW} height={8} fill="rgba(17,18,16,0.08)" />
+            <rect x={barX} y={y + 2} width={width} height={8} fill={tone} />
+            <circle cx={barX + width} cy={y + 6} r={2.6} fill={tone} stroke={INK} strokeWidth={0.6} />
+            <text
+              x={274}
+              y={y + 9}
+              textAnchor="end"
+              fontSize={7.1}
+              fontWeight={700}
+              fontFamily={MONO}
+              fill={tone}
+            >
+              {value}
+            </text>
+          </g>
+        );
+      })}
 
-      <text x={14} y={44} fontSize={6.4} fontFamily={MONO} fill={MUTE} letterSpacing={0.2}>
-        ПО КАРТЕ НАПРЯМУЮ
-      </text>
-      <text x={266} y={44} textAnchor="end" fontSize={7.5} fontWeight={700} fontFamily={MONO} fill={INK}>
-        {straightText} М
-      </text>
       <line
-        x1={14}
-        y1={56}
-        x2={14 + straightW}
-        y2={56}
-        stroke={INK}
-        strokeWidth={1.4}
-        strokeDasharray="3 3"
+        x1={barX}
+        y1={chartBottom + 4}
+        x2={barX + barW}
+        y2={chartBottom + 4}
+        stroke="rgba(17,18,16,0.25)"
+        strokeWidth={0.7}
       />
-      <circle cx={14} cy={56} r={2} fill={INK} />
-      <circle cx={14 + straightW} cy={56} r={2.6} fill={PAPER} stroke={INK} strokeWidth={1} />
-
-      <text x={14} y={78} fontSize={6.4} fontFamily={MONO} fill={MUTE} letterSpacing={0.2}>
-        ПЕШКОМ В ОБХОД ДОРОГ · {minutesText} МИН
+      {[0, 10, 20].map((minute) => {
+        const x = barX + (barW * minute) / scaleMax;
+        return (
+          <g key={minute}>
+            <line
+              x1={x}
+              y1={chartBottom}
+              x2={x}
+              y2={chartBottom + 8}
+              stroke="rgba(17,18,16,0.35)"
+              strokeWidth={0.7}
+            />
+            <text x={x} y={chartBottom + 16} textAnchor="middle" fontSize={5.6} fontFamily={MONO} fill={MUTE}>
+              {minute}
+            </text>
+          </g>
+        );
+      })}
+      <text x={barX + barW + 4} y={chartBottom + 16} fontSize={5.6} fontFamily={MONO} fill={MUTE}>
+        МИН
       </text>
-      <text x={266} y={78} textAnchor="end" fontSize={7.5} fontWeight={700} fontFamily={MONO} fill={tone}>
-        {walkText} М
-      </text>
-      <path d={zigPath} fill="none" stroke={tone} strokeWidth={2.4} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={14} cy={86} r={2} fill={tone} />
-      <polygon points={`${walkW + 14},86 ${walkW + 6},82 ${walkW + 6},90`} fill={tone} />
-
-      <line x1={14} y1={102} x2={266} y2={102} stroke="rgba(17,18,16,0.18)" strokeWidth={0.7} />
-      {Array.from({ length: 13 }).map((_, index) => (
-        <line
-          key={index}
-          x1={14 + index * 21}
-          y1={102}
-          x2={14 + index * 21}
-          y2={98}
-          stroke="rgba(17,18,16,0.28)"
-          strokeWidth={0.7}
-        />
-      ))}
-      <text x={14} y={98} fontSize={5.5} fontFamily={MONO} fill={MUTE}>
-        0
-      </text>
-      <text x={266} y={98} textAnchor="end" fontSize={5.5} fontFamily={MONO} fill={MUTE}>
-        {Math.round(maxM).toLocaleString("ru-RU")} М
+      <text x={6} y={chartBottom + 16} fontSize={5.6} fontFamily={MONO} fill={MUTE}>
+        ГРАФ УЛИЦ
       </text>
 
       <text
         x={140}
-        y={122}
+        y={chartBottom + 30}
         textAnchor="middle"
-        fontSize={7}
+        fontSize={5.8}
         fontFamily={MONO}
-        fill={SOFT_INK}
-        stroke={PAPER}
-        strokeWidth={2}
-        paintOrder="stroke"
+        fill={MUTE}
       >
-        {`По карте напрямую ${straightText} м, а пешком в обход — ${walkText} м (${minutesText} мин)`}
+        Зелёный ≤7 мин · Жёлтый 8–15 мин · Красный &gt;15 мин
       </text>
     </svg>
   );
@@ -1571,23 +1758,23 @@ function topoBlob(cx: number, cy: number, r: number, seed: number): string {
 export function HeroTopoArtSVG({ className }: { className?: string }) {
   const rawId = useId();
   const uid = `hero-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
-  const cx = 240;
-  const cy = 252;
-  const ring = 200;
+  const cx = 230;
+  const cy = 150;
+  const ring = 118;
 
   // Изометрия: x уходит влево-вниз, y — вправо-вниз, z — вверх.
   const iso = (x: number, y: number, z: number): Pt => [
-    cx + (x - y) * 0.866,
-    cy + 58 + (x + y) * 0.5 - z,
+    cx + (x - y) * 0.8,
+    cy + 42 + (x + y) * 0.42 - z * 0.62,
   ];
   const blocks = [
-    { x: -72, y: 18, w: 38, d: 30, h: 56, roof: false },
-    { x: 28, y: -66, w: 46, d: 28, h: 42, roof: false },
-    { x: -32, y: -28, w: 42, d: 42, h: 152, roof: true },
-    { x: 30, y: 10, w: 38, d: 38, h: 96, roof: false },
+    { x: -56, y: 14, w: 30, d: 24, h: 46, roof: false },
+    { x: 22, y: -52, w: 36, d: 24, h: 34, roof: false },
+    { x: -26, y: -22, w: 34, d: 34, h: 118, roof: true },
+    { x: 26, y: 8, w: 32, d: 30, h: 72, roof: false },
   ].sort((a, b) => a.x + a.y - (b.x + b.y));
 
-  const contours = [62, 84, 107, 130, 154, 179, 204, 226].map((r, i) => ({
+  const contours = [38, 54, 71, 89, 108, 126, 141].map((r, i) => ({
     r,
     d: topoBlob(cx, cy, r, i * 0.9 + 0.4),
     accent: i === 4,
@@ -1609,22 +1796,22 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
 
   return (
     <svg
-      viewBox="0 0 480 540"
+      viewBox="0 0 460 320"
       role="img"
       aria-label="Топографическая композиция: зоны вокруг дома, аксонометрия квартала из четырёх корпусов, солнечный вектор и компасный лимб"
       className={className}
     >
       <defs>
-        <pattern id={`${uid}-grid`} width="24" height="24" patternUnits="userSpaceOnUse">
-          <path d="M24 0H0V24" fill="none" stroke="rgba(17,18,16,0.06)" strokeWidth="0.6" />
+        <pattern id={`${uid}-grid`} width="20" height="20" patternUnits="userSpaceOnUse">
+          <path d="M20 0H0V20" fill="none" stroke="rgba(17,18,16,0.06)" strokeWidth="0.6" />
         </pattern>
         <clipPath id={`${uid}-clip`}>
-          <rect x="0" y="0" width="480" height="540" />
+          <rect x="0" y="0" width="460" height="320" />
         </clipPath>
       </defs>
 
       <g clipPath={`url(#${uid}-clip)`}>
-        <rect x="0" y="0" width="480" height="540" fill={`url(#${uid}-grid)`} />
+        <rect x="0" y="0" width="460" height="320" fill={`url(#${uid}-grid)`} />
 
         {/* Изохроны / топография: тонкие полупрозрачные контуры. */}
         <g fill="none">
@@ -1633,7 +1820,7 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
               key={item.r}
               d={item.d}
               stroke={item.accent ? ACID : INK}
-              strokeOpacity={item.accent ? 0.55 : item.r < 100 ? 0.3 : 0.2}
+              strokeOpacity={item.accent ? 0.55 : item.r < 70 ? 0.3 : 0.2}
               strokeWidth={item.accent ? 1.1 : 0.85}
             />
           ))}
@@ -1665,7 +1852,7 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
             />
           ))}
           {cardinals.map((item) => {
-            const [x, y] = polar(cx, cy, ring + 20, item.deg);
+            const [x, y] = polar(cx, cy, ring + 14, item.deg);
             return (
               <text
                 key={item.label}
@@ -1675,7 +1862,7 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
                 dominantBaseline="central"
                 fill={MUTE}
                 fontFamily={MONO}
-                fontSize="9"
+                fontSize="8"
                 letterSpacing="0.08em"
               >
                 {item.label}
@@ -1698,7 +1885,7 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
               .map((pt) => pt.join(","))
               .join(" ");
             const floors: number[] = [];
-            for (let z = 14; z < b.h - 6; z += 13) floors.push(z);
+            for (let z = 12; z < b.h - 6; z += 11) floors.push(z);
             return (
               <g key={`${b.x}-${b.y}`}>
                 <polygon points={frontPts} fill="#E5E2D8" stroke={INK} strokeWidth="1.05" strokeLinejoin="miter" />
@@ -1736,24 +1923,24 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
 
         {/* Солнечный вектор: линия от солнца к крыше tallest-корпуса. */}
         <g>
-          <circle cx="364" cy="118" r="10" fill="none" stroke={INK} strokeWidth="1.1" />
-          <circle cx="364" cy="118" r="3" fill={INK} />
+          <circle cx="352" cy="66" r="8" fill="none" stroke={INK} strokeWidth="1.1" />
+          <circle cx="352" cy="66" r="2.5" fill={INK} />
           {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
-            const [x1, y1] = polar(364, 118, 15, deg);
-            const [x2, y2] = polar(364, 118, 21, deg);
+            const [x1, y1] = polar(352, 66, 12, deg);
+            const [x2, y2] = polar(352, 66, 17, deg);
             return <line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} stroke={INK} strokeWidth="0.9" />;
           })}
           <line
-            x1="348"
-            y1="132"
-            x2="236"
-            y2="151"
+            x1="339"
+            y1="77"
+            x2="228"
+            y2="108"
             stroke={INK}
             strokeOpacity="0.55"
             strokeWidth="0.9"
             strokeDasharray="4 4"
           />
-          <text x="300" y="126" fill={MUTE} fontFamily={MONO} fontSize="9" letterSpacing="0.1em">
+          <text x="284" y="86" fill={MUTE} fontFamily={MONO} fontSize="8" letterSpacing="0.1em">
             19°
           </text>
         </g>
@@ -1761,10 +1948,10 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
         {/* Прицельные засечки по углам поля. */}
         <g stroke={INK} strokeOpacity="0.5" strokeWidth="1">
           {[
-            [28, 34],
-            [452, 34],
-            [28, 470],
-            [452, 470],
+            [20, 24],
+            [440, 24],
+            [20, 277],
+            [440, 277],
           ].map(([x, y]) => (
             <g key={`${x}-${y}`}>
               <line x1={x - 5} y1={y} x2={x + 5} y2={y} />
@@ -1775,21 +1962,21 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
 
         {/* Техническая подпись: координаты и штрих-код. */}
         <g>
-          <line x1="28" y1="494" x2="452" y2="494" stroke={INK} strokeOpacity="0.25" strokeWidth="0.8" />
-          <text x="28" y="514" fill={SOFT_INK} fontFamily={MONO} fontSize="10" letterSpacing="0.12em">
+          <line x1="20" y1="289" x2="440" y2="289" stroke={INK} strokeOpacity="0.25" strokeWidth="0.8" />
+          <text x="20" y="303" fill={SOFT_INK} fontFamily={MONO} fontSize="8.5" letterSpacing="0.12em">
             55.7558° с.ш. · 37.6173° в.д.
           </text>
-          <text x="28" y="528" fill={MUTE} fontFamily={MONO} fontSize="8" letterSpacing="0.16em">
+          <text x="20" y="315" fill={MUTE} fontFamily={MONO} fontSize="6.8" letterSpacing="0.16em">
             МОСКВА · ЗОНЫ ДО 250 М · 2026
           </text>
           <g fill={INK} fillOpacity="0.62">
             {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map((i) => (
               <rect
                 key={i}
-                x={344 + i * 5.4}
-                y={504 + (i % 3) * 2}
-                width={i % 4 === 0 ? 3 : 1.6}
-                height={14 - (i % 3) * 3}
+                x={360 + i * 4.2}
+                y={295 + (i % 3) * 2}
+                width={i % 4 === 0 ? 2.4 : 1.3}
+                height={11 - (i % 3) * 2.4}
               />
             ))}
           </g>
