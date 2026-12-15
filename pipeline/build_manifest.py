@@ -17,6 +17,7 @@ index.json.gz общий для всех районов: в списке фай�
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import sys
@@ -153,6 +154,11 @@ def main() -> int:
     out = args.out.resolve()
     out.write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    # Сжатый компаньон для CDN/будущего клиента; manifest.json остаётся
+    # основным файлом — его читают веб, деплой и валидатор.
+    out.with_name(out.name + ".gz").write_bytes(
+        gzip.compress(out.read_bytes(), compresslevel=9, mtime=0)
     )
 
     # Проверка: перечитываем манифест и сверяем каждый sha256.

@@ -65,6 +65,16 @@ jobs:
             unzip -q /tmp/data/data.zip -d web/public/data
           fi
 
+      # Старые data.zip могли содержать рабочие копии districts/*_fix|*_check
+      # (вне manifest.json) и служебный мусор — чистим до валидации и сборки.
+      - name: Prune scratch data
+        run: |
+          shopt -s nullglob
+          for dir in web/public/data/districts/*_fix web/public/data/districts/*_check; do
+            rm -rf "$dir"
+          done
+          find web/public/data \( -name '.DS_Store' -o -name 'Thumbs.db' -o -name 'desktop.ini' \) -delete 2>/dev/null || true
+
       # Страховка от публикации битых данных: та же проверка, что в PR
       # по pipeline. Ненулевой exit code останавливает деплой, старый сайт
       # продолжает работать.
@@ -205,6 +215,9 @@ jobs:
           publish_dir: ./web/dist
           publish_branch: gh-pages
           enable_jekyll: false
+          # Один orphan-коммит на деплой: не тащим историю gh-pages 600+ МБ
+          # (dist ~650 МБ, каждый прошлый деплой оставлял полный слепок).
+          force_orphan: true
 
       # Range-запросы к тайлам — единственный способ убедиться, что CDN
       # отдаёт 206, а не 200 с целым файлом (бюджет первого экрана).
