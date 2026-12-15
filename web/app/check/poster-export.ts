@@ -495,21 +495,30 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
     minWall !== null && minWall < 30 ? RED : ACID,
   );
 
-  const pressure = synthetic?.swarm.pressure ?? null;
+  const swarm = synthetic?.swarm ?? null;
+  const pressure = swarm?.pressure ?? null;
+  const posterPerCar =
+    swarm && swarm.m2PerCar !== null ? Math.round(swarm.m2PerCar) : "—";
   drawTile(
     ctx,
     rightX,
     row1,
     tileW,
     tileH,
-    "02 // СВОБОДА ПАРКОВКИ ВО ДВОРЕ",
+    "02 // ОЦЕНКА ПАРКОВКИ В ОКРУЖЕНИИ 200 М",
     pressure === null ? "—" : `${Math.round(pressure)} ИЗ 10`,
-    [
-      `~${synthetic?.swarm.cars ?? "—"} АВТО · ${synthetic?.swarm.m2PerCar ? Math.round(synthetic.swarm.m2PerCar) : "—"} М²/АВТО`,
-      `ДВОР ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} КОРПУСОВ`,
-      "10 — СВОБОДНО · 1–3 — ЖЁСТКИЙ ЧЕЛОВЕЙНИК",
-    ],
-    pressure !== null && pressure <= 3 ? RED : ACID,
+    pressure === null
+      ? [
+          "НЕТ ЖИЛЫХ КОРПУСОВ",
+          `ОКРУЖЕНИЕ ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} ЖИЛЫХ`,
+          "ОЦЕНКА ПАРКОВКИ НЕ СТРОИТСЯ",
+        ]
+      : [
+          `~${swarm?.cars ?? "—"} АВТО · ${posterPerCar} М²/АВТО`,
+          `СВОБОДНО ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} ЖИЛЫХ`,
+          "ЭВРИСТИКА, НЕ ЗАМЕР · 5 — НОРМА 25 М²",
+        ],
+    pressure !== null && pressure <= 3 ? RED : pressure === null ? MUTE : ACID,
   );
 
   const safety = synthetic?.safety ?? null;

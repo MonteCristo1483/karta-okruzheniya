@@ -10,6 +10,10 @@ import {
   NOISE_CLOSE_M,
   NOISE_FAR_M,
   NOISE_WARN_M,
+  PARKING_NORM_M2_PER_CAR,
+  parkingEstimateNote,
+  parkingPressure,
+  parkingVerdict,
   radarLabel,
   radarSide,
   summarizeFacade,
@@ -259,4 +263,77 @@ test("Схема 1: единые пороги 65/100/120 и сводка сог�
   for (const sector of result.facade) {
     assert.equal(isQuietCourtyardSide(sector), summary.quietDirs.includes(sector.dir));
   }
+});
+
+test("Калибровка парковки: 25 м²/авто → 5, 10 → ≤3, 50 → ≥7", () => {
+  assert.equal(PARKING_NORM_M2_PER_CAR, 25);
+  assert.equal(parkingPressure(25), 5);
+  const tight = parkingPressure(10);
+  assert.ok(tight !== null && tight <= 3, "10 м²/авто — тесная оценка ≤3");
+  const free = parkingPressure(50);
+  assert.ok(free !== null && free >= 7, "50 м²/авто — свободная оценка ≥7");
+  assert.equal(parkingPressure(null), null);
+});
+
+test("Парковка без жилых корпусов: null-состояние и «нет жилых корпусов», без 10/10", () => {
+  const nonHome = squareBuilding(1, 0, 0, 30, 10);
+  nonHome.properties.is_home = false;
+  const result = computeSynthetic(
+    baseInput({
+      rings: nonHome.geometry.coordinates as unknown as [number, number][][],
+      buildings: [nonHome],
+    }),
+  );
+
+  assert.equal(result.swarm.residential, 0);
+  assert.equal(result.swarm.cars, 0);
+  assert.equal(result.swarm.m2PerCar, null);
+  assert.equal(result.swarm.pressure, null);
+  assert.equal(result.swarm.state, "no_residential");
+  assert.equal(result.swarm.estimated, false);
+
+  const verdict = parkingVerdict(result.swarm);
+  const note = parkingEstimateNote(result.swarm);
+  for (const text of [verdict, note]) {
+    assert.match(text, /нет жилых корпусов/i);
+    assert.doesNotMatch(text, /двор занят застройкой/i);
+    assert.doesNotMatch(text, /10 из 10/);
+  }
+});
+
+test("Дом с центром за 200 м не раздувает площадь и жилые корпуса двора", () => {
+  const target = squareBuilding(1, 0, 0, 30, 10);
+  const outside = squareBuilding(2, 205, 0, 30, 20);
+  const rings = target.geometry.coordinates as unknown as [number, number][][];
+  const alone = computeSynthetic(baseInput({ rings, buildings: [target] }));
+  const withOutside = computeSynthetic(
+    baseInput({ rings, buildings: [target, outside] }),
+  );
+
+  assert.equal(withOutside.swarm.total, alone.swarm.total);
+  assert.equal(withOutside.swarm.residential, alone.swarm.residential);
+  assert.equal(withOutside.swarm.footprintM2, alone.swarm.footprintM2);
+  assert.equal(withOutside.swarm.floorAreaM2, alone.swarm.floorAreaM2);
+  assert.equal(withOutside.swarm.courtyardM2, alone.swarm.courtyardM2);
+});
+
+test("Формулировки парковки: явная оценка окружения без ложного «во дворе»", () => {
+  const target = squareBuilding(1, 0, 0, 30, 10);
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      buildings: [target],
+    }),
+  );
+
+  assert.ok(result.swarm.pressure !== null);
+  assert.equal(result.swarm.estimated, true);
+  assert.equal(result.swarm.state, "estimate");
+  const verdict = parkingVerdict(result.swarm);
+  assert.match(verdict, /оценк/i);
+  assert.doesNotMatch(verdict, /Свобода парковки во дворе/i);
+  assert.doesNotMatch(verdict, /двор занят застройкой/i);
+  const note = parkingEstimateNote(result.swarm);
+  assert.match(note, /оценк/i);
+  assert.doesNotMatch(note, /двор занят застройкой/i);
 });

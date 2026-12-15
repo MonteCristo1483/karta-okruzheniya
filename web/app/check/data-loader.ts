@@ -968,7 +968,16 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
   const solar = synthetic.solar;
   const blocking = solar.blockingSector;
   const swarm = synthetic.swarm;
-  const perCar = swarm.m2PerCar === null ? "" : `, ${swarm.m2PerCar} м² на машину при норме 25`;
+  const parkingCheck =
+    swarm.pressure === null
+      ? "Парковка: в радиусе 200 м нет жилых корпусов — оценку парковки не строим. Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов."
+      : `Парковка и подъезд: оценка свободы парковки в окружении 200 м — ${Math.round(
+          swarm.pressure,
+        )} из 10${
+          swarm.m2PerCar === null
+            ? ""
+            : `, ~${swarm.m2PerCar} м² свободной от застройки площади на машину при норме 25 м²`
+        } (эвристика по контурам, не замер двора). Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов.`;
   const checks: SiteCheck[] = [
     {
       key: "transport",
@@ -990,7 +999,7 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
     },
     {
       key: "home",
-      text: `Двор и подъезд: свобода парковки ${Math.round(swarm.pressure)} из 10${perCar}. Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов.`,
+      text: parkingCheck,
     },
   ];
   return checks.slice(0, 3);

@@ -77,6 +77,9 @@ import {
   isQuietCourtyardSide,
   isSideQuiet,
   isWallTight,
+  parkingEstimateNote,
+  parkingPressureWord,
+  parkingVerdict,
   summarizeFacade,
 } from "./synthetic";
 import type {
@@ -549,17 +552,20 @@ function SyntheticCard({
   note,
   children,
   className,
+  testId,
 }: {
   index: string;
   title: string;
   note?: string;
   children: ReactNode;
   className?: string;
+  testId?: string;
 }) {
   return (
     <div
       className={`border p-4 md:p-5 ${className ?? ""}`}
       style={{ borderColor: HAIR, background: SURFACE }}
+      data-testid={testId}
     >
       <div
         className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-b pb-2.5"
@@ -950,19 +956,27 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
 
 function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const swarm = synthetic.swarm;
-  const tone = swarm.pressure <= 3 ? RED : swarm.pressure <= 6 ? INK : "#3E6B00";
+  const pressure = swarm.pressure;
+  const tone = pressure === null ? MUTE : pressure <= 3 ? RED : pressure <= 6 ? INK : "#3E6B00";
   const densityPct = Math.round((swarm.footprintM2 / (Math.PI * 200 * 200)) * 100);
   return (
-    <SyntheticCard index="04" title="Свобода парковки во дворе" note="РАДИУС 200 М">
+    <SyntheticCard
+      index="04"
+      title="Оценка парковки в окружении"
+      note="ЭВРИСТИКА · 200 М"
+      testId="parking-card"
+    >
       <div className="text-[10px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-        Свобода парковки во дворе: {Math.round(swarm.pressure)} из 10
+        {pressure === null
+          ? "Оценка парковки: нет жилых корпусов в радиусе 200 м"
+          : `Оценка свободы парковки: ${Math.round(pressure)} из 10`}
       </div>
       <div className="mt-1 flex items-end gap-2">
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
-          {Math.round(swarm.pressure)}
+          {pressure === null ? "—" : Math.round(pressure)}
         </span>
         <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-          из 10 · {swarm.pressure <= 3 ? "очень тесно" : swarm.pressure <= 6 ? "плотно" : "свободно"}
+          {pressure === null ? "нет жилых корпусов" : `из 10 · ${parkingPressureWord(pressure)} · оценка`}
         </span>
       </div>
       <div className="mt-2 flex gap-1">
@@ -970,7 +984,10 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
           <span
             key={i}
             className="h-1.5 flex-1"
-            style={{ background: i < swarm.pressure ? tone : "rgba(17,18,16,0.12)" }}
+            style={{
+              background:
+                pressure !== null && i < pressure ? tone : "rgba(17,18,16,0.12)",
+            }}
           />
         ))}
       </div>
@@ -1009,9 +1026,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
       </div>
       <p className="mt-2.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
-        ~{swarm.flats.toLocaleString("ru-RU")} квартир и ~{swarm.cars.toLocaleString("ru-RU")} машин в радиусе
-        200 м: {swarm.m2PerCar === null ? "двор занят застройкой" : `${swarm.m2PerCar} м² двора на машину`} при
-        норме 25 м².
+        {parkingEstimateNote(swarm)}
       </p>
     </SyntheticCard>
   );
@@ -1239,7 +1254,7 @@ function HeroPassport({
       <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="СЕВЕР СВЕРХУ">
         <SitePlanSVG site={synthetic.site} />
       </GraphicCard>
-      <GraphicCard index="4" title="Свобода парковки во дворе и пешая доступность" note="200 М · МИНУТЫ">
+      <GraphicCard index="4" title="Оценка парковки в окружении 200 м и пешая доступность" note="200 М · МИНУТЫ">
         <CourtyardMatrixSVG swarm={synthetic.swarm} />
         <div className="mt-2 border-t pt-2" style={{ borderColor: HAIR }}>
           <div className="text-[10px] font-semibold" style={{ fontFamily: MONO, color: SOFT_INK }}>
@@ -1258,7 +1273,7 @@ function HeroPassport({
   // Три понятных вывода на первом экране: свет, двор, безопасность.
   const conclusions: { kind: RiskGlyphKind; label: string; text: string }[] = [
     { kind: "solar", label: "Свет и окна", text: lightConclusion(synthetic) },
-    { kind: "parking", label: "Свобода парковки во дворе", text: yardConclusion(synthetic) },
+    { kind: "parking", label: "Оценка парковки в окружении", text: yardConclusion(synthetic) },
     { kind: "alert", label: "Безопасность и тишина", text: safetyConclusion(synthetic) },
   ];
 
@@ -1342,6 +1357,7 @@ function HeroPassport({
                     key={item.label}
                     className="flex items-start gap-3 border p-3"
                     style={{ borderColor: HAIR, background: PAPER }}
+                    data-testid={`conclusion-${item.kind}`}
                   >
                     <RiskGlyphSVG kind={item.kind} className="mt-0.5 h-8 w-8 shrink-0" />
                     <div className="min-w-0">
@@ -1470,25 +1486,10 @@ function lightConclusion(synthetic: SyntheticIndices | null): string {
   return `${head}${choose}${note}`;
 }
 
-/** Человеческий вывод про свободу парковки во дворе. */
+/** Человеческий вывод про свободу парковки: общий с карточкой и отчётом. */
 function yardConclusion(synthetic: SyntheticIndices | null): string {
-  if (!synthetic) return "Пока не хватает данных о дворе и машинах вокруг.";
-  const swarm = synthetic.swarm;
-  const pressure = Math.round(swarm.pressure);
-  const cars = swarm.cars.toLocaleString("ru-RU");
-  const perCar = swarm.m2PerCar === null ? null : `${swarm.m2PerCar} м² на машину`;
-  if (pressure >= 7) {
-    return `Свобода парковки во дворе: ${pressure} из 10${perCar ? `, ${perCar}` : ""}. Вечером место для машины найти проще.`;
-  }
-  if (pressure >= 4) {
-    return `Свобода парковки во дворе: ${pressure} из 10${perCar ? `, ${perCar}` : ""}. Вечером бывает тесно.`;
-  }
-  return `Свобода парковки во дворе: ${pressure} из 10 — вокруг ${swarm.residential} ${plural(
-    swarm.residential,
-    "жилой корпус",
-    "жилых корпуса",
-    "жилых корпусов",
-  )} и ~${cars} машин, вечером парковка забита.`;
+  if (!synthetic) return "Пока не хватает данных о соседних домах, чтобы оценить парковку вокруг.";
+  return parkingVerdict(synthetic.swarm);
 }
 
 /** Человеческий вывод про тишину и безопасность пешеходов. */
@@ -1921,13 +1922,13 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     },
     {
       key: "parking",
-      label: "Свобода парковки во дворе",
+      label: "Свобода парковки (оценка 200 м)",
       aNum: parkingNum(a),
       bNum: parkingNum(b),
       aMain: parkingNum(a) === null ? "—" : `${parkingNum(a)} из 10`,
       bMain: parkingNum(b) === null ? "—" : `${parkingNum(b)} из 10`,
-      aSub: "10 — свободно",
-      bSub: "10 — свободно",
+      aSub: "5 — норма 25 м²",
+      bSub: "5 — норма 25 м²",
       better: "high",
     },
     {
