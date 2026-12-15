@@ -662,7 +662,9 @@ function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
   const floors = dossier.synthetic?.solar.buildingFloors ?? null;
   const meta = [
     dossier.districtName.toUpperCase(),
-    building.year ?? "ГОД НЕ УКАЗАН",
+    building.year && building.year > 0
+      ? building.year
+      : "ГОД ПОСТРОЙКИ — НЕТ ДАННЫХ",
     floors ? `${floors} ${floorsWord(floors).toUpperCase()}` : null,
   ]
     .filter(Boolean)

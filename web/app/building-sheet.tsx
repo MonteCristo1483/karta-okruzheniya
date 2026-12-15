@@ -18,6 +18,10 @@ import { shareUrlForBuilding } from "./share";
 import { ShareFeedback, useShareAction } from "./share-ui";
 import { terminalHrefForBuilding } from "./cross-links";
 import Spine from "./spine";
+import {
+  formatBuildingYearLine,
+  hasBuildingYear,
+} from "./year";
 import methodology from "../config/methodology.json";
 
 // Реэкспорт контракта дома: map.tsx импортирует типы и порог отсюда,
@@ -440,17 +444,20 @@ export default function BuildingSheet({
                   <h2 className="line-clamp-2 break-words font-display text-xl font-bold leading-tight tracking-tight text-ink">
                     {building.address ?? "Адрес не указан"}
                   </h2>
-                  {building.year !== null && (
-                    <div className="mt-1 font-mono text-[11px] leading-relaxed text-ink/60">
-                      Год постройки — {building.year}
+                  <div
+                    data-testid="sheet-year"
+                    className="mt-1 font-mono text-[11px] leading-relaxed text-ink/60"
+                  >
+                    {formatBuildingYearLine(building.year)}
+                    {hasBuildingYear(building.year) && (
                       <span
                         className="ml-1 text-[10px] text-ink/40"
                         title="Источник: ГИС ЖКХ (dom.gosuslugi.ru)"
                       >
                         · ГИС ЖКХ
                       </span>
-                    </div>
-                  )}
+                    )}
+                  </div>
                   <div className="mt-2.5 text-[15px] font-semibold leading-tight text-ink">
                     {verdict?.title}
                   </div>
