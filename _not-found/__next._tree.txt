@@ -1,4 +1,4 @@
 :HL["/karta-okruzheniya/_next/static/chunks/34j_g0yzoy2f4.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"NhHrdKPiIdicSyqta9hX5","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"oIKjjMeCJOwI7kyXQutSl","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
