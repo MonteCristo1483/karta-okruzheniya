@@ -25,6 +25,8 @@ import {
   NOISE_WARN_M,
 } from "./synthetic";
 import { assetUrl } from "../asset-base";
+import { decompressGzip } from "./gzip";
+import { FetchTimeoutError, fetchWithTimeout, withDeadline } from "./http";
 import type {
   SyntheticCrashes,
   SyntheticIndices,
@@ -227,25 +229,20 @@ export function normalizeAddress(value: string): string {
 let manifestPromise: Promise<Manifest> | null = null;
 let indexPromise: Promise<CompactIndex> | null = null;
 let entriesPromise: Promise<SearchEntry[]> | null = null;
-let pointByIdPromise: Promise<Map<number, [number, number]>> | null = null;
+// Точки дома из уже загруженного поискового индекса: deep-link не тянет
+// index.json.gz, но после поиска район можно сузить по bbox без сканирования.
+let searchPointsById: Map<number, [number, number]> | null = null;
 
 async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`);
-  return (await res.json()) as T;
+  return fetchWithTimeout(url, async (response) => (await response.json()) as T);
 }
 
 async function fetchGzipJson<T>(url: string): Promise<T> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`);
-  const compressed = await res.arrayBuffer();
-  if (typeof DecompressionStream === "undefined") {
-    throw new Error("Браузер не умеет распаковывать gzip-индекс");
-  }
-  const stream = new Blob([compressed])
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"));
-  return (await new Response(stream).json()) as T;
+  return fetchWithTimeout(url, async (response) => {
+    const compressed = new Uint8Array(await response.arrayBuffer());
+    const raw = await decompressGzip(compressed);
+    return JSON.parse(new TextDecoder().decode(raw)) as T;
+  });
 }
 
 export function loadManifest(): Promise<Manifest> {
@@ -287,6 +284,11 @@ function loadIndex(): Promise<CompactIndex> {
         ) {
           throw new Error("Компактный индекс пуст или повреждён");
         }
+        const points = new Map<number, [number, number]>();
+        for (let i = 0; i < index.ids.length; i++) {
+          points.set(index.ids[i], [index.lon[i], index.lat[i]]);
+        }
+        searchPointsById = points;
         return index;
       })
       .catch((error: unknown) => {
@@ -295,19 +297,6 @@ function loadIndex(): Promise<CompactIndex> {
       });
   }
   return indexPromise;
-}
-
-function loadPointById(): Promise<Map<number, [number, number]>> {
-  if (!pointByIdPromise) {
-    pointByIdPromise = loadIndex().then((index) => {
-      const map = new Map<number, [number, number]>();
-      for (let i = 0; i < index.ids.length; i++) {
-        map.set(index.ids[i], [index.lon[i], index.lat[i]]);
-      }
-      return map;
-    });
-  }
-  return pointByIdPromise;
 }
 
 /** Все адреса индекса с нормализованной формой — один раз на сессию. */
@@ -432,14 +421,19 @@ export function searchEntryById(
   return null;
 }
 
-type DistrictData = {
+type DistrictIndex = {
   info: DistrictInfo;
   rows: IndexRow[];
   rowById: Map<number, IndexRow>;
-  geojson: Promise<RawBuildingFeature[]>;
 };
 
-const districtCache = new Map<number, Promise<DistrictData>>();
+// Лёгкие индексы районов (id → строка дома) грузятся отдельно от тяжёлой
+// геометрии: buildings.geojson скачивается только для подтверждённого района.
+const districtIndexCache = new Map<number, Promise<DistrictIndex>>();
+const loadedDistrictIndexes = new Map<number, DistrictIndex>();
+const districtGeojsonCache = new Map<number, Promise<RawBuildingFeature[]>>();
+const DISTRICT_SCAN_CONCURRENCY = 6;
+const DOSSIER_TIMEOUT_MS = 20_000;
 
 // redzones и шард маршрутов — по району/шарду, не по дому.
 const redzonesCache = new Map<number, Promise<SyntheticZone[] | null>>();
@@ -498,28 +492,34 @@ function loadPedestrianCrashes(): Promise<SyntheticCrashes> {
   return crashesPromise;
 }
 
-async function loadDistrict(info: DistrictInfo): Promise<DistrictData> {
-  const cached = districtCache.get(info.id);
+function loadDistrictIndex(info: DistrictInfo): Promise<DistrictIndex> {
+  const cached = districtIndexCache.get(info.id);
   if (cached) return cached;
-  const pending = (async () => {
-    const [rows, geojson] = await Promise.all([
-      fetchJson<IndexRow[]>(assetUrl(`data/districts/${info.id}/buildings-index.json`)),
-      fetchJson<{ features?: RawBuildingFeature[] }>(
-        assetUrl(`data/districts/${info.id}/buildings.geojson`),
-      ),
-    ]);
+  const pending = fetchJson<IndexRow[]>(
+    assetUrl(`data/districts/${info.id}/buildings-index.json`),
+  ).then((rows) => {
     const rowById = new Map<number, IndexRow>();
     for (const row of rows) rowById.set(row[0], row);
-    return {
-      info,
-      rows,
-      rowById,
-      geojson: Promise.resolve(geojson.features ?? []),
-    };
-  })();
-  districtCache.set(info.id, pending);
+    const data: DistrictIndex = { info, rows, rowById };
+    loadedDistrictIndexes.set(info.id, data);
+    return data;
+  });
+  districtIndexCache.set(info.id, pending);
   pending.catch(() => {
-    if (districtCache.get(info.id) === pending) districtCache.delete(info.id);
+    if (districtIndexCache.get(info.id) === pending) districtIndexCache.delete(info.id);
+  });
+  return pending;
+}
+
+function loadDistrictGeojson(districtId: number): Promise<RawBuildingFeature[]> {
+  const cached = districtGeojsonCache.get(districtId);
+  if (cached) return cached;
+  const pending = fetchJson<{ features?: RawBuildingFeature[] }>(
+    assetUrl(`data/districts/${districtId}/buildings.geojson`),
+  ).then((file) => (Array.isArray(file.features) ? file.features : []));
+  districtGeojsonCache.set(districtId, pending);
+  pending.catch(() => {
+    if (districtGeojsonCache.get(districtId) === pending) districtGeojsonCache.delete(districtId);
   });
   return pending;
 }
@@ -538,32 +538,49 @@ function bboxContains(
 }
 
 /**
- * Район дома: bbox районов пересекаются, поэтому недостаточно «точка внутри» —
- * проверяем buildingId в buildings-index.json кандидатов. Загруженные районы
- * кэшируются: сравнение двух домов одного района не тянет файлы повторно.
+ * Район дома. Сначала проверяем уже загруженные лёгкие индексы и (если
+ * поиск уже открывался) точку из поискового индекса + bbox кандидатов.
+ * Без поискового индекса (deep-link ?b=) сканируем только лёгкие
+ * buildings-index.json параллельно, НЕ трогая buildings.geojson чужих районов:
+ * геометрия грузится только для подтверждённого района.
  */
-async function findDistrictForBuilding(
-  id: number,
-  point: [number, number],
-): Promise<DistrictData> {
+async function findDistrictForBuilding(id: number): Promise<DistrictIndex> {
+  for (const data of loadedDistrictIndexes.values()) {
+    if (data.rowById.has(id)) return data;
+  }
   const manifest = await loadManifest();
-  const tryCandidates = async (candidates: DistrictInfo[]) => {
-    for (const info of candidates) {
-      const data = await loadDistrict(info).catch(() => null);
+  if (searchPointsById) {
+    const point = searchPointsById.get(id);
+    if (!point) throw new BuildingLoadError("not-found", "Дом не найден");
+    const exact = manifest.districts.filter((d) => bboxContains(d.bbox, point));
+    const padded = manifest.districts.filter(
+      (d) => !exact.includes(d) && bboxContains(d.bbox, point, 0.002),
+    );
+    for (const info of [...exact, ...padded]) {
+      const data = await loadDistrictIndex(info).catch(() => null);
       if (data && data.rowById.has(id)) return data;
     }
-    return null;
+    throw new BuildingLoadError("not-found", "Дом не найден");
+  }
+  const infos = manifest.districts.filter((d) => !loadedDistrictIndexes.has(d.id));
+  let next = 0;
+  let found: DistrictIndex | null = null;
+  const worker = async (): Promise<void> => {
+    while (!found) {
+      const info = infos[next++];
+      if (!info) return;
+      try {
+        const data = await loadDistrictIndex(info);
+        if (data.rowById.has(id)) found = data;
+      } catch {
+        // один недоступный район не должен ронять поиск по остальным
+      }
+    }
   };
-  const exact = manifest.districts.filter((d) => bboxContains(d.bbox, point));
-  const found = await tryCandidates(exact);
+  const workers = Math.min(DISTRICT_SCAN_CONCURRENCY, Math.max(1, infos.length));
+  await Promise.all(Array.from({ length: workers }, () => worker()));
   if (found) return found;
-  // Центр дома у границы района может выпасть из собственного bbox.
-  const padded = manifest.districts.filter(
-    (d) => !exact.includes(d) && bboxContains(d.bbox, point, 0.002),
-  );
-  const near = await tryCandidates(padded);
-  if (near) return near;
-  throw new Error("Не удалось определить район дома");
+  throw new BuildingLoadError("not-found", "Дом не найден");
 }
 
 function numeric(value: unknown): number | null {
@@ -794,15 +811,25 @@ function buildDossier(
  * Полный объект для отчёта и сравнения: 7 факторов v2, перцентили района,
  * контур дома и зелень в 600 м. Зелень — та же эвристика, что на карте;
  * нет ответа за 6 с — отчёт честно покажет «Недостаточно данных».
+ * Общий дедлайн + таймаут каждого запроса не дают терминалу зависнуть.
  */
 export async function loadBuildingDossier(id: number): Promise<BuildingDossier> {
-  const pointById = await loadPointById();
-  const point = pointById.get(id);
-  if (!point) throw new BuildingLoadError("not-found", "Дом не найден");
-  const districtData = await findDistrictForBuilding(id, point);
+  try {
+    return await withDeadline(loadBuildingDossierInner(id), DOSSIER_TIMEOUT_MS);
+  } catch (error: unknown) {
+    if (error instanceof BuildingLoadError) throw error;
+    if (error instanceof FetchTimeoutError) throw new Error(error.message);
+    throw new Error(
+      "Не удалось загрузить данные дома. Проверьте соединение и попробуйте ещё раз.",
+    );
+  }
+}
+
+async function loadBuildingDossierInner(id: number): Promise<BuildingDossier> {
+  const districtData = await findDistrictForBuilding(id);
   const row = districtData.rowById.get(id);
   if (!row) throw new BuildingLoadError("not-found", "Дом не найден");
-  const features = await districtData.geojson;
+  const features = await loadDistrictGeojson(districtData.info.id);
   const feature = features.find((item) => item.properties.id === id);
   if (!feature) throw new BuildingLoadError("not-found", "Дом не найден");
   if (!isResidentialFlag(feature.properties.is_home)) {
