@@ -265,12 +265,233 @@ const SITE_MAX_CRASHES = 80;
 const LOW_BUILDING_MAX_H = 11;
 const LOW_BUILDING_MAX_FLOORS = 3;
 /** «Окна в окна» — только высотная стена ближе 30 м. */
-const WALL_CRITICAL_M = 30;
+export const WALL_TIGHT_M = 30;
+/** Сосед ближе 15 м — обзор уже ограничен, «во двор» не пишем. */
+export const NEIGHBOR_CLOSE_M = 15;
 /** Порог, после которого низкая постройка уже не считается «близким соседом». */
-const LOW_ONLY_TALL_FAR_M = 35;
-/** Дорога ближе 65 м — сторона шумная; ближе 100 м — с оговоркой. */
-const ROAD_CLOSE_M = 65;
-const ROAD_WARN_M = 100;
+export const LOW_ONLY_TALL_FAR_M = 35;
+/** Шум ближе 65 м — сторона шумная; ближе 100 м — с оговоркой; от 120 м — далеко. */
+export const NOISE_CLOSE_M = 65;
+export const NOISE_WARN_M = 100;
+export const NOISE_FAR_M = 120;
+/** Высотная стена ближе 60 м — сторона ещё не «в норме» (WARNING). */
+const WALL_OPEN_MIN_M = 60;
+/** Дорога ближе 60 м не считается «свободной стороной» при выборе лучшей. */
+const OPEN_ROAD_MIN_M = 60;
+
+/** Единые пороги и чистые предикаты сторон света для схемы, карточек и сводок. */
+export function isWallTight(tallNeighborM: number | null): boolean {
+  return tallNeighborM !== null && tallNeighborM < WALL_TIGHT_M;
+}
+
+export function isNeighborClose(neighborM: number | null): boolean {
+  return neighborM !== null && neighborM < NEIGHBOR_CLOSE_M;
+}
+
+export function isNoiseClose(noiseM: number | null): boolean {
+  return noiseM !== null && noiseM < NOISE_CLOSE_M;
+}
+
+export function isNoiseWarn(noiseM: number | null): boolean {
+  return noiseM !== null && noiseM < NOISE_WARN_M;
+}
+
+export function isNoiseFar(noiseM: number | null): boolean {
+  return noiseM === null || noiseM >= NOISE_FAR_M;
+}
+
+/** Тишина стороны: активного шума нет или он не ближе 100 м. */
+export function isSideQuiet(sector: FacadeSector): boolean {
+  const noise = activeNoiseM(sector);
+  return noise === null || noise >= NOISE_WARN_M;
+}
+
+/** Тихая сторона «во двор»: есть стена-сосед не ближе 15 м, нет шума < 100 м
+ *  и стены впритык; открытый простор без соседа — не «во двор». */
+export function isQuietCourtyardSide(sector: FacadeSector): boolean {
+  if (sector.status === "CRITICAL") return false;
+  if (isWallTight(sector.tallNeighborM)) return false;
+  if (sector.neighborM === null || isNeighborClose(sector.neighborM)) return false;
+  return isSideQuiet(sector);
+}
+
+export function roadNoiseSides(facade: readonly FacadeSector[]): FacadeSector[] {
+  return facade.filter(
+    (sector) => sector.noisyKind === "road" && isNoiseClose(activeNoiseM(sector)),
+  );
+}
+
+export function railNoiseSides(facade: readonly FacadeSector[]): FacadeSector[] {
+  return facade.filter(
+    (sector) => sector.noisyKind === "rail" && isNoiseClose(activeNoiseM(sector)),
+  );
+}
+
+export function tightWallSides(facade: readonly FacadeSector[]): FacadeSector[] {
+  return facade.filter((sector) => isWallTight(sector.tallNeighborM));
+}
+
+/** «Меньше солнца» — WARNING-сторона, только если нет CRITICAL. */
+export function softWorstSide(facade: readonly FacadeSector[]): FacadeSector | null {
+  if (facade.some((sector) => sector.status === "CRITICAL")) return null;
+  return facade.find((sector) => sector.status === "WARNING") ?? null;
+}
+
+/** Сторона для окна: OPTIMAL, высотный сосед не ближе 35 м и дорога не ближе 60 м. */
+export function isOpenFacadeSector(sector: FacadeSector): boolean {
+  const noise = activeNoiseM(sector);
+  return (
+    sector.status === "OPTIMAL" &&
+    !(sector.tallNeighborM !== null && sector.tallNeighborM < LOW_ONLY_TALL_FAR_M) &&
+    !(noise !== null && noise < OPEN_ROAD_MIN_M)
+  );
+}
+
+export type FacadeSummary = {
+  tightWallDirs: FacadeDir[];
+  quietDirs: FacadeDir[];
+  roadDirs: FacadeDir[];
+  railDirs: FacadeDir[];
+  softWorstDir: FacadeDir | null;
+};
+
+/** Единая сводка сторон для видимого текста и aria-label схемы. */
+export function summarizeFacade(facade: readonly FacadeSector[]): FacadeSummary {
+  return {
+    tightWallDirs: tightWallSides(facade).map((sector) => sector.dir),
+    quietDirs: facade.filter(isQuietCourtyardSide).map((sector) => sector.dir),
+    roadDirs: roadNoiseSides(facade).map((sector) => sector.dir),
+    railDirs: railNoiseSides(facade).map((sector) => sector.dir),
+    softWorstDir: softWorstSide(facade)?.dir ?? null,
+  };
+}
+
+// --- Схема 1: классификация стороны и подпись (чистые функции) ---------------
+
+export type RadarSideKind = "wall" | "low" | "road" | "rail" | "noise" | "free";
+
+export type RadarSide = {
+  kind: RadarSideKind;
+  meters: number | null;
+  floors: number | null;
+  noiseKind: NoiseKind | null;
+  noiseMeters: number | null;
+  quiet: boolean;
+};
+
+function radarFloors(height: number | null): number | null {
+  if (height === null || !Number.isFinite(height)) return null;
+  return Math.max(1, Math.round(height / FLOOR_M));
+}
+
+/** Что на стороне: стена впритык (< 30 м) важнее шума < 65 м; без соседа
+ *  дорога/ж-д не «свободный простор», а «До дороги/ж-д N м». */
+export function radarSide(sector: FacadeSector): RadarSide {
+  const noise = activeNoiseM(sector);
+  const noiseKind = noise === null ? null : sector.noisyKind;
+  const quiet = isSideQuiet(sector);
+  const tallM = sector.tallNeighborM;
+  if (isWallTight(tallM)) {
+    return {
+      kind: "wall",
+      meters: tallM,
+      floors: radarFloors(sector.tallNeighborHeightM),
+      noiseKind,
+      noiseMeters: noise,
+      quiet,
+    };
+  }
+  if (isNoiseClose(noise)) {
+    return {
+      kind: sector.noisyKind === "rail" ? "rail" : "road",
+      meters: noise,
+      floors: null,
+      noiseKind,
+      noiseMeters: noise,
+      quiet,
+    };
+  }
+  if (sector.neighborM !== null) {
+    const mainH = sector.neighborHeightM;
+    const isLow = mainH !== null && mainH <= LOW_BUILDING_MAX_H;
+    return {
+      kind: isLow ? "low" : "wall",
+      meters: sector.neighborM,
+      floors: radarFloors(mainH),
+      noiseKind,
+      noiseMeters: noise,
+      quiet,
+    };
+  }
+  if (noise !== null) {
+    return {
+      kind: "noise",
+      meters: noise,
+      floors: null,
+      noiseKind,
+      noiseMeters: noise,
+      quiet,
+    };
+  }
+  return {
+    kind: "free",
+    meters: null,
+    floors: null,
+    noiseKind: null,
+    noiseMeters: null,
+    quiet: true,
+  };
+}
+
+export function radarLabel(side: RadarSide): { title: string; hint: string } {
+  const fmt = (value: number) => `${Math.round(value)}`;
+  const openView = side.quiet && (side.meters ?? 0) >= NEIGHBOR_CLOSE_M;
+  if (side.kind === "wall") {
+    const floors = side.floors ? `${side.floors} эт.` : "сосед";
+    return {
+      title: `Дом ${floors} в ${fmt(side.meters ?? 0)} м`,
+      hint: isWallTight(side.meters) ? "(окна в окна)" : "(стена напротив)",
+    };
+  }
+  if (side.kind === "low") {
+    const floors = side.floors ? `${side.floors} эт.` : "1–3 эт.";
+    return {
+      title: `Низкое здание (${floors}) в ${fmt(side.meters ?? 0)} м`,
+      hint: openView
+        ? "(обзор открыт · тихо)"
+        : (side.meters ?? 0) < NEIGHBOR_CLOSE_M
+          ? "(близко · обзор ограничен)"
+          : "(шум ближе 100 м)",
+    };
+  }
+  if (side.kind === "road") {
+    return {
+      title: `Выходит на дорогу (${fmt(side.meters ?? 0)} м)`,
+      hint: "шумнее",
+    };
+  }
+  if (side.kind === "rail") {
+    return {
+      title: `Выходит на ж/д (${fmt(side.meters ?? 0)} м)`,
+      hint: "шумнее",
+    };
+  }
+  if (side.kind === "noise") {
+    const what = side.noiseKind === "rail" ? "ж/д" : "дороги";
+    return {
+      title: `До ${what} ${fmt(side.meters ?? 0)} м`,
+      hint: isNoiseWarn(side.meters)
+        ? "(шум ближе 100 м)"
+        : isNoiseFar(side.meters)
+          ? "(шум далеко)"
+          : "(шум слышен)",
+    };
+  }
+  return {
+    title: "Свободно 120+ м",
+    hint: "(открытый простор · тихо)",
+  };
+}
 
 const DIR_ORDER: FacadeDir[] = ["N", "E", "S", "W"];
 const DIR_LABEL: Record<FacadeDir, string> = {
@@ -789,17 +1010,17 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
       noisyM !== null &&
       tall.m < noisyM;
     const roadActive = noisyM !== null && !occluded;
-    const noisyCritical = roadActive && noisyM! < ROAD_CLOSE_M;
-    const noisyWarn = roadActive && noisyM! < ROAD_WARN_M;
-    const wallCritical = tall !== null && tall.m < WALL_CRITICAL_M;
+    const noisyCritical = roadActive && isNoiseClose(noisyM);
+    const noisyWarn = roadActive && isNoiseWarn(noisyM);
+    const wallCritical = isWallTight(tall?.m ?? null);
     const lowOnly = low !== null && (tall === null || tall.m >= LOW_ONLY_TALL_FAR_M);
     let status: FacadeStatus;
     if (noisyCritical || wallCritical) {
       status = "CRITICAL";
     } else if (
-      (tall === null || tall.m >= 60) &&
+      (tall === null || tall.m >= WALL_OPEN_MIN_M) &&
       !noisyWarn &&
-      (noisyM === null || noisyM >= 120)
+      isNoiseFar(noisyM)
     ) {
       status = "OPTIMAL";
     } else {
@@ -828,28 +1049,18 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   });
 
   // Шум дороги штрафует сильнее, чем низкая/средняя постройка во дворе.
-  const roadActiveOf = (sector: FacadeSector): number | null =>
-    sector.noisyOccluded ? null : sector.noisyM;
+  const roadActiveOf = (sector: FacadeSector): number | null => activeNoiseM(sector);
   const wallClose = (sector: FacadeSector): boolean =>
-    sector.tallNeighborM !== null && sector.tallNeighborM < WALL_CRITICAL_M;
-  const roadClose = (sector: FacadeSector): boolean => {
-    const road = roadActiveOf(sector);
-    return road !== null && road < 60;
-  };
+    isWallTight(sector.tallNeighborM);
   const sunnySide = (dir: FacadeDir): boolean =>
     dir === "S" || dir === "E" || dir === "W";
   // Лучшая сторона для окон: никогда CRITICAL и не стена впритык (< 30 м).
-  // Сначала OPTIMAL без высотной стены < 35 м и дороги < 60 м, с бонусом за
+  // Сначала OPTIMAL по isOpenFacadeSector, с бонусом за
   // ЮГ/ВОСТОК/ЗАПАД; если таких нет — WARNING с максимальной дистанцией до стены.
   const eligible = facade.filter(
     (sector) => sector.status !== "CRITICAL" && !wallClose(sector),
   );
-  const openSectors = eligible.filter(
-    (sector) =>
-      sector.status === "OPTIMAL" &&
-      !(sector.tallNeighborM !== null && sector.tallNeighborM < LOW_ONLY_TALL_FAR_M) &&
-      !roadClose(sector),
-  );
+  const openSectors = eligible.filter(isOpenFacadeSector);
   const bestRank = (sector: FacadeSector): number => {
     const road = roadActiveOf(sector) ?? 300;
     const tall = sector.tallNeighborM ?? 200;
@@ -883,9 +1094,11 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   const avoidRank = (sector: FacadeSector): number => {
     // Стена впритык (< 30 м) важнее шумной дороги (< 65 м).
     const wall = wallClose(sector)
-      ? 10000 + (WALL_CRITICAL_M - (sector.tallNeighborM ?? WALL_CRITICAL_M)) * 10
+      ? 10000 + (WALL_TIGHT_M - (sector.tallNeighborM ?? WALL_TIGHT_M)) * 10
       : 0;
-    const road = roadClose(sector) ? 65 - (roadActiveOf(sector) ?? 65) : 0;
+    const road = isNoiseClose(roadActiveOf(sector))
+      ? NOISE_CLOSE_M - (roadActiveOf(sector) ?? NOISE_CLOSE_M)
+      : 0;
     return 1000 + wall + road;
   };
   const worstSector = criticalSectors.length
@@ -989,7 +1202,7 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   // Стороны, где проходит улица / автодорога (ближе 65 м): для генплана.
   // Ж/д сюда не попадает — она показывается отдельной линией redzones.
   const roadSides = facade
-    .filter((sector) => sector.roadM !== null && sector.roadM < ROAD_CLOSE_M)
+    .filter((sector) => isNoiseClose(sector.roadM))
     .map((sector) => sector.dir);
 
   // Человейник: квартиры и машины в радиусе 200 м.

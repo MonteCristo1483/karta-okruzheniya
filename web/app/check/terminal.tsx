@@ -67,7 +67,18 @@ import {
   walkTimesLabel,
   walkTimesNumber,
 } from "./terminal-helpers";
-import { activeNoiseM } from "./synthetic";
+import {
+  activeNoiseM,
+  isNeighborClose,
+  isNoiseClose,
+  isNoiseFar,
+  isNoiseWarn,
+  isOpenFacadeSector,
+  isQuietCourtyardSide,
+  isSideQuiet,
+  isWallTight,
+  summarizeFacade,
+} from "./synthetic";
 import type {
   FacadeDir,
   FacadeSector,
@@ -711,6 +722,13 @@ function FloorStepper({
 function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
   const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir) ?? null;
   const worst = synthetic.facade.find((sector) => sector.dir === synthetic.worstDir) ?? null;
+  const summary = summarizeFacade(synthetic.facade);
+  const labelOf = (dir: FacadeDir) =>
+    synthetic.facade.find((sector) => sector.dir === dir)?.label ?? dir;
+  const quietList = summary.quietDirs.map(labelOf).join(", ") || "—";
+  const roadList = summary.roadDirs.map(labelOf).join(", ");
+  const railList = summary.railDirs.map(labelOf).join(", ");
+  const softWorst = summary.softWorstDir ? labelOf(summary.softWorstDir) : null;
   return (
     <SyntheticCard
       index="01"
@@ -725,7 +743,7 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
           const noiseWord = sector.noisyKind === "rail" ? "Ж/д" : "Дорога";
           // Стена впритык (< 30 м) важнее шума; главный сосед — по max atan2(H, d).
           const shownNeighbor =
-            sector.tallNeighborM !== null && sector.tallNeighborM < 30
+            sector.tallNeighborM !== null && isWallTight(sector.tallNeighborM)
               ? { m: sector.tallNeighborM, h: sector.tallNeighborHeightM }
               : sector.neighborM !== null
                 ? { m: sector.neighborM, h: sector.neighborHeightM }
@@ -734,9 +752,8 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
           const shownFloors = floorsOfHeight(shownNeighbor?.h ?? null);
           const shownIsLow = shownNeighbor?.h !== null && (shownNeighbor?.h ?? 999) <= 11;
           const openView =
-            (shownNeighbor?.m ?? Infinity) >= 15 &&
-            (activeNoise === null || activeNoise >= 100);
-          const roadClose = activeNoise !== null && activeNoise < 65;
+            !isNeighborClose(shownNeighbor?.m ?? null) && isSideQuiet(sector);
+          const roadClose = isNoiseClose(activeNoise);
           return (
             <div
               key={sector.dir}
@@ -769,9 +786,13 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
               </div>
               <div className="mt-2 text-[10px] leading-snug" style={{ color: roadClose ? RED : SOFT_INK }}>
                 {noisy === null
-                  ? shownNeighbor && shownNeighbor.m < 15
-                    ? "Больших дорог и ж/д рядом нет · сосед близко"
-                    : "Больших дорог и ж/д рядом нет · в сторону двора"
+                  ? shownNeighbor === null
+                    ? "Больших дорог и ж/д рядом нет · открытая сторона"
+                    : isQuietCourtyardSide(sector)
+                      ? "Больших дорог и ж/д рядом нет · в сторону двора"
+                      : isWallTight(sector.tallNeighborM)
+                        ? "Больших дорог и ж/д рядом нет · стена впритык"
+                        : "Больших дорог и ж/д рядом нет · сосед близко"
                   : sector.noisyOccluded
                     ? `${noiseWord} в ${Math.round(noisy)} м, но за соседним домом — почти не слышно`
                     : roadClose
@@ -796,76 +817,30 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
           СВЕТ И ПРОСТОР: <b>{best ? best.label : "—"}</b>
         </span>
         <span>
-          ТИХАЯ СТОРОНА (ВО ДВОР):{" "}
-          <b>
-            {synthetic.facade
-              .filter((sector) => {
-                const road = activeNoiseM(sector);
-                const neighborClose = sector.neighborM !== null && sector.neighborM < 15;
-                const roadClose = road !== null && road < 100;
-                return (
-                  !neighborClose &&
-                  !roadClose &&
-                  !(road !== null && road < 65) &&
-                  sector.status !== "CRITICAL"
-                );
-              })
-              .map((sector) => sector.label)
-              .join(", ") || "—"}
-          </b>
+          ТИХАЯ СТОРОНА (ВО ДВОР): <b>{quietList}</b>
         </span>
-        {synthetic.facade.some(
-          (sector) => sector.noisyKind === "road" && (activeNoiseM(sector) ?? Infinity) < 65,
-        ) && (
+        {summary.roadDirs.length > 0 && (
           <span style={{ color: RED }}>
-            НА ДОРОГУ:{" "}
-            <b>
-              {synthetic.facade
-                .filter(
-                  (sector) =>
-                    sector.noisyKind === "road" && (activeNoiseM(sector) ?? Infinity) < 65,
-                )
-                .map((sector) => sector.label)
-                .join(", ")}
-            </b>
+            НА ДОРОГУ: <b>{roadList}</b>
           </span>
         )}
-        {synthetic.facade.some(
-          (sector) => sector.noisyKind === "rail" && (activeNoiseM(sector) ?? Infinity) < 65,
-        ) && (
+        {summary.railDirs.length > 0 && (
           <span style={{ color: RED }}>
-            К Ж/Д:{" "}
-            <b>
-              {synthetic.facade
-                .filter(
-                  (sector) =>
-                    sector.noisyKind === "rail" && (activeNoiseM(sector) ?? Infinity) < 65,
-                )
-                .map((sector) => sector.label)
-                .join(", ")}
-            </b>
+            К Ж/Д: <b>{railList}</b>
           </span>
         )}
         {worst &&
           worst.status === "CRITICAL" &&
-          !synthetic.facade.some(
-            (sector) =>
-              (activeNoiseM(sector) ?? Infinity) < 65 && sector.dir === worst.dir,
-          ) && (
+          !(summary.roadDirs.includes(worst.dir) || summary.railDirs.includes(worst.dir)) && (
             <span style={{ color: RED }}>
               НЕ БРАТЬ: <b>{worst.label}</b>
             </span>
           )}
-        {!worst &&
-          (() => {
-            const soft = synthetic.facade.find((sector) => sector.status === "WARNING");
-            if (!soft) return null;
-            return (
-              <span style={{ color: MUTE }}>
-                МЕНЬШЕ СОЛНЦА: <b>{soft.label}</b>
-              </span>
-            );
-          })()}
+        {!worst && softWorst && (
+          <span style={{ color: MUTE }}>
+            МЕНЬШЕ СОЛНЦА: <b>{softWorst}</b>
+          </span>
+        )}
       </div>
     </SyntheticCard>
   );
@@ -1441,14 +1416,7 @@ function lightConclusion(synthetic: SyntheticIndices | null): string {
       : solar.blockingSector === "S"
         ? "дневная"
         : "вечерняя";
-  const freeSides = synthetic.facade.filter((sector) => {
-    const road = activeNoiseM(sector);
-    return (
-      sector.status === "OPTIMAL" &&
-      !(sector.tallNeighborM !== null && sector.tallNeighborM < 35) &&
-      !(road !== null && road < 60)
-    );
-  });
+  const freeSides = synthetic.facade.filter(isOpenFacadeSector);
   const freeList = freeSides
     .map((sector) => DIR_TO[sector.label] ?? "юг")
     .join(" и ");
@@ -1461,13 +1429,8 @@ function lightConclusion(synthetic: SyntheticIndices | null): string {
           ] ?? "юг"
         } — там больше простора.`
       : "";
-  const tight = synthetic.facade.filter(
-    (sector) => sector.tallNeighborM !== null && sector.tallNeighborM < 30,
-  );
-  const noisy = synthetic.facade.filter((sector) => {
-    const m = activeNoiseM(sector);
-    return m !== null && m < 80;
-  });
+  const tight = synthetic.facade.filter((sector) => isWallTight(sector.tallNeighborM));
+  const noisy = synthetic.facade.filter((sector) => isNoiseWarn(activeNoiseM(sector)));
   const noisyRoad = noisy.filter((sector) => sector.noisyKind !== "rail");
   const noisyRail = noisy.filter((sector) => sector.noisyKind === "rail");
   const impossible =
@@ -1536,7 +1499,7 @@ function safetyConclusion(synthetic: SyntheticIndices | null): string {
   const quiet =
     noisy === null
       ? "Больших дорог и ж/д рядом нет"
-      : noisy.m >= 120
+      : isNoiseFar(noisy.m)
         ? `До ${noiseName} далеко, шума почти нет`
         : noisy.kind === "rail"
           ? `До ж/д ${Math.round(noisy.m)} м`

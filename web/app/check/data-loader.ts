@@ -15,7 +15,14 @@ import type {
   Percentiles,
   SelectedBuilding,
 } from "../report-model";
-import { activeNoiseM, computeSynthetic } from "./synthetic";
+import {
+  activeNoiseM,
+  computeSynthetic,
+  isNoiseClose,
+  isNoiseWarn,
+  NOISE_FAR_M,
+  NOISE_WARN_M,
+} from "./synthetic";
 import { assetUrl } from "../asset-base";
 import type {
   SyntheticCrashes,
@@ -818,7 +825,7 @@ export async function loadBuildingDossier(id: number): Promise<BuildingDossier> 
 // --- Факторы среды: городской норматив vs собственный замер ----------------
 
 const URBAN_NORMS: Record<string, string> = {
-  transport: "Норматив акустического комфорта: магистрали не ближе 100 м",
+  transport: `Норматив акустического комфорта: магистрали не ближе ${NOISE_WARN_M} м`,
   industry: "Норматив санитарной зоны: промобъект не ближе 300 м",
   access: "Норматив пешей доступности: школа и сад до 10 минут, метро до 15 минут",
   green: "Норматив озеленения: парк или сквер в 500 м",
@@ -1038,14 +1045,17 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
   const shopsRow = routeRow(dossier, "shops");
   const noise = nearestActiveNoise(synthetic);
   const noiseM = noise?.m ?? null;
-  const noiseTone: LocationBalanceTone =
-    noiseM !== null && noiseM < 65 ? "bad" : noiseM !== null && noiseM < 100 ? "warn" : "good";
+  const noiseTone: LocationBalanceTone = isNoiseClose(noiseM)
+    ? "bad"
+    : isNoiseWarn(noiseM)
+      ? "warn"
+      : "good";
   const noiseFact =
     noise && noiseM !== null
       ? `Ближайший шум — ${noise.sector.noisyKind === "rail" ? "ж/д" : "автодорога"} в ${fmtM(
           noiseM,
         )}${DIR_WHERE[noise.sector.dir] ? ` (на ${DIR_WHERE[noise.sector.dir]})` : ""}.`
-      : "Магистралей и ж/д в пределах 120 м нет.";
+      : `Магистралей и ж/д в пределах ${NOISE_FAR_M} м нет.`;
   const metroTone: LocationBalanceTone = transportRow
     ? transportRow.minutes <= 15
       ? "good"
@@ -1116,7 +1126,7 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
       label: "Тишина у дома (дороги/ж-д)",
       tone: noiseTone,
       fact: noiseFact,
-      norm: "Акустический комфорт: магистрали и ж/д не ближе 100 м.",
+      norm: `Акустический комфорт: магистрали и ж/д не ближе ${NOISE_WARN_M} м.`,
     },
     {
       key: "transport",

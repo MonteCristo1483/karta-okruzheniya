@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeSynthetic } from "../app/check/synthetic";
+import {
+  activeNoiseM,
+  computeSynthetic,
+  isNoiseClose,
+  isNoiseFar,
+  isNoiseWarn,
+  isQuietCourtyardSide,
+  NOISE_CLOSE_M,
+  NOISE_FAR_M,
+  NOISE_WARN_M,
+  radarLabel,
+  radarSide,
+  summarizeFacade,
+} from "../app/check/synthetic";
 import type { SyntheticBuilding, SyntheticInput, SyntheticZone } from "../app/check/synthetic";
 
 const CENTER: [number, number] = [37.56, 55.76];
@@ -158,4 +171,92 @@ test("слой ДТП: отсутствие данных не превращае
   assert.equal(present.safety.schoolRouteAvailable, true);
   assert.equal(present.safety.transportRouteAvailable, true);
   assert.equal(present.site.crashes.length, 1);
+});
+
+test("Схема 1: без соседа дорога в 80 м — «До дороги 80 м», не свободно и не тихо", () => {
+  const result = computeSynthetic(
+    baseInput({
+      redzones: [lineZone("road", [-20, 81], [20, 81])],
+    }),
+  );
+  const north = result.facade.find((sector) => sector.dir === "N");
+  assert.ok(north);
+  assert.equal(north.neighborM, null);
+  assert.ok(north.noisyM !== null && Math.abs(north.noisyM - 80) <= 2);
+  const side = radarSide(north);
+  assert.equal(side.kind, "noise");
+  const label = radarLabel(side);
+  assert.equal(label.title, "До дороги 80 м");
+  assert.doesNotMatch(label.title, /Свободно/);
+  assert.doesNotMatch(label.hint, /тихо/i);
+  assert.equal(isQuietCourtyardSide(north), false);
+  assert.equal(summarizeFacade(result.facade).quietDirs.includes("N"), false);
+});
+
+test("Схема 1: свободный сектор без шума — свободно, но не «во двор»", () => {
+  const result = computeSynthetic(baseInput());
+  const north = result.facade.find((sector) => sector.dir === "N");
+  assert.ok(north);
+  assert.equal(north.neighborM, null);
+  assert.equal(activeNoiseM(north), null);
+  const side = radarSide(north);
+  assert.equal(side.kind, "free");
+  const label = radarLabel(side);
+  assert.equal(label.title, "Свободно 120+ м");
+  assert.match(label.hint, /открытый простор/);
+  assert.doesNotMatch(label.hint, /двор/);
+  assert.equal(isQuietCourtyardSide(north), false);
+  assert.deepEqual(summarizeFacade(result.facade).quietDirs, []);
+});
+
+test("Схема 1: стена 25 м приоритетнее дороги 50 м", () => {
+  const target = squareBuilding(1, 0, 0, 30, 1);
+  const neighbor = squareBuilding(2, 0, 36, 12, 10);
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      buildings: [target, neighbor],
+      redzones: [lineZone("road", [-20, 51], [20, 51])],
+    }),
+  );
+  const north = result.facade.find((sector) => sector.dir === "N");
+  assert.ok(north);
+  assert.ok(north.tallNeighborM !== null && Math.abs(north.tallNeighborM - 25) <= 2);
+  assert.ok(activeNoiseM(north) !== null, "дорога в 50 м ещё активна");
+  const side = radarSide(north);
+  assert.equal(side.kind, "wall");
+  assert.ok(side.meters !== null && Math.abs(side.meters - 25) <= 2);
+  const label = radarLabel(side);
+  assert.match(label.title, /^Дом .* в 25 м$/);
+  assert.equal(label.hint, "(окна в окна)");
+});
+
+test("Схема 1: единые пороги 65/100/120 и сводка согласованы", () => {
+  assert.equal(NOISE_CLOSE_M, 65);
+  assert.equal(NOISE_WARN_M, 100);
+  assert.equal(NOISE_FAR_M, 120);
+  assert.equal(isNoiseClose(64.9), true);
+  assert.equal(isNoiseClose(65), false);
+  assert.equal(isNoiseWarn(99.9), true);
+  assert.equal(isNoiseWarn(100), false);
+  assert.equal(isNoiseFar(119.9), false);
+  assert.equal(isNoiseFar(120), true);
+  assert.equal(isNoiseFar(null), true);
+
+  const target = squareBuilding(1, 0, 0, 30, 1);
+  const neighbor = squareBuilding(2, 0, 51, 30, 10);
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      buildings: [target, neighbor],
+      redzones: [lineZone("road", [-20, -61], [20, -61])],
+    }),
+  );
+  const summary = summarizeFacade(result.facade);
+  assert.deepEqual(summary.quietDirs, ["N"], "стена во дворе без шума — тихая сторона");
+  assert.deepEqual(summary.roadDirs, ["S"], "дорога в 60 м — шумная сторона (< 65)");
+  assert.deepEqual(summary.railDirs, []);
+  for (const sector of result.facade) {
+    assert.equal(isQuietCourtyardSide(sector), summary.quietDirs.includes(sector.dir));
+  }
 });
