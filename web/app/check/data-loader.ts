@@ -114,6 +114,8 @@ export type BuildContext = {
 type RawFactor = {
   value?: number | null;
   status?: string;
+  distance_m?: number | null;
+  class?: string | null;
 };
 
 type RawBreakdown = {
@@ -745,6 +747,8 @@ function buildDossier(
     footprint: ringsFromGeometry(feature.geometry),
     greenNear,
   };
+  const rawBreakdown = feature.properties.breakdown as RawBreakdown | null | undefined;
+  const nearRoadM = numeric(rawBreakdown?.v2?.factors?.transport?.distance_m);
   const synthetic = computeSynthetic({
     center,
     rings: building.footprint ?? null,
@@ -755,6 +759,7 @@ function buildDossier(
     routes,
     penalties,
     crashes,
+    nearRoadM,
   });
   return {
     building,
@@ -815,7 +820,7 @@ export async function loadBuildingDossier(id: number): Promise<BuildingDossier> 
 const URBAN_NORMS: Record<string, string> = {
   transport: "Норматив акустического комфорта: магистрали не ближе 100 м",
   industry: "Норматив санитарной зоны: промобъект не ближе 300 м",
-  access: "Прямая геометрическая доступность vs реальный граф улиц",
+  access: "Норматив пешей доступности: школа и сад до 10 минут, метро до 15 минут",
   green: "Норматив озеленения: парк или сквер в 500 м",
   home: "Норматив жилого фонда: серия, год и состояние дома",
   density: "Норматив дворового пространства: 25 м² на автомобиль",
@@ -889,39 +894,213 @@ const SITE_CHECKS: Record<string, string> = {
     "Сверьте сторону окон с предприятием: при ветре с его стороны выбросы идут на дом.",
 };
 
-/** Чек-лист «что проверить лично» — только под минусы и пробелы этого дома. */
+const DIR_WHERE: Record<string, string> = {
+  N: "севере",
+  E: "востоке",
+  S: "юге",
+  W: "западе",
+};
+
+const DIR_FROM: Record<string, string> = {
+  N: "севера",
+  E: "востока",
+  S: "юга",
+  W: "запада",
+};
+
+const DIR_NAME_RU: Record<string, string> = {
+  N: "СЕВЕР",
+  E: "ВОСТОК",
+  S: "ЮГ",
+  W: "ЗАПАД",
+};
+
+/** Чек-лист «что проверить лично» — всегда ровно 3 конкретных пункта. */
 export type SiteCheck = { key: string; text: string };
 
+function routeRow(
+  dossier: BuildingDossier,
+  key: string,
+): { walkM: number; minutes: number } | null {
+  const row = dossier.synthetic?.detour.rows.find((item) => item.key === key);
+  return row ? { walkM: row.walkM, minutes: row.minutes } : null;
+}
+
 export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
-  const checks: SiteCheck[] = [];
-  const model = buildReportModel(dossier.building);
-  const reasons = model.compactInfo?.reasons ?? [];
-  for (const reason of reasons) {
-    const bad = reason.tone === "bad";
-    if ((bad || reason.gap) && SITE_CHECKS[reason.key]) {
-      checks.push({ key: reason.key, text: SITE_CHECKS[reason.key] });
-    }
+  const synthetic = dossier.synthetic;
+  if (!synthetic) {
+    return [
+      { key: "transport", text: SITE_CHECKS.transport },
+      { key: "access", text: SITE_CHECKS.access },
+      { key: "density", text: SITE_CHECKS.density },
+    ];
   }
-  if (dossier.building.year === null) {
-    checks.push({
+  const noiseSector = [...synthetic.facade]
+    .filter((sector) => sector.noisyM !== null && !sector.noisyOccluded)
+    .sort((a, b) => (a.noisyM ?? Infinity) - (b.noisyM ?? Infinity))[0] ?? null;
+  const solar = synthetic.solar;
+  const blocking = solar.blockingSector;
+  const swarm = synthetic.swarm;
+  const perCar = swarm.m2PerCar === null ? "" : `, ${swarm.m2PerCar} м² на машину при норме 25`;
+  const checks: SiteCheck[] = [
+    {
+      key: "transport",
+      text:
+        noiseSector && noiseSector.noisyM !== null
+          ? `Шум: со стороны ${DIR_WHERE[noiseSector.dir] ?? "улицы"} проходит улица в ${Math.round(noiseSector.noisyM)} м. Послушайте фон у окна в час пик (7–9 и 18–20), закройте окно и сравните тишину.`
+          : "Шум: больших магистралей рядом нет, но проверьте фон со стороны ближайшей улицы в час пик — утром и вечером.",
+    },
+    {
+      key: "solar",
+      text: blocking
+        ? `Солнце: тень приходит с ${DIR_FROM[blocking] ?? "юга"}${solar.recommendedFloor !== null ? `, на эту сторону солнце с ${solar.recommendedFloor}-го этажа` : ""}. Днём проверьте, попадает ли свет в окна выбранного этажа.`
+        : "Солнце: тени соседей нет — днём проверьте, не закрывают ли окна деревья, козырьки или соседние корпуса.",
+    },
+    {
       key: "home",
-      text: "Уточните год постройки и этажность: в геоданных их нет.",
-    });
+      text: `Двор и подъезд: свобода парковки ${Math.round(swarm.pressure)} из 10${perCar}. Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов.`,
+    },
+  ];
+  return checks.slice(0, 3);
+}
+
+// --- Баланс локации: сильные стороны и слабые места -------------------------
+
+export type LocationBalanceTone = "good" | "warn" | "bad";
+
+export type LocationBalanceRow = {
+  key: string;
+  label: string;
+  tone: LocationBalanceTone;
+  /** Конкретный физический факт у этого дома. */
+  fact: string;
+  /** Норматив / ориентир, от которого отталкиваемся. */
+  norm: string;
+};
+
+/**
+ * Шесть главных факторов локации одним сбалансированным списком: конкретный
+ * замер и норматив, от которого он отклоняется. Без «парк не в зоне норматива».
+ */
+export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] {
+  const synthetic = dossier.synthetic;
+  const factor = (key: string) => dossier.factors.find((item) => item.key === key) ?? null;
+  const toneOf = (key: string, override?: LocationBalanceTone): LocationBalanceTone => {
+    if (override) return override;
+    const item = factor(key);
+    if (!item || item.missing || item.level === null) return "warn";
+    return item.good ? "good" : item.level === "mid" ? "warn" : "bad";
+  };
+  const fmtM = (value: number) => `${Math.round(value)} м`;
+  const fmtMin = (value: number) => `${Math.max(1, Math.round(value))} мин`;
+
+  const transportRow = routeRow(dossier, "transport");
+  const schoolRow = routeRow(dossier, "schools");
+  const kindergartenRow = routeRow(dossier, "kindergartens");
+  const parkRow = routeRow(dossier, "parks");
+  const shopsRow = routeRow(dossier, "shops");
+  const roadSector = synthetic
+    ? [...synthetic.facade]
+        .filter((sector) => sector.noisyM !== null && !sector.noisyOccluded)
+        .sort((a, b) => (a.noisyM ?? Infinity) - (b.noisyM ?? Infinity))[0] ?? null
+    : null;
+  const roadM = roadSector?.noisyM ?? null;
+  const roadTone: LocationBalanceTone =
+    roadM !== null && roadM < 60 ? "bad" : roadM !== null && roadM < 100 ? "warn" : toneOf("transport");
+  const transportParts: string[] = [];
+  if (roadSector && roadM !== null) {
+    transportParts.push(
+      `Ближайшая улица — ${fmtM(roadM)} (${DIR_WHERE[roadSector.dir] ?? "рядом"})`,
+    );
+  } else {
+    transportParts.push("Больших магистралей рядом нет");
   }
-  if (checks.length === 0) {
-    checks.push({
-      key: "density",
-      text: "Посмотрите двор вечером, парковку и входную группу.",
-    });
+  if (transportRow) {
+    transportParts.push(
+      `метро — ${fmtMin(transportRow.minutes)} пешком (${fmtM(transportRow.walkM)})`,
+    );
   }
-  const seen = new Set<string>();
-  return checks
-    .filter((check) => {
-      if (seen.has(check.key)) return false;
-      seen.add(check.key);
-      return true;
-    })
-    .slice(0, 6);
+  const transportFact = `${transportParts.join(", ")}.`;
+
+  const industry = synthetic?.timebomb.find((item) => item.key === "industrial") ?? null;
+  const industryFact =
+    industry && industry.distanceM !== null
+      ? `Ближайший промышленный объект — ${fmtM(industry.distanceM)}.`
+      : "Промышленных источников в 300 м не найдено.";
+
+  const accessParts: string[] = [];
+  if (schoolRow) accessParts.push(`школа — ${fmtMin(schoolRow.minutes)} (${fmtM(schoolRow.walkM)})`);
+  if (kindergartenRow) {
+    accessParts.push(
+      `детский сад — ${fmtMin(kindergartenRow.minutes)} (${fmtM(kindergartenRow.walkM)})`,
+    );
+  }
+  if (shopsRow) accessParts.push(`продукты — ${fmtMin(shopsRow.minutes)} (${fmtM(shopsRow.walkM)})`);
+  const accessFact = accessParts.length
+    ? `${accessParts.join(", ")}.`
+    : "Пешие маршруты до инфраструктуры не рассчитаны.";
+
+  const greenFact = parkRow
+    ? `Ближайший парк или сквер — в ${fmtM(parkRow.walkM)} (${fmtMin(parkRow.minutes)} пешком).`
+    : "Ближайший парк или сквер в данных не найден.";
+
+  const windFactor = factor("wind");
+  const windFact =
+    windFactor && windFactor.value !== null && windFactor.value <= 0.005
+      ? "Господствующий ветер не приносит выбросы на фасад."
+      : windFactor?.missing
+        ? `Ветер: ${windFactor.missing}.`
+        : "Ветер иногда приносит выбросы со стороны промобъектов.";
+
+  const solar = synthetic?.solar ?? null;
+  const homeFact = `Дом ${dossier.building.year ?? "—"} года${
+    solar ? `, ${solar.buildingFloors} эт. (${Math.round(solar.heightM)} м)` : ""
+  }.`;
+
+  return [
+    {
+      key: "transport",
+      label: "Транспорт и шум",
+      tone: roadTone,
+      fact: transportFact,
+      norm: "Акустический комфорт: магистрали не ближе 100 м; метро — до 15 минут пешком.",
+    },
+    {
+      key: "industry",
+      label: "Промышленность",
+      tone: toneOf("industry"),
+      fact: industryFact,
+      norm: "Санитарная зона: промышленный объект не ближе 300 м.",
+    },
+    {
+      key: "access",
+      label: "Пешая инфраструктура",
+      tone: toneOf("access"),
+      fact: accessFact,
+      norm: "Школа и детский сад — в пределах 10 минут ходьбы, продукты — до 10 минут.",
+    },
+    {
+      key: "green",
+      label: "Зелень и парки",
+      tone: toneOf("green"),
+      fact: greenFact,
+      norm: "Комфортным для прогулок считается парк площадью от 1 га в пределах 5–7 минут ходьбы.",
+    },
+    {
+      key: "wind",
+      label: "Ветер и выбросы",
+      tone: toneOf("wind"),
+      fact: windFact,
+      norm: "Проветривание: выбросы не идут на фасад при господствующем ветре.",
+    },
+    {
+      key: "home",
+      label: "Дом",
+      tone: toneOf("home"),
+      fact: homeFact,
+      norm: "Жилой фонд: серия, год постройки и состояние дома.",
+    },
+  ];
 }
 
 // --- Сравнение A vs B ------------------------------------------------------

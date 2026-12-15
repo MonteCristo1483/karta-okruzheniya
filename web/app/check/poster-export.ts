@@ -481,8 +481,8 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
     row1,
     tileW,
     tileH,
-    "02 // ДВОР И ПАРКОВКА (200 М)",
-    pressure === null ? "—" : `${pressure.toFixed(1)} / 10`,
+    "02 // СВОБОДА ПАРКОВКИ ВО ДВОРЕ",
+    pressure === null ? "—" : `${Math.round(pressure)} ИЗ 10`,
     [
       `~${synthetic?.swarm.cars ?? "—"} АВТО · ${synthetic?.swarm.m2PerCar ? Math.round(synthetic.swarm.m2PerCar) : "—"} М²/АВТО`,
       `ДВОР ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} КОРПУСОВ`,
@@ -510,23 +510,25 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
   );
 
   const detour = synthetic?.detour ?? null;
+  const minutesOf = (key: string): string => {
+    const row = detour?.rows.find((item) => item.key === key) ?? null;
+    return row ? `${Math.max(1, Math.round(row.minutes))} МИН` : "—";
+  };
   const transport = detour?.rows.find((row) => row.key === "transport") ?? null;
-  const school = detour?.rows.find((row) => row.key === "schools") ?? null;
-  const maxRatio = detour?.maxRatio ?? null;
   drawTile(
     ctx,
     rightX,
     row2,
     tileW,
     tileH,
-    "04 // ПЕШАЯ ИЗВИЛИСТОСТЬ (ГРАФ)",
-    maxRatio === null ? "—" : `×${maxRatio.toFixed(1)}`,
+    "04 // ПЕШАЯ ДОСТУПНОСТЬ (МИНУТЫ)",
+    minutesOf("transport"),
     [
-      `ТРАНСПОРТ ×${transport ? transport.ratio.toFixed(1) : "—"} · ${transport ? transport.minutes : "—"} МИН`,
-      `ШКОЛА ×${school ? school.ratio.toFixed(1) : "—"} · ${school ? school.minutes : "—"} МИН`,
-      "КРЮК = ФАКТИЧЕСКИЙ ГРАФ / ПРЯМАЯ",
+      `ТРАНСПОРТ ${minutesOf("transport")} · ШКОЛА ${minutesOf("schools")}`,
+      `САД ${minutesOf("kindergartens")} · ПАРК ${minutesOf("parks")}`,
+      `МАГАЗИНЫ ${minutesOf("shops")} · ГРАФ УЛИЦ`,
     ],
-    maxRatio !== null && maxRatio >= 1.8 ? RED : ACID,
+    transport !== null && transport.minutes > 15 ? RED : ACID,
   );
 }
 
