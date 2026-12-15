@@ -14,6 +14,10 @@ function watchErrors(page: Page): string[] {
   });
   page.on("pageerror", (err) => errors.push(err.message));
   page.on("requestfailed", (req) => {
+    // Уход со страницы карты отменяет незавершённые запросы тайлов
+    // (ERR_ABORTED) — это не ошибка загрузки.
+    const failure = req.failure();
+    if (failure && /ERR_ABORTED|abort/i.test(failure.errorText)) return;
     errors.push(`${req.method()} ${req.url()}`);
   });
   return errors;
