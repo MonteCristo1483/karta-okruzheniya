@@ -12,6 +12,7 @@
 // 06 VsTugOfWarSVG         — двусторонние шкалы A vs B.
 
 import { useId } from "react";
+import { activeNoiseM } from "./synthetic";
 import type { FacadeDir, SyntheticIndices } from "./synthetic";
 
 const INK = "#111210";
@@ -158,35 +159,61 @@ function floorsOfHeight(height: number | null | undefined): number | null {
   return Math.max(1, Math.round(height / 3));
 }
 
-/** Что на этой стороне дома: высотная стена, низкая постройка, дорога или простор. */
+function floorsWord(n: number): string {
+  const mod10 = Math.abs(n) % 10;
+  const mod100 = Math.abs(n) % 100;
+  if (mod10 === 1 && mod100 !== 11) return "этаж";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "этажа";
+  return "этажей";
+}
+
+/** Что на этой стороне дома: высотная стена, низкая постройка, дорога/ж-д или простор. */
 type RadarSide = {
-  kind: "wall" | "low" | "road" | "free";
+  kind: "wall" | "low" | "road" | "rail" | "free";
   meters: number | null;
   floors?: number | null;
+  /** Активная дистанция до шума (дороги или ж/д) для проверки «тихо» (< 100 м). */
+  noiseMeters: number | null;
 };
 
 function radarSide(sector: SyntheticIndices["facade"][number]): RadarSide {
-  const road = sector.noisyOccluded ? null : sector.noisyM;
-  if (road !== null && road < 65) return { kind: "road", meters: road };
+  const noise = activeNoiseM(sector);
+  const noiseMeters = noise;
   const tallM = sector.tallNeighborM;
-  const lowM = sector.lowNeighborM;
-  if (sector.lowOnly && lowM !== null) {
-    return { kind: "low", meters: lowM, floors: floorsOfHeight(sector.lowNeighborHeightM) };
+  // Стена впритык (< 30 м) важнее шума < 65 м.
+  if (tallM !== null && tallM < 30) {
+    return {
+      kind: "wall",
+      meters: tallM,
+      floors: floorsOfHeight(sector.tallNeighborHeightM),
+      noiseMeters,
+    };
   }
-  if (tallM !== null && (lowM === null || tallM <= lowM)) {
-    return { kind: "wall", meters: tallM, floors: floorsOfHeight(sector.tallNeighborHeightM) };
+  if (noise !== null && noise < 65) {
+    return {
+      kind: sector.noisyKind === "rail" ? "rail" : "road",
+      meters: noise,
+      noiseMeters,
+    };
   }
-  if (lowM !== null) {
-    return { kind: "low", meters: lowM, floors: floorsOfHeight(sector.lowNeighborHeightM) };
+  const mainM = sector.neighborM;
+  if (mainM !== null) {
+    const mainH = sector.neighborHeightM;
+    const isLow = mainH !== null && mainH <= 11;
+    return {
+      kind: isLow ? "low" : "wall",
+      meters: mainM,
+      floors: floorsOfHeight(mainH),
+      noiseMeters,
+    };
   }
-  if (tallM !== null) {
-    return { kind: "wall", meters: tallM, floors: floorsOfHeight(sector.tallNeighborHeightM) };
-  }
-  const free = Math.min(sector.neighborM ?? Infinity, road ?? Infinity);
-  return { kind: "free", meters: Number.isFinite(free) ? free : null };
+  return { kind: "free", meters: noise, noiseMeters };
 }
 
 function radarLabel(side: RadarSide): { title: string; hint: string } {
+  const quiet =
+    side.noiseMeters === null || side.noiseMeters >= 100;
+  const openView = quiet && (side.meters ?? 0) >= 15;
   if (side.kind === "wall") {
     const floors = side.floors ? `${side.floors} эт.` : "сосед";
     return {
@@ -198,7 +225,11 @@ function radarLabel(side: RadarSide): { title: string; hint: string } {
     const floors = side.floors ? `${side.floors} эт.` : "1–3 эт.";
     return {
       title: `Низкое здание (${floors}) в ${fmtMeters(side.meters ?? 0)} м`,
-      hint: "(обзор открыт · тихо)",
+      hint: openView
+        ? "(обзор открыт · тихо)"
+        : (side.meters ?? 0) < 15
+          ? "(близко · обзор ограничен)"
+          : "(шум ближе 100 м)",
     };
   }
   if (side.kind === "road") {
@@ -207,12 +238,21 @@ function radarLabel(side: RadarSide): { title: string; hint: string } {
       hint: "шумнее",
     };
   }
+  if (side.kind === "rail") {
+    return {
+      title: `Выходит на ж/д (${fmtMeters(side.meters ?? 0)} м)`,
+      hint: "шумнее",
+    };
+  }
   if (side.meters === null || side.meters > 120) {
-    return { title: "Свободно 120+ м", hint: "(в сторону двора · тихо)" };
+    return {
+      title: "Свободно 120+ м",
+      hint: openView ? "(в сторону двора · тихо)" : "(шум ближе 100 м)",
+    };
   }
   return {
     title: `Свободно ${fmtMeters(side.meters)} м`,
-    hint: "(в сторону двора · тихо)",
+    hint: openView ? "(в сторону двора · тихо)" : "(шум ближе 100 м)",
   };
 }
 
@@ -227,20 +267,32 @@ export function SectorRadarSVG({
   const uid = `radar-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
   const house = footprintPath(footprint, R_C, R_C, 34);
   const best = synthetic.facade.find((sector) => sector.dir === synthetic.bestDir)?.label ?? "—";
-  const critical = synthetic.facade.filter((sector) => sector.status === "CRITICAL").map((s) => s.label);
-  const avoid = critical.length
-    ? critical
-    : synthetic.facade.filter((sector) => sector.dir === synthetic.worstDir).map((s) => s.label);
+  const critical = synthetic.facade.filter((sector) => sector.status === "CRITICAL");
+  const wallCritical = critical
+    .filter((sector) => sector.tallNeighborM !== null && sector.tallNeighborM < 30)
+    .map((sector) => sector.label);
+  const softWorst =
+    critical.length === 0
+      ? synthetic.facade.find((sector) => sector.status === "WARNING") ?? null
+      : null;
   const roadSides = synthetic.facade
     .filter((sector) => {
-      const road = sector.noisyOccluded ? null : sector.noisyM;
-      return road !== null && road < 65;
+      const noise = activeNoiseM(sector);
+      return sector.noisyKind === "road" && noise !== null && noise < 65;
+    })
+    .map((sector) => sector.label.toUpperCase());
+  const railSides = synthetic.facade
+    .filter((sector) => {
+      const noise = activeNoiseM(sector);
+      return sector.noisyKind === "rail" && noise !== null && noise < 65;
     })
     .map((sector) => sector.label.toUpperCase());
   const quietSides = synthetic.facade
     .filter((sector) => {
-      const road = sector.noisyOccluded ? null : sector.noisyM;
-      return !(road !== null && road < 65) && sector.status !== "CRITICAL";
+      const noise = activeNoiseM(sector);
+      const neighborClose = sector.neighborM !== null && sector.neighborM < 15;
+      const roadClose = noise !== null && noise < 100;
+      return !neighborClose && !roadClose && sector.status !== "CRITICAL";
     })
     .map((sector) => sector.label.toUpperCase());
   const cards = synthetic.facade.map((sector) => ({
@@ -253,7 +305,7 @@ export function SectorRadarSVG({
       <svg
         viewBox={`0 0 ${RADAR} ${RADAR}`}
         role="img"
-        aria-label={`Куда выходят окна: свет и простор — ${best}; тихая сторона во двор — ${quietSides.join(", ") || "нет"}; на дорогу — ${roadSides.join(", ") || "нет"}`}
+        aria-label={`Куда выходят окна: свет и простор — ${best}; тихая сторона во двор — ${quietSides.join(", ") || "нет"}; на дорогу — ${roadSides.join(", ") || "нет"}; к ж/д — ${railSides.join(", ") || "нет"}`}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
@@ -455,10 +507,16 @@ export function SectorRadarSVG({
       >
         <div>
           Свет и простор: <b>{best.toUpperCase()}</b>
-          {avoid.length > 0 && (
+          {wallCritical.length > 0 && (
             <span style={{ color: RED }}>
               {" "}
-              · стена впритык: <b>{avoid.join(", ").toUpperCase()}</b>
+              · стена впритык: <b>{wallCritical.join(", ").toUpperCase()}</b>
+            </span>
+          )}
+          {softWorst && (
+            <span style={{ color: MUTE }}>
+              {" "}
+              · меньше солнца: <b>{softWorst.label.toUpperCase()}</b>
             </span>
           )}
         </div>
@@ -468,6 +526,12 @@ export function SectorRadarSVG({
             <span style={{ color: RED }}>
               {" "}
               · На дорогу: <b>{roadSides.join(", ")}</b>
+            </span>
+          )}
+          {railSides.length > 0 && (
+            <span style={{ color: RED }}>
+              {" "}
+              · К ж/д: <b>{railSides.join(", ")}</b>
             </span>
           )}
         </div>
@@ -540,20 +604,36 @@ export function SolarCrossSectionSVG({
   const nearest = [...synthetic.facade]
     .filter((sector) => sector.neighborM !== null)
     .sort((a, b) => (a.neighborM ?? 0) - (b.neighborM ?? 0))[0] ?? null;
-  const context = shadowSector ?? nearest;
-  const dist =
-    (context?.tallNeighborM ?? context?.neighborM) ?? solar.minWallDistM ?? 0;
+  // Тень даёт сосед с максимальным H − d·tan(19°), а не обязательно главный
+  // сосед по atan2(H, d) (низкий дом впритык может быть ближе, но ниже).
+  const shadowCaster = (() => {
+    if (!shadowSector) return null;
+    const candidates: { m: number; h: number }[] = [];
+    if (shadowSector.tallNeighborM !== null && shadowSector.tallNeighborHeightM !== null) {
+      candidates.push({ m: shadowSector.tallNeighborM, h: shadowSector.tallNeighborHeightM });
+    }
+    if (shadowSector.lowNeighborM !== null && shadowSector.lowNeighborHeightM !== null) {
+      candidates.push({ m: shadowSector.lowNeighborM, h: shadowSector.lowNeighborHeightM });
+    }
+    if (!candidates.length) {
+      return shadowSector.neighborM !== null && shadowSector.neighborHeightM !== null
+        ? { m: shadowSector.neighborM, h: shadowSector.neighborHeightM }
+        : null;
+    }
+    return candidates.sort(
+      (a, b) => b.h - b.m * SUN_TAN - (a.h - a.m * SUN_TAN),
+    )[0];
+  })();
+  const context = shadowCaster
+    ? { neighborM: shadowCaster.m, neighborHeightM: shadowCaster.h }
+    : nearest;
+  const dist = context?.neighborM ?? solar.minWallDistM ?? 0;
   const neighborH =
-    (context?.tallNeighborHeightM ?? context?.neighborHeightM) ??
+    context?.neighborHeightM ??
     (solar.shadowM > 0 ? solar.shadowM + dist * SUN_TAN : 0);
-  // Не зажимаем этаж пользователя в «3 эт. из 3»: высота OSM может быть
-  // стилобатом, поэтому минимум 16 этажей (как в FloorStepper).
   const floors = Math.max(
     1,
-    Math.round(solar.floors),
-    Math.round(solar.buildingFloors),
-    targetFloor !== null && Number.isFinite(targetFloor) ? Math.round(targetFloor) : 0,
-    16,
+    Math.round(solar.buildingFloors || solar.floors),
   );
   const towerH = Math.max(12, solar.heightM);
   const maxH = Math.max(towerH, neighborH, solar.shadowM + 4, 18);
@@ -581,7 +661,7 @@ export function SolarCrossSectionSVG({
     threshold === null
       ? "Солнце на любом этаже"
       : impossible
-        ? "Тень на всех этажах"
+        ? "В тени на всех этажах"
         : `Солнце с ${threshold}-го этажа`;
   const target =
     targetFloor !== null && Number.isFinite(targetFloor)
@@ -593,7 +673,7 @@ export function SolarCrossSectionSVG({
   const targetVerdict =
     target === null
       ? ""
-      : `Ваш ${target} этаж — ${targetLit ? "на солнце" : "в тени"}`;
+      : `Ваш этаж ${target} — ${targetLit ? "на солнце" : "в тени"}`;
   const shadowFrom = threshold === null ? null : 1;
   const shadowTo = threshold === null ? null : Math.min(threshold - 1, floors);
   const shadowRange =
@@ -601,7 +681,7 @@ export function SolarCrossSectionSVG({
       ? null
       : shadowTo === 1
         ? "1 этаж"
-        : `1–${shadowTo} этаж`;
+        : `1–${shadowTo} ${floorsWord(shadowTo)}`;
   const gapCenter = (towerRight + neighborX) / 2;
   const blockingLabel = blockingDir ? `с ${DIR_FROM[blockingDir]}` : "";
   const blockingTime =
@@ -616,16 +696,20 @@ export function SolarCrossSectionSVG({
   const summary =
     blockingDir === null || threshold === null
       ? "Солнце на все стороны с 1 этажа"
-      : openUpper.length > 0
-        ? `На ${openUpper.join(" и ")} солнце с 1 этажа · На ${DIR_UPPER[blockingDir]} — с ${threshold} этажа`
-        : `Тень на все стороны до ${shadowTo ?? 1} этажа`;
+      : impossible
+        ? openUpper.length > 0
+          ? `На ${openUpper.join(" и ")} солнце с 1 этажа · На ${DIR_UPPER[blockingDir]} — в тени на всех этажах`
+          : "В тени на всех этажах"
+        : openUpper.length > 0
+          ? `На ${openUpper.join(" и ")} солнце с 1 этажа · На ${DIR_UPPER[blockingDir]} — с ${threshold}-го этажа`
+          : `Тень на все стороны до ${shadowTo ?? 1} этажа`;
   const neighborName = blockingDir ? `Дом ${blockingLabel}` : "Соседний дом";
 
   return (
     <svg
       viewBox="0 0 320 248"
       role="img"
-      aria-label={`На каких этажах будет солнце: в доме ${floors} этажей, соседний дом в ${Math.round(dist)} метрах, ${callout}${blockingDir ? `, тень ${blockingLabel} ${blockingTime}` : ""}${target !== null ? `, ${targetVerdict}` : ""}`}
+      aria-label={`На каких этажах будет солнце: в доме ${floors} ${floorsWord(floors)}, соседний дом в ${Math.round(dist)} метрах, ${callout}${blockingDir ? `, тень ${blockingLabel} ${blockingTime}` : ""}${target !== null ? `, ${targetVerdict}` : ""}`}
       className="mx-auto block h-auto w-full max-w-[360px]"
     >
       <defs>
@@ -790,7 +874,7 @@ export function SolarCrossSectionSVG({
             strokeWidth={2}
             paintOrder="stroke"
           >
-            ({threshold === null ? "любой этаж" : `с ${threshold} этажа`})
+            ({threshold === null ? "любой этаж" : `с ${threshold}-го этажа`})
           </text>
         </g>
       )}
@@ -946,7 +1030,7 @@ export function SolarCrossSectionSVG({
         {callout}
       </text>
       <text x={6} y={28} fontSize={6.6} fontFamily={MONO} fill={MUTE}>
-        {`Москва · солнце 19° · в доме ${floors} этажей`}
+        {`Москва · солнце 19° · в доме ${floors} ${floorsWord(floors)}`}
       </text>
 
       <rect
@@ -1182,7 +1266,9 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
       <svg
         viewBox={`0 0 ${PLAN} ${PLAN}`}
         role="img"
-        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и полигонов строек, ${constructionZones} строек, ${site.crashes.length} наездов на пешеходов; улица на сторонах: ${site.roadSides.join(", ") || "нет"}`}
+        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и полигонов строек, ${constructionZones} строек, ${
+          site.crashesAvailable ? `${site.crashes.length} наездов на пешеходов` : "слой ДТП не загружен"
+        }; улица на сторонах: ${site.roadSides.map((dir) => DIR_SHORT[dir]).join(", ") || "нет"}`}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
@@ -1495,7 +1581,10 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
         </div>
         <div className="mt-1.5" style={{ fontFamily: MONO, color: MUTE }}>
           Соседних домов: {footprints.length} · ближе 30 м: {close} · улица:{" "}
-          {site.roadSides.length ? site.roadSides.join(", ") : "рядом нет"} · строек: {constructionZones}
+          {site.roadSides.length
+            ? site.roadSides.map((dir) => DIR_SHORT[dir]).join(", ")
+            : "рядом нет"}{" "}
+          · строек: {constructionZones}
         </div>
       </div>
     </div>
@@ -1700,9 +1789,9 @@ export function VsTugOfWarSVG({ rows }: { rows: TugRow[] }) {
                 </span>
               )}
             </div>
-            <div className="mt-1 grid grid-cols-[54px_minmax(0,1fr)_54px] items-center gap-2">
+            <div className="mt-1 grid grid-cols-[minmax(0,84px)_minmax(0,1fr)_minmax(0,84px)] items-center gap-2">
               <span
-                className="truncate text-right text-[13px] font-semibold leading-none md:text-[14px]"
+                className="whitespace-nowrap text-right text-[12px] font-semibold leading-none md:text-[14px]"
                 style={{ fontFamily: MONO, color: row.favor === "A" ? INK : MUTE }}
               >
                 {row.aMain}
@@ -1736,7 +1825,7 @@ export function VsTugOfWarSVG({ rows }: { rows: TugRow[] }) {
                 <line x1={120} y1={0} x2={120} y2={16} stroke={INK} strokeWidth={1.4} />
               </svg>
               <span
-                className="truncate text-[13px] font-semibold leading-none md:text-[14px]"
+                className="whitespace-nowrap text-[12px] font-semibold leading-none md:text-[14px]"
                 style={{ fontFamily: MONO, color: row.favor === "B" ? INK : MUTE }}
               >
                 {row.bMain}

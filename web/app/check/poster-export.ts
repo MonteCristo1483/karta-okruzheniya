@@ -48,6 +48,14 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function floorsWord(n: number): string {
+  const mod10 = Math.abs(n) % 10;
+  const mod100 = Math.abs(n) % 100;
+  if (mod10 === 1 && mod100 !== 11) return "этаж";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "этажа";
+  return "этажей";
+}
+
 function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
   const rr = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -352,7 +360,13 @@ function drawFloors(
   setFont(ctx, 700, 13, MONO);
   ctx.fillStyle = ACID;
   ctx.textAlign = "left";
-  ctx.fillText(`ЭТАЖ ≥ ${boundaryFloor}`, towerRight + 10, boundaryY - 7);
+  ctx.fillText(
+    recommended !== null && recommended > floors
+      ? "ТЕНЬ НА ВСЕХ ЭТ."
+      : `ЭТАЖ ≥ ${boundaryFloor}`,
+    towerRight + 10,
+    boundaryY - 7,
+  );
 
   if (boundaryFloor > 1) {
     setFont(ctx, 500, 10, MONO);
@@ -450,6 +464,13 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
   const bestSector = facade.find((item) => item.dir === bestDir);
   const minWall = solar?.minWallDistM ?? null;
   const recommended = solar?.recommendedFloor ?? null;
+  const solarFloors = solar?.buildingFloors ?? 0;
+  const sunLine =
+    recommended === null
+      ? "СОЛНЦЕ: ЛЮБОЙ ЭТАЖ"
+      : recommended > solarFloors
+        ? "СОЛНЦЕ: ТЕНЬ НА ВСЕХ ЭТ."
+        : `СОЛНЦЕ: ЭТАЖ ≥ ${recommended}`;
 
   const tileW = 468;
   const leftX = M;
@@ -467,7 +488,7 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
     "01 // ОКНА-В-ОКНА И СОЛНЦЕ",
     minWall === null ? "—" : `${Math.round(minWall)} М`,
     [
-      `СОЛНЦЕ: ЭТАЖ ≥ ${recommended ?? 1}`,
+      sunLine,
       `ОКНА: ${dirLabel(facade, bestDir)} · ${adviceLabel(bestSector?.advice)}`,
       minWall === null ? "СТЕНА СОСЕДА НЕ ОПРЕДЕЛЕНА" : "МИН. ДИСТАНЦИЯ ДО СТЕНЫ СОСЕДА",
     ],
@@ -492,7 +513,12 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
   );
 
   const safety = synthetic?.safety ?? null;
-  const crashes = safety?.crashes250m ?? null;
+  const safetyAvailable = safety?.available === true;
+  const crashes = safetyAvailable ? safety.crashes250m : null;
+  const schoolCrashes =
+    safetyAvailable && safety.schoolRouteAvailable ? safety.schoolRouteCrashes : null;
+  const transportCrashes =
+    safetyAvailable && safety.transportRouteAvailable ? safety.transportRouteCrashes : null;
   drawTile(
     ctx,
     leftX,
@@ -500,10 +526,10 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
     tileW,
     tileH,
     "03 // БЕЗОПАСНОСТЬ И СТРОЙКИ",
-    crashes === null ? "—" : `${crashes} ДТП`,
+    crashes === null ? "НЕТ ДАННЫХ · ДТП" : `${crashes} ДТП`,
     [
-      `ТЯЖЁЛЫХ: ${safety?.severe250m ?? "—"} · ШКОЛА ${safety?.schoolRouteCrashes ?? "—"}`,
-      `ПУТЬ К ТРАНСПОРТУ: ${safety?.transportRouteCrashes ?? "—"}`,
+      `ТЯЖЁЛЫХ: ${safetyAvailable ? safety.severe250m : "—"} · ШКОЛА ${schoolCrashes ?? "—"}`,
+      `ПУТЬ К ТРАНСПОРТУ: ${transportCrashes ?? "—"}`,
       `СТРОЙКИ 350 М: ${safety?.constructionCount350m ?? "—"}`,
     ],
     crashes !== null && crashes > 0 ? RED : ACID,
@@ -628,7 +654,7 @@ function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
   const meta = [
     dossier.districtName.toUpperCase(),
     building.year ?? "ГОД НЕ УКАЗАН",
-    floors ? `${floors} ЭТАЖЕЙ` : null,
+    floors ? `${floors} ${floorsWord(floors).toUpperCase()}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

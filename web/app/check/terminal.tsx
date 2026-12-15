@@ -58,10 +58,21 @@ import {
 } from "./graphics";
 import type { PresetGlyphKind, RiskGlyphKind } from "./graphics";
 import { exportDossierPosterPNG } from "./poster-export";
+import {
+  deleteParamIgnoreCase,
+  getParamIgnoreCase,
+  parseCompareParam,
+  parseHouseId,
+  walkTimes,
+  walkTimesLabel,
+  walkTimesNumber,
+} from "./terminal-helpers";
+import { activeNoiseM } from "./synthetic";
 import type {
   FacadeDir,
   FacadeSector,
   FacadeStatus,
+  NoiseKind,
   SyntheticIndices,
 } from "./synthetic";
 
@@ -86,13 +97,32 @@ const PRO_ACCESS_CODES = ["MARATHON", "PRO2026", "CONSILI"];
 function writeHouseParam(id: number) {
   try {
     const url = new URL(window.location.href);
-    url.searchParams.delete("building");
-    url.searchParams.delete("view");
+    for (const key of ["building", "view", "cmp", "b"]) {
+      deleteParamIgnoreCase(url.searchParams, key);
+    }
     url.searchParams.set("b", String(id));
     window.history.replaceState(null, "", url.toString());
   } catch {
     // history недоступен — ссылка просто останется прежней
   }
+}
+
+// Сравнение двух домов в адресной строке: ?cmp=<A>,<B>.
+function writeCompareParam(aId: number, bId: number) {
+  try {
+    const url = new URL(window.location.href);
+    for (const key of ["building", "view", "b", "cmp"]) {
+      deleteParamIgnoreCase(url.searchParams, key);
+    }
+    url.searchParams.set("cmp", `${aId},${bId}`);
+    window.history.replaceState(null, "", url.toString());
+  } catch {
+    // history недоступен — ссылка просто останется прежней
+  }
+}
+
+function pairKeyIds(aId: number, bId: number): string {
+  return `${Math.min(aId, bId)}:${Math.max(aId, bId)}`;
 }
 
 const MONO = "var(--font-mono-src, 'IBM Plex Mono', ui-monospace, monospace)";
@@ -194,6 +224,10 @@ function plural(n: number, one: string, few: string, many: string): string {
   if (mod10 === 1 && mod100 !== 11) return one;
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
   return many;
+}
+
+function floorsWord(n: number): string {
+  return plural(n, "этаж", "этажа", "этажей");
 }
 
 function factorTone(factor: { good: boolean; level: string | null }): string {
@@ -385,6 +419,7 @@ function PresetVisualCards({
 }
 
 const RISK_GLYPH: Record<string, RiskGlyphKind> = {
+  quiet: "transport",
   transport: "transport",
   density: "density",
   green: "green",
@@ -686,18 +721,22 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {synthetic.facade.map((sector) => {
           const noisy = sector.noisyM;
-          const roadActive = noisy !== null && !sector.noisyOccluded;
-          const nearestM =
-            sector.lowOnly && sector.lowNeighborM !== null
-              ? sector.lowNeighborM
-              : sector.tallNeighborM ?? sector.neighborM;
-          const tallFloors = floorsOfHeight(sector.tallNeighborHeightM);
-          const lowFloors = floorsOfHeight(sector.lowNeighborHeightM);
-          const roadClose = roadActive && (noisy ?? 999) < 65;
-          const hasRoadClose = (sector: FacadeSector): boolean => {
-            const road = sector.noisyOccluded ? null : sector.noisyM;
-            return road !== null && road < 65;
-          };
+          const activeNoise = activeNoiseM(sector);
+          const noiseWord = sector.noisyKind === "rail" ? "Ж/д" : "Дорога";
+          // Стена впритык (< 30 м) важнее шума; главный сосед — по max atan2(H, d).
+          const shownNeighbor =
+            sector.tallNeighborM !== null && sector.tallNeighborM < 30
+              ? { m: sector.tallNeighborM, h: sector.tallNeighborHeightM }
+              : sector.neighborM !== null
+                ? { m: sector.neighborM, h: sector.neighborHeightM }
+                : null;
+          const nearestM = shownNeighbor?.m ?? null;
+          const shownFloors = floorsOfHeight(shownNeighbor?.h ?? null);
+          const shownIsLow = shownNeighbor?.h !== null && (shownNeighbor?.h ?? 999) <= 11;
+          const openView =
+            (shownNeighbor?.m ?? Infinity) >= 15 &&
+            (activeNoise === null || activeNoise >= 100);
+          const roadClose = activeNoise !== null && activeNoise < 65;
           return (
             <div
               key={sector.dir}
@@ -722,20 +761,22 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
                 {fmtMeters(nearestM)}
               </div>
               <div className="mt-1 text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
-                {sector.lowOnly && sector.lowNeighborM !== null
-                  ? `низкое здание (${lowFloors ?? "1–3"} эт.) · обзор открыт`
-                  : sector.tallNeighborM !== null
-                    ? `дом ${tallFloors ?? "?"} эт. · высота ${Math.round(sector.tallNeighborHeightM ?? 0)} м`
-                    : "свободная сторона"}
+                {shownNeighbor
+                  ? shownIsLow
+                    ? `низкое здание (${shownFloors ?? "1–3"} эт.)${openView ? " · обзор открыт" : ""}`
+                    : `дом ${shownFloors ?? "?"} эт. · высота ${Math.round(shownNeighbor.h ?? 0)} м`
+                  : "свободная сторона"}
               </div>
               <div className="mt-2 text-[10px] leading-snug" style={{ color: roadClose ? RED : SOFT_INK }}>
                 {noisy === null
-                  ? "Больших дорог рядом нет · в сторону двора"
+                  ? shownNeighbor && shownNeighbor.m < 15
+                    ? "Больших дорог и ж/д рядом нет · сосед близко"
+                    : "Больших дорог и ж/д рядом нет · в сторону двора"
                   : sector.noisyOccluded
-                    ? `Дорога в ${Math.round(noisy)} м, но за соседним домом — почти не слышно`
+                    ? `${noiseWord} в ${Math.round(noisy)} м, но за соседним домом — почти не слышно`
                     : roadClose
-                      ? `Выходит на дорогу (${Math.round(noisy)} м) · шумнее`
-                      : `Дорога в ${Math.round(noisy)} м · слышно у окон`}
+                      ? `Выходит на ${sector.noisyKind === "rail" ? "ж/д" : "дорогу"} (${Math.round(noisy)} м) · шумнее`
+                      : `${noiseWord} в ${Math.round(noisy)} м · слышно у окон`}
               </div>
               <div
                 className="mt-2 text-[9px] font-semibold uppercase tracking-[0.06em]"
@@ -759,39 +800,72 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
           <b>
             {synthetic.facade
               .filter((sector) => {
-                const road = sector.noisyOccluded ? null : sector.noisyM;
-                return !(road !== null && road < 65) && sector.status !== "CRITICAL";
+                const road = activeNoiseM(sector);
+                const neighborClose = sector.neighborM !== null && sector.neighborM < 15;
+                const roadClose = road !== null && road < 100;
+                return (
+                  !neighborClose &&
+                  !roadClose &&
+                  !(road !== null && road < 65) &&
+                  sector.status !== "CRITICAL"
+                );
               })
               .map((sector) => sector.label)
               .join(", ") || "—"}
           </b>
         </span>
-        {synthetic.facade.some((sector) => {
-          const road = sector.noisyOccluded ? null : sector.noisyM;
-          return road !== null && road < 65;
-        }) && (
+        {synthetic.facade.some(
+          (sector) => sector.noisyKind === "road" && (activeNoiseM(sector) ?? Infinity) < 65,
+        ) && (
           <span style={{ color: RED }}>
             НА ДОРОГУ:{" "}
             <b>
               {synthetic.facade
-                .filter((sector) => {
-                  const road = sector.noisyOccluded ? null : sector.noisyM;
-                  return road !== null && road < 65;
-                })
+                .filter(
+                  (sector) =>
+                    sector.noisyKind === "road" && (activeNoiseM(sector) ?? Infinity) < 65,
+                )
+                .map((sector) => sector.label)
+                .join(", ")}
+            </b>
+          </span>
+        )}
+        {synthetic.facade.some(
+          (sector) => sector.noisyKind === "rail" && (activeNoiseM(sector) ?? Infinity) < 65,
+        ) && (
+          <span style={{ color: RED }}>
+            К Ж/Д:{" "}
+            <b>
+              {synthetic.facade
+                .filter(
+                  (sector) =>
+                    sector.noisyKind === "rail" && (activeNoiseM(sector) ?? Infinity) < 65,
+                )
                 .map((sector) => sector.label)
                 .join(", ")}
             </b>
           </span>
         )}
         {worst &&
-          !synthetic.facade.some((sector) => {
-            const road = sector.noisyOccluded ? null : sector.noisyM;
-            return road !== null && road < 65 && sector.dir === worst.dir;
-          }) && (
+          worst.status === "CRITICAL" &&
+          !synthetic.facade.some(
+            (sector) =>
+              (activeNoiseM(sector) ?? Infinity) < 65 && sector.dir === worst.dir,
+          ) && (
             <span style={{ color: RED }}>
               НЕ БРАТЬ: <b>{worst.label}</b>
             </span>
           )}
+        {!worst &&
+          (() => {
+            const soft = synthetic.facade.find((sector) => sector.status === "WARNING");
+            if (!soft) return null;
+            return (
+              <span style={{ color: MUTE }}>
+                МЕНЬШЕ СОЛНЦА: <b>{soft.label}</b>
+              </span>
+            );
+          })()}
       </div>
     </SyntheticCard>
   );
@@ -803,6 +877,8 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const blockingLabel = blockingDir
     ? synthetic.facade.find((sector) => sector.dir === blockingDir)?.label ?? null
     : null;
+  const floors = solar.buildingFloors;
+  const impossible = solar.recommendedFloor !== null && solar.recommendedFloor > floors;
   const openLabels = solar.openSunSectors
     .map((dir) => synthetic.facade.find((sector) => sector.dir === dir)?.label ?? null)
     .filter((label): label is string => label !== null);
@@ -810,16 +886,26 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
     <SyntheticCard index="02" title="Солнце и этажи" note="МОСКВА · СОЛНЦЕ 19°">
       <div className="flex items-end gap-2">
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY }}>
-          {solar.recommendedFloor === null ? "любой" : `с ${solar.recommendedFloor}-го`}
+          {solar.recommendedFloor === null
+            ? "любой"
+            : impossible
+              ? "тень"
+              : `с ${solar.recommendedFloor}-го`}
         </span>
         <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-          {solar.recommendedFloor === null ? "этаж — тени нет" : "этажа и выше"}
+          {solar.recommendedFloor === null
+            ? "этаж — тени нет"
+            : impossible
+              ? "на всех этажах"
+              : "этажа и выше"}
         </span>
       </div>
       <p className="mt-2 text-[12px] leading-snug" style={{ color: SOFT_INK }}>
         {solar.recommendedFloor === null
           ? "Высотные соседние дома не закрывают солнце: берите любой этаж."
-          : `С ${solar.recommendedFloor}-го этажа и выше дом выходит из тени соседей. Тень${blockingLabel ? ` с ${DIR_FROM[blockingLabel] ?? "юга"}` : ""} поднимается до ${solar.shadowM} м.`}
+          : impossible
+            ? `Прямое солнце перекрыто на всех этажах: тень${blockingLabel ? ` с ${DIR_FROM[blockingLabel] ?? "юга"}` : ""} поднимается выше крыши (до ${solar.shadowM} м).`
+            : `С ${solar.recommendedFloor}-го этажа и выше дом выходит из тени соседей. Тень${blockingLabel ? ` с ${DIR_FROM[blockingLabel] ?? "юга"}` : ""} поднимается до ${solar.shadowM} м.`}
       </p>
       {openLabels.length > 0 && (
         <p className="mt-1.5 text-[10px] leading-snug" style={{ color: MUTE }}>
@@ -840,7 +926,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
             В ДОМЕ
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
-            {solar.floors} эт · {Math.round(solar.heightM)} м
+            {floors} эт · {Math.round(solar.heightM)} м
           </div>
         </div>
         <div>
@@ -999,9 +1085,20 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
 
 function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const safety = synthetic.safety;
-  const routeCrashes = safety.schoolRouteCrashes + safety.transportRouteCrashes;
+  const available = safety.available;
+  const routeCrashes = safety.routeCrashes;
   const years = safety.years ? `${safety.years[0]}–${safety.years[1]}` : "—";
-  const tone = safety.crashes250m === 0 ? "#3E6B00" : safety.crashes250m >= 5 ? RED : INK;
+  const tone = !available
+    ? MUTE
+    : safety.crashes250m === 0
+      ? "#3E6B00"
+      : safety.crashes250m >= 5
+        ? RED
+        : INK;
+  const schoolValue =
+    available && safety.schoolRouteAvailable ? safety.schoolRouteCrashes : "—";
+  const transportValue =
+    available && safety.transportRouteAvailable ? safety.transportRouteCrashes : "—";
   return (
     <SyntheticCard
       index="06"
@@ -1011,7 +1108,7 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
     >
       <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
-          {safety.crashes250m}
+          {available ? safety.crashes250m : "—"}
         </span>
         <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
           наездов на пешеходов в 250 м
@@ -1020,11 +1117,17 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
           className="ml-auto px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
           style={{
             fontFamily: MONO,
-            background: safety.crashes250m === 0 ? ACID : tone === RED ? RED : INK,
-            color: safety.crashes250m === 0 ? INK : PAPER,
+            background: !available ? "#D8D5CC" : safety.crashes250m === 0 ? ACID : tone === RED ? RED : INK,
+            color: !available || safety.crashes250m === 0 ? INK : PAPER,
           }}
         >
-          {safety.crashes250m === 0 ? "чисто" : safety.crashes250m >= 5 ? "зона риска" : "наблюдение"}
+          {!available
+            ? "нет данных"
+            : safety.crashes250m === 0
+              ? "чисто"
+              : safety.crashes250m >= 5
+                ? "зона риска"
+                : "наблюдение"}
         </span>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
@@ -1032,8 +1135,8 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
           <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
             ТЯЖЁЛЫХ И ПОГИБШИХ
           </div>
-          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: safety.severe250m ? RED : INK }}>
-            {safety.severe250m}
+          <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: available && safety.severe250m ? RED : INK }}>
+            {available ? safety.severe250m : "—"}
           </div>
         </div>
         <div>
@@ -1041,7 +1144,7 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
             НА ПУТИ К ШКОЛЕ
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
-            {safety.schoolRouteCrashes}
+            {schoolValue}
           </div>
         </div>
         <div>
@@ -1049,7 +1152,7 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
             НА ПУТИ К МЕТРО
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
-            {safety.transportRouteCrashes}
+            {transportValue}
           </div>
         </div>
         <div>
@@ -1062,9 +1165,11 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
         </div>
       </div>
       <p className="mt-2.5 text-[11px] leading-snug" style={{ color: SOFT_INK }}>
-        Наезды на пешеходов по данным ГИБДД (dtp-stat.ru): {safety.total.toLocaleString("ru-RU")} мест за{" "}
-        {years}, {routeCrashes} из них — на пешем пути к школе или метро в 40 м от маршрута.
-        Места в радиусе 140 м отмечены на карте двора.
+        {!available
+          ? "Слой ДТП ГИБДД не загрузился — нули не подставляем, проверьте безопасность маршрута лично."
+          : safety.schoolRouteAvailable || safety.transportRouteAvailable
+            ? `Наезды на пешеходов по данным ГИБДД (dtp-stat.ru): ${safety.total.toLocaleString("ru-RU")} мест за ${years}, ${routeCrashes} из них — на пешем пути к школе или метро в 40 м от маршрута. Места в радиусе 140 м отмечены на карте двора.`
+            : `Наезды на пешеходов по данным ГИБДД (dtp-stat.ru): ${safety.total.toLocaleString("ru-RU")} мест за ${years}. Пешие маршруты к школе и метро не рассчитаны, поэтому путь не проверен.`}
       </p>
     </SyntheticCard>
   );
@@ -1072,19 +1177,22 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
 
 // --- Практические ответы героя ---------------------------------------------
 
-function loudestDetour(synthetic: SyntheticIndices | null) {
-  const rows = synthetic?.detour.rows ?? [];
-  if (rows.length === 0) return null;
-  return [...rows].sort((x, y) => y.ratio - x.ratio)[0];
+type NearestNoise = { m: number; kind: NoiseKind };
+
+function nearestNoise(synthetic: SyntheticIndices | null): NearestNoise | null {
+  if (!synthetic) return null;
+  let best: NearestNoise | null = null;
+  for (const sector of synthetic.facade) {
+    const m = activeNoiseM(sector);
+    if (m !== null && (best === null || m < best.m)) {
+      best = { m, kind: sector.noisyKind ?? "road" };
+    }
+  }
+  return best;
 }
 
 function nearestNoisy(synthetic: SyntheticIndices | null): number | null {
-  if (!synthetic) return null;
-  let min: number | null = null;
-  for (const sector of synthetic.facade) {
-    if (sector.noisyM !== null && (min === null || sector.noisyM < min)) min = sector.noisyM;
-  }
-  return min;
+  return nearestNoise(synthetic)?.m ?? null;
 }
 
 function humanTag(tag: NormTag): string {
@@ -1102,33 +1210,32 @@ function HeroPassport({
   targetFloor: number | null;
   onFloorChange: (floor: number | null) => void;
 }) {
+  const building = dossier.building;
+  const silhouette = silhouetteOf(building);
+  const chip = scoreChipStyle(building.index);
+  const synthetic = dossier.synthetic;
+  const solar = synthetic?.solar ?? null;
+  const percentile = dossier.overallPercentile;
+  // Единая честная этажность: solar.buildingFloors (round(height / 3),
+  // 12 эт. / 36 м только при отсутствии высоты), без искусственного минимума 16.
+  const stepperFloors = Math.max(1, solar?.buildingFloors ?? silhouette.floors);
+  const effectiveTargetFloor =
+    targetFloor === null
+      ? null
+      : Math.max(1, Math.min(stepperFloors, Math.round(targetFloor)));
   const [posterBusy, setPosterBusy] = useState(false);
   const [posterError, setPosterError] = useState<string | null>(null);
   const downloadPoster = useCallback(async () => {
     setPosterBusy(true);
     setPosterError(null);
     try {
-      await exportDossierPosterPNG(dossier, targetFloor);
+      await exportDossierPosterPNG(dossier, effectiveTargetFloor);
     } catch (err: unknown) {
       setPosterError(err instanceof Error ? err.message : "Не удалось собрать PNG-досье");
     } finally {
       setPosterBusy(false);
     }
-  }, [dossier, targetFloor]);
-
-  const building = dossier.building;
-  const silhouette = silhouetteOf(building);
-  const chip = scoreChipStyle(building.index);
-  const synthetic = dossier.synthetic;
-  const percentile = dossier.overallPercentile;
-  // Степпер не должен упираться в «3 эт. из 3», когда OSM даёт высоту
-  // стилобата (9 м), — держим минимум 16 этажей и выбранный этаж.
-  const stepperFloors = Math.max(
-    silhouette.floors,
-    synthetic?.solar.buildingFloors ?? 0,
-    targetFloor ?? 0,
-    16,
-  );
+  }, [dossier, effectiveTargetFloor]);
 
   const instruments = synthetic ? (
     <div className="grid gap-3 md:grid-cols-2">
@@ -1147,12 +1254,12 @@ function HeroPassport({
         <div className="mb-2">
           <FloorStepper
             floors={stepperFloors}
-            value={targetFloor}
+            value={effectiveTargetFloor}
             onChange={onFloorChange}
             compact
           />
         </div>
-        <SolarCrossSectionSVG synthetic={synthetic} targetFloor={targetFloor} />
+        <SolarCrossSectionSVG synthetic={synthetic} targetFloor={effectiveTargetFloor} />
       </GraphicCard>
       <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="СЕВЕР СВЕРХУ">
         <SitePlanSVG site={synthetic.site} />
@@ -1194,8 +1301,15 @@ function HeroPassport({
             </h1>
             <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
               {dossier.districtName} ·{" "}
-              {building.year ? `${building.year} год` : "год постройки не указан"} · {silhouette.floors} этажей ·{" "}
-              {silhouette.heightSource === "data" ? `${Math.round(silhouette.meters)} м` : "высота — оценка"}
+              {building.year ? `${building.year} год` : "год постройки не указан"} ·{" "}
+              {stepperFloors} {floorsWord(stepperFloors)} ·{" "}
+              {solar
+                ? typeof building.height === "number" && building.height >= 3
+                  ? `${Math.round(solar.heightM)} м`
+                  : "высота — оценка"
+                : silhouette.heightSource === "data"
+                  ? `${Math.round(silhouette.meters)} м`
+                  : "высота — оценка"}
             </div>
             <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-4">
               <div className="min-w-0">
@@ -1227,9 +1341,15 @@ function HeroPassport({
               <div className="mx-auto w-full max-w-[200px] sm:max-w-[220px] md:ml-auto md:mr-0">
                 <BuildingPortrait
                   id={building.id}
-                  floors={silhouette.floors}
-                  meters={silhouette.meters}
-                  heightSource={silhouette.heightSource}
+                  floors={stepperFloors}
+                  meters={solar ? solar.heightM : silhouette.meters}
+                  heightSource={
+                    solar
+                      ? typeof building.height === "number" && building.height >= 3
+                        ? "data"
+                        : "fallback"
+                      : silhouette.heightSource
+                  }
                   year={building.year}
                   address={building.address}
                   footprint={building.footprint ?? null}
@@ -1322,7 +1442,7 @@ function lightConclusion(synthetic: SyntheticIndices | null): string {
         ? "дневная"
         : "вечерняя";
   const freeSides = synthetic.facade.filter((sector) => {
-    const road = sector.noisyOccluded ? null : sector.noisyM;
+    const road = activeNoiseM(sector);
     return (
       sector.status === "OPTIMAL" &&
       !(sector.tallNeighborM !== null && sector.tallNeighborM < 35) &&
@@ -1344,17 +1464,28 @@ function lightConclusion(synthetic: SyntheticIndices | null): string {
   const tight = synthetic.facade.filter(
     (sector) => sector.tallNeighborM !== null && sector.tallNeighborM < 30,
   );
-  const noisy = synthetic.facade.filter(
-    (sector) => sector.noisyM !== null && !sector.noisyOccluded && sector.noisyM < 80,
-  );
+  const noisy = synthetic.facade.filter((sector) => {
+    const m = activeNoiseM(sector);
+    return m !== null && m < 80;
+  });
+  const noisyRoad = noisy.filter((sector) => sector.noisyKind !== "rail");
+  const noisyRail = noisy.filter((sector) => sector.noisyKind === "rail");
+  const impossible =
+    solar.recommendedFloor !== null && solar.recommendedFloor > solar.buildingFloors;
   const head =
     solar.recommendedFloor === null
       ? "Прямое солнце есть на любом этаже — высотные соседи его не закрывают."
-      : `Прямое солнце с ${solar.recommendedFloor}-го этажа${
-          blocking
-            ? ` (ниже возможна ${shadowTime} тень с ${DIR_FROM[blocking] ?? "запада"})`
-            : ""
-        }.`;
+      : impossible
+        ? `Прямое солнце перекрыто на всех этажах${
+            blocking
+              ? ` — ${shadowTime} тень с ${DIR_FROM[blocking] ?? "запада"} выше крыши`
+              : ""
+          }.`
+        : `Прямое солнце с ${solar.recommendedFloor}-го этажа${
+            blocking
+              ? ` (ниже возможна ${shadowTime} тень с ${DIR_FROM[blocking] ?? "запада"})`
+              : ""
+          }.`;
   let note = "";
   if (tight.length) {
     const parts = tight.map((sector) => {
@@ -1367,8 +1498,11 @@ function lightConclusion(synthetic: SyntheticIndices | null): string {
     });
     const sentence = parts.join("; ");
     note = ` ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
-  } else if (noisy.length) {
-    note = ` На ${dirList(noisy, "севере")} шумит дорога.`;
+  } else if (noisyRoad.length || noisyRail.length) {
+    const parts: string[] = [];
+    if (noisyRoad.length) parts.push(`на ${dirList(noisyRoad, "севере")} шумит дорога`);
+    if (noisyRail.length) parts.push(`на ${dirList(noisyRail, "севере")} шумит ж/д`);
+    note = ` ${parts.join("; ").replace(/^./, (c) => c.toUpperCase())}.`;
   }
   return `${head}${choose}${note}`;
 }
@@ -1397,15 +1531,24 @@ function yardConclusion(synthetic: SyntheticIndices | null): string {
 /** Человеческий вывод про тишину и безопасность пешеходов. */
 function safetyConclusion(synthetic: SyntheticIndices | null): string {
   if (!synthetic) return "Пока не хватает данных о дорогах и случаях ДТП.";
-  const noisy = nearestNoisy(synthetic);
+  const noisy = nearestNoise(synthetic);
+  const noiseName = noisy?.kind === "rail" ? "ж/д" : "больших дорог";
   const quiet =
     noisy === null
-      ? "Больших дорог рядом нет"
-      : noisy >= 120
-        ? "До больших дорог далеко, шума почти нет"
-        : `До больших дорог ${Math.round(noisy)} м`;
+      ? "Больших дорог и ж/д рядом нет"
+      : noisy.m >= 120
+        ? `До ${noiseName} далеко, шума почти нет`
+        : noisy.kind === "rail"
+          ? `До ж/д ${Math.round(noisy.m)} м`
+          : `До ближайшей большой дороги ${Math.round(noisy.m)} м`;
   const safety = synthetic.safety;
-  const route = safety.schoolRouteCrashes + safety.transportRouteCrashes;
+  if (!safety.available) {
+    return `${quiet}. Данных о ДТП с пешеходами нет — нули не подставляем.`;
+  }
+  if (!safety.schoolRouteAvailable && !safety.transportRouteAvailable) {
+    return `${quiet}. Пешие маршруты к школе и метро не рассчитаны — путь не проверен.`;
+  }
+  const route = safety.routeCrashes;
   const years = safety.years ? safety.years[1] - safety.years[0] + 1 : null;
   const period = years ? `${years} ${plural(years, "год", "года", "лет")}` : "последние годы";
   const crash =
@@ -1435,7 +1578,7 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
       <SectionHead
         index="02"
         title="Баланс локации: сильные стороны и ограничения"
-        note="6 факторов · замер и физический ориентир"
+        note={`${balance.length} факторов · замер и физический ориентир`}
       />
       <div className="mt-6 grid gap-3 md:grid-cols-2">
         {balance.map((row) => {
@@ -1718,9 +1861,8 @@ function roundM(value: number): string {
   return `${Math.round(value)} м`;
 }
 
-function detourRatio(dossier: BuildingDossier): { ratio: number; minutes: number } | null {
-  const row = loudestDetour(dossier.synthetic);
-  return row ? { ratio: row.ratio, minutes: row.minutes } : null;
+function walkTimesOf(dossier: BuildingDossier) {
+  return walkTimes(dossier.synthetic?.detour.rows ?? null);
 }
 
 function quietDistance(dossier: BuildingDossier): number | null {
@@ -1736,7 +1878,16 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
   const floorMain = (d: BuildingDossier) => {
     const value = floorNum(d);
     if (value === null) return "—";
-    return value === 0 ? "любой" : `с ${value}-го`;
+    if (value === 0) return "любой";
+    const floors = d.synthetic?.solar.buildingFloors ?? 0;
+    return floors > 0 && value > floors ? "тень" : `с ${value}-го`;
+  };
+  const floorSub = (d: BuildingDossier) => {
+    const value = floorNum(d);
+    if (value === null) return null;
+    if (value === 0) return "этаж";
+    const floors = d.synthetic?.solar.buildingFloors ?? 0;
+    return floors > 0 && value > floors ? "на всех этажах" : "этаж и выше";
   };
   const wallNum = (d: BuildingDossier) => d.synthetic?.solar.minWallDistM ?? null;
   const quietNum = quietDistance;
@@ -1745,20 +1896,31 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     if (value === null) return "—";
     return Number.isFinite(value) ? roundM(value) : "тихо";
   };
+  const quietSub = (d: BuildingDossier) => {
+    if (!d.synthetic) return null;
+    const nearest = nearestNoise(d.synthetic);
+    if (!nearest) return "дорог и ж/д рядом нет";
+    return nearest.kind === "rail" ? "до ж/д" : "до большой дороги";
+  };
   const parkingNum = (d: BuildingDossier) => d.synthetic?.swarm.pressure ?? null;
-  const crashRadiusNum = (d: BuildingDossier) => d.synthetic?.safety.crashes250m ?? null;
+  const crashRadiusNum = (d: BuildingDossier) => {
+    const safety = d.synthetic?.safety;
+    return safety?.available ? safety.crashes250m : null;
+  };
   const crashRouteNum = (d: BuildingDossier) => {
     const safety = d.synthetic?.safety;
-    return safety ? safety.schoolRouteCrashes + safety.transportRouteCrashes : null;
+    if (!safety?.available) return null;
+    if (!safety.schoolRouteAvailable && !safety.transportRouteAvailable) return null;
+    return safety.routeCrashes;
   };
   const crashMain = (d: BuildingDossier) => {
     const radius = crashRadiusNum(d);
     const route = crashRouteNum(d);
     if (radius === null) return "—";
-    return `${radius} / ${route ?? 0}`;
+    return `${radius} / ${route ?? "—"}`;
   };
-  const pathA = detourRatio(a);
-  const pathB = detourRatio(b);
+  const pathA = walkTimesOf(a);
+  const pathB = walkTimesOf(b);
 
   return [
     {
@@ -1779,8 +1941,8 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
       bNum: floorNum(b),
       aMain: floorMain(a),
       bMain: floorMain(b),
-      aSub: "этаж и выше",
-      bSub: "этаж и выше",
+      aSub: floorSub(a),
+      bSub: floorSub(b),
       better: "low",
     },
     {
@@ -1807,11 +1969,11 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     },
     {
       key: "path",
-      label: "Пешком до метро и школы",
-      aNum: pathA?.minutes ?? null,
-      bNum: pathB?.minutes ?? null,
-      aMain: pathA ? `${Math.round(pathA.minutes)} мин` : "—",
-      bMain: pathB ? `${Math.round(pathB.minutes)} мин` : "—",
+      label: "Пешком до метро / школы, мин",
+      aNum: walkTimesNumber(pathA),
+      bNum: walkTimesNumber(pathB),
+      aMain: walkTimesLabel(pathA),
+      bMain: walkTimesLabel(pathB),
       aSub: "по графу улиц",
       bSub: "по графу улиц",
       better: "low",
@@ -1823,8 +1985,8 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
       bNum: quietNum(b),
       aMain: quietMain(a),
       bMain: quietMain(b),
-      aSub: Number.isFinite(quietNum(a) ?? Infinity) ? "до большой дороги" : "больших дорог нет",
-      bSub: Number.isFinite(quietNum(b) ?? Infinity) ? "до большой дороги" : "больших дорог нет",
+      aSub: quietSub(a),
+      bSub: quietSub(b),
       better: "high",
     },
     {
@@ -2230,6 +2392,7 @@ export default function TerminalPage() {
   const [slideB, setSlideB] = useState<BuildingDossier | null>(null);
   const [activeSlot, setActiveSlot] = useState<Slot>("A");
   const [loadingSlot, setLoadingSlot] = useState<Slot | null>(null);
+  const [compareLoading, setCompareLoading] = useState(false);
   const [approvedPair, setApprovedPair] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [showTelemetry, setShowTelemetry] = useState(false);
@@ -2238,6 +2401,7 @@ export default function TerminalPage() {
 
   const usedRef = useRef(0);
   const lastPairRef = useRef<string | null>(null);
+  const freePairRef = useRef<string | null>(null);
   const singleSeq = useRef(0);
   const slotSeq = useRef<Record<Slot, number>>({ A: 0, B: 0 });
 
@@ -2294,6 +2458,8 @@ export default function TerminalPage() {
 
   const activatePro = useCallback(() => {
     setPro(true);
+    // Активация PRO должна переоткрыть ранее заблокированное сравнение.
+    lastPairRef.current = null;
     try {
       window.localStorage.setItem(PRO_KEY, PRO_KEY_VALUE);
     } catch {
@@ -2304,12 +2470,6 @@ export default function TerminalPage() {
   }, []);
 
   const results = useMemo(() => searchAddresses(entries, query, 8), [entries, query]);
-
-  const pairKey = (a: BuildingDossier, b: BuildingDossier) => {
-    const left = Math.min(a.building.id, b.building.id);
-    const right = Math.max(a.building.id, b.building.id);
-    return `${left}:${right}`;
-  };
 
   const scanLimit = pro ? PRO_SCAN_COUNT : FREE_SCAN_LIMIT;
 
@@ -2331,7 +2491,6 @@ export default function TerminalPage() {
         // Прямая ссылка (?b=/?building=) — это просмотр, а не проверка:
         // демо-лимит она не тратит, иначе друг по ссылке упрётся в paywall.
         if (countScan) bumpUsed();
-        writeHouseParam(id);
       } catch (err: unknown) {
         if (seq === singleSeq.current) {
           setError(err instanceof Error ? err.message : "Не удалось загрузить дом");
@@ -2343,15 +2502,39 @@ export default function TerminalPage() {
     [bumpUsed, scanLimit],
   );
 
-  // Прямая ссылка ?b=<id> или ?building=<id> открывает дом при маунте.
+  // Прямая ссылка ?cmp=<A>,<B> открывает сравнение, ?b=<id>/?building=<id> —
+  // дом (регистр имён параметров не важен, в т.ч. ?B=).
   const deeplinkRef = useRef(false);
   useEffect(() => {
     if (deeplinkRef.current) return;
     deeplinkRef.current = true;
     const params = new URLSearchParams(window.location.search);
-    const raw = (params.get("b") ?? params.get("building") ?? "").trim();
-    if (!/^\d+$/.test(raw)) return;
-    void pickSingle(Number(raw), false);
+    const pair = parseCompareParam(params);
+    if (pair) {
+      const [aId, bId] = pair;
+      setMode("vs");
+      setActiveSlot("A");
+      setCompareLoading(true);
+      freePairRef.current = pairKeyIds(aId, bId);
+      Promise.all([loadBuildingDossier(aId), loadBuildingDossier(bId)])
+        .then(([a, b]) => {
+          setSlideA(a);
+          setSlideB(b);
+          setActiveSlot("A");
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : "Не удалось загрузить дома для сравнения");
+        })
+        .finally(() => setCompareLoading(false));
+      return;
+    }
+    const raw = (
+      getParamIgnoreCase(params, "b") ??
+      getParamIgnoreCase(params, "building") ??
+      ""
+    ).trim();
+    const id = parseHouseId(raw);
+    if (id !== null) void pickSingle(id, false);
   }, [pickSingle]);
 
   const pickSlot = useCallback(async (slot: Slot, id: number) => {
@@ -2390,19 +2573,36 @@ export default function TerminalPage() {
     [mode, activeSlot, pickSingle, pickSlot],
   );
 
-  // Сравнение — одна проверка на новую пару. Лимит проверяем до показа таблицы.
+  // Сравнение — одна проверка на новую пару. Лимит проверяем до показа таблицы;
+  // пара из прямой ссылки ?cmp= — просмотр, демо-лимит не тратит.
   useEffect(() => {
     if (mode !== "vs" || !slideA || !slideB) return;
-    const key = pairKey(slideA, slideB);
+    const key = pairKeyIds(slideA.building.id, slideB.building.id);
+    if (approvedPair === key) return;
     if (lastPairRef.current === key) return;
     lastPairRef.current = key;
+    if (freePairRef.current === key) {
+      freePairRef.current = null;
+      setApprovedPair(key);
+      return;
+    }
     if (usedRef.current >= scanLimit) {
       setPaywall("compare");
       return;
     }
     bumpUsed();
     setApprovedPair(key);
-  }, [mode, slideA, slideB, bumpUsed, used, scanLimit]);
+  }, [mode, slideA, slideB, approvedPair, bumpUsed, used, scanLimit]);
+
+  // Выбранный дом/пара всегда в адресной строке, чтобы ссылкой можно было
+  // поделиться: ?b=<id> для одного дома, ?cmp=<A>,<B> для сравнения.
+  useEffect(() => {
+    if (mode === "single" && single) {
+      writeHouseParam(single.building.id);
+    } else if (mode === "vs" && slideA && slideB) {
+      writeCompareParam(slideA.building.id, slideB.building.id);
+    }
+  }, [mode, single, slideA, slideB]);
 
   const openReport = useCallback(() => {
     if (!single) return;
@@ -2425,8 +2625,24 @@ export default function TerminalPage() {
     }
   }, [single]);
 
-  const compareId = mode === "vs" && slideA && slideB ? pairKey(slideA, slideB) : null;
+  const compareId =
+    mode === "vs" && slideA && slideB
+      ? pairKeyIds(slideA.building.id, slideB.building.id)
+      : null;
   const compareApproved = compareId !== null && approvedPair === compareId;
+
+  const openCompare = useCallback(() => {
+    setError(null);
+    setMode("vs");
+    if (!slideA && !slideB) {
+      if (single) {
+        setSlideA(single);
+        setActiveSlot("B");
+      } else {
+        setActiveSlot("A");
+      }
+    }
+  }, [single, slideA, slideB]);
 
   const remaining = Math.max(0, scanLimit - used);
   const presetList = useMemo(
@@ -2544,7 +2760,7 @@ export default function TerminalPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setMode("vs")}
+                onClick={openCompare}
                 className="border-b-2 pb-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] md:pb-1 md:text-[11px] md:tracking-[0.1em]"
                 style={{
                   fontFamily: MONO,
@@ -2669,9 +2885,17 @@ export default function TerminalPage() {
                   onOpenReport={openReport}
                   onExport={exportReport}
                   onCompare={() => {
-                    if (!slideA) setSlideA(single);
-                    setActiveSlot(slideA ? "A" : "B");
+                    setError(null);
                     setMode("vs");
+                    if (slideA?.building.id === single.building.id) {
+                      setActiveSlot(slideB ? "B" : "A");
+                    } else if (slideB?.building.id === single.building.id) {
+                      setActiveSlot(slideA ? "A" : "B");
+                    } else {
+                      setSlideA(single);
+                      setSlideB(null);
+                      setActiveSlot("B");
+                    }
                   }}
                 />
               </>
@@ -2681,6 +2905,11 @@ export default function TerminalPage() {
 
         {mode === "vs" && (
           <section className="mt-8">
+            {compareLoading && !slideA && !slideB && (
+              <div className="mb-4 text-[11px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: MUTE }}>
+                Загружаю два дома для сравнения…
+              </div>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
               <VsSlot
                 slot="A"

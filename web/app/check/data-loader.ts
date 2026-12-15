@@ -15,7 +15,7 @@ import type {
   Percentiles,
   SelectedBuilding,
 } from "../report-model";
-import { computeSynthetic } from "./synthetic";
+import { activeNoiseM, computeSynthetic } from "./synthetic";
 import { assetUrl } from "../asset-base";
 import type {
   SyntheticCrashes,
@@ -929,6 +929,14 @@ const DIR_ADJ_RU: Record<string, string> = {
   W: "западной",
 };
 
+function floorsWordRu(n: number): string {
+  const mod10 = Math.abs(n) % 10;
+  const mod100 = Math.abs(n) % 100;
+  if (mod10 === 1 && mod100 !== 11) return "этаж";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "этажа";
+  return "этажей";
+}
+
 /** Чек-лист «что проверить лично» — всегда ровно 3 конкретных пункта. */
 export type SiteCheck = { key: string; text: string };
 
@@ -949,9 +957,7 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
       { key: "density", text: SITE_CHECKS.density },
     ];
   }
-  const noiseSector = [...synthetic.facade]
-    .filter((sector) => sector.noisyM !== null && !sector.noisyOccluded)
-    .sort((a, b) => (a.noisyM ?? Infinity) - (b.noisyM ?? Infinity))[0] ?? null;
+  const noiseSector = nearestActiveNoise(synthetic);
   const solar = synthetic.solar;
   const blocking = solar.blockingSector;
   const swarm = synthetic.swarm;
@@ -960,15 +966,19 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
     {
       key: "transport",
       text:
-        noiseSector && noiseSector.noisyM !== null
-          ? `Шум: со стороны ${DIR_WHERE[noiseSector.dir] ?? "улицы"} проходит улица в ${Math.round(noiseSector.noisyM)} м. Послушайте фон у окна в час пик (7–9 и 18–20), закройте окно и сравните тишину.`
-          : "Шум: больших магистралей рядом нет, но проверьте фон со стороны ближайшей улицы в час пик — утром и вечером.",
+        noiseSector
+          ? `Шум: со стороны ${DIR_FROM[noiseSector.sector.dir] ?? "улицы"} проходит ${
+              noiseSector.sector.noisyKind === "rail" ? "ж/д" : "улица"
+            } в ${Math.round(noiseSector.m)} м. Послушайте фон у окна в час пик (7–9 и 18–20), закройте окно и сравните тишину.`
+          : "Шум: больших магистралей и ж/д рядом нет, но проверьте фон со стороны ближайшей улицы в час пик — утром и вечером.",
     },
     {
       key: "solar",
       text:
         blocking && solar.recommendedFloor !== null
-          ? `Освещённость: с ${DIR_ADJ_RU[blocking] ?? "западной"} стороны соседний дом затеняет этажи ниже ${solar.recommendedFloor}-го — проверьте свет в комнатах, если окна выходят на ${DIR_TO_RU[blocking] ?? "запад"}.`
+          ? solar.recommendedFloor > solar.buildingFloors
+            ? `Освещённость: с ${DIR_ADJ_RU[blocking] ?? "западной"} стороны соседний дом перекрывает солнце на всех этажах — проверьте свет в комнатах, если окна выходят на ${DIR_TO_RU[blocking] ?? "запад"}.`
+            : `Освещённость: с ${DIR_ADJ_RU[blocking] ?? "западной"} стороны соседний дом затеняет этажи ниже ${solar.recommendedFloor}-го — проверьте свет в комнатах, если окна выходят на ${DIR_TO_RU[blocking] ?? "запад"}.`
           : "Освещённость: тени соседей нет — днём проверьте, не закрывают ли окна деревья, козырьки или соседние корпуса.",
     },
     {
@@ -997,6 +1007,18 @@ export type LocationBalanceRow = {
  * Шесть главных факторов локации одним сбалансированным списком: конкретный
  * замер и норматив, от которого он отклоняется. Без «парк не в зоне норматива».
  */
+function nearestActiveNoise(
+  synthetic: BuildingDossier["synthetic"],
+): { sector: SyntheticIndices["facade"][number]; m: number } | null {
+  if (!synthetic) return null;
+  let best: { sector: SyntheticIndices["facade"][number]; m: number } | null = null;
+  for (const sector of synthetic.facade) {
+    const m = activeNoiseM(sector);
+    if (m !== null && (best === null || m < best.m)) best = { sector, m };
+  }
+  return best;
+}
+
 export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] {
   const synthetic = dossier.synthetic;
   const factor = (key: string) => dossier.factors.find((item) => item.key === key) ?? null;
@@ -1014,28 +1036,26 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
   const kindergartenRow = routeRow(dossier, "kindergartens");
   const parkRow = routeRow(dossier, "parks");
   const shopsRow = routeRow(dossier, "shops");
-  const roadSector = synthetic
-    ? [...synthetic.facade]
-        .filter((sector) => sector.noisyM !== null && !sector.noisyOccluded)
-        .sort((a, b) => (a.noisyM ?? Infinity) - (b.noisyM ?? Infinity))[0] ?? null
-    : null;
-  const roadM = roadSector?.noisyM ?? null;
-  const roadTone: LocationBalanceTone =
-    roadM !== null && roadM < 60 ? "bad" : roadM !== null && roadM < 100 ? "warn" : toneOf("transport");
-  const transportParts: string[] = [];
-  if (roadSector && roadM !== null) {
-    transportParts.push(
-      `Ближайшая улица — ${fmtM(roadM)} (${DIR_WHERE[roadSector.dir] ?? "рядом"})`,
-    );
-  } else {
-    transportParts.push("Больших магистралей рядом нет");
-  }
-  if (transportRow) {
-    transportParts.push(
-      `метро — ${fmtMin(transportRow.minutes)} пешком (${fmtM(transportRow.walkM)})`,
-    );
-  }
-  const transportFact = `${transportParts.join(", ")}.`;
+  const noise = nearestActiveNoise(synthetic);
+  const noiseM = noise?.m ?? null;
+  const noiseTone: LocationBalanceTone =
+    noiseM !== null && noiseM < 65 ? "bad" : noiseM !== null && noiseM < 100 ? "warn" : "good";
+  const noiseFact =
+    noise && noiseM !== null
+      ? `Ближайший шум — ${noise.sector.noisyKind === "rail" ? "ж/д" : "автодорога"} в ${fmtM(
+          noiseM,
+        )}${DIR_WHERE[noise.sector.dir] ? ` (на ${DIR_WHERE[noise.sector.dir]})` : ""}.`
+      : "Магистралей и ж/д в пределах 120 м нет.";
+  const metroTone: LocationBalanceTone = transportRow
+    ? transportRow.minutes <= 15
+      ? "good"
+      : transportRow.minutes <= 20
+        ? "warn"
+        : "bad"
+    : "warn";
+  const metroFact = transportRow
+    ? `Метро или МЦК — ${fmtMin(transportRow.minutes)} пешком (${fmtM(transportRow.walkM)}).`
+    : "Пеший маршрут до метро или МЦК не рассчитан.";
 
   const industry = synthetic?.timebomb.find((item) => item.key === "industrial") ?? null;
   const indDist = industry && industry.distanceM !== null ? industry.distanceM : null;
@@ -1083,17 +1103,27 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
         : "Ветер иногда приносит выбросы со стороны промобъектов.";
 
   const solar = synthetic?.solar ?? null;
-  const homeFact = `Дом ${dossier.building.year ?? "—"} года${
-    solar ? `, ${solar.buildingFloors} эт. (${Math.round(solar.heightM)} м)` : ""
-  }.`;
+  const solarPart = solar
+    ? `${solar.buildingFloors} ${floorsWordRu(solar.buildingFloors)} (${Math.round(solar.heightM)} м)`
+    : "";
+  const homeFact = dossier.building.year
+    ? `Дом ${dossier.building.year} года${solarPart ? `, ${solarPart}` : ""}.`
+    : `Год постройки не указан${solarPart ? `, ${solarPart}` : ""}.`;
 
   return [
     {
+      key: "quiet",
+      label: "Тишина у дома (дороги/ж-д)",
+      tone: noiseTone,
+      fact: noiseFact,
+      norm: "Акустический комфорт: магистрали и ж/д не ближе 100 м.",
+    },
+    {
       key: "transport",
-      label: "Транспорт и шум",
-      tone: roadTone,
-      fact: transportFact,
-      norm: "Акустический комфорт: магистрали не ближе 100 м; метро — до 15 минут пешком.",
+      label: "Близость метро/МЦК",
+      tone: metroTone,
+      fact: metroFact,
+      norm: "Пешая доступность: метро или МЦК — до 15 минут пешком.",
     },
     {
       key: "industry",

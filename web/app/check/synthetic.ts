@@ -17,6 +17,7 @@ import { footprintAreaM2, geometryCenter } from "../geo-utils";
 export type FacadeDir = "N" | "E" | "S" | "W";
 export type FacadeStatus = "OPTIMAL" | "WARNING" | "CRITICAL";
 export type FacadeAdvice = "TAKE" | "NEUTRAL" | "AVOID";
+export type NoiseKind = "road" | "rail";
 
 export type FacadeSector = {
   dir: FacadeDir;
@@ -33,19 +34,30 @@ export type FacadeSector = {
   lowNeighborHeightM: number | null;
   /** Ближайший сосед — низкая постройка, а высотные дома дальше 35 м. */
   lowOnly: boolean;
-  /** Ближайшая шумная трасса/ж-д в секторе, м. */
+  /** Ближайший источник шума (дорога или ж/д) в секторе, м. */
   noisyM: number | null;
+  /** Что именно шумит в секторе: автодорога или ж/д. */
+  noisyKind: NoiseKind | null;
+  /** Ближайшая автодорога в секторе, м. */
+  roadM: number | null;
+  /** Ближайшая ж/д в секторе, м. */
+  railM: number | null;
   /** Трасса перекрыта ближним соседом. */
   noisyOccluded: boolean;
   status: FacadeStatus;
   advice: FacadeAdvice;
 };
 
+/** Слышимый шум сектора: перекрытая капитальным домом трасса не считается. */
+export function activeNoiseM(sector: FacadeSector): number | null {
+  return sector.noisyOccluded ? null : sector.noisyM;
+}
+
 export type SolarBlockingDir = "E" | "S" | "W";
 
 export type SolarIndex = {
   floors: number;
-  /** Этажность дома для разреза: не ниже 12, если высота из OSM — стилобат. */
+  /** Этажность дома для разреза: round(height / 3), 12 только если высоты нет. */
   buildingFloors: number;
   heightM: number;
   /** null — «с любого этажа»: тени соседей не достают. */
@@ -132,6 +144,8 @@ export type SiteModel = {
   roadSides: FacadeDir[];
   /** Реальные наезды на пешеходов в радиусе 140 м, метры от центра. */
   crashes: SiteCrash[];
+  /** Загружен ли слой ГИБДД: пустой массив при false — не «ноль ДТП». */
+  crashesAvailable: boolean;
 };
 
 /** Слой ГИБДД: [lon, lat, severityWeight, year], сжатый до 5 знаков. */
@@ -144,6 +158,8 @@ export type SyntheticCrashes = {
 
 /** Безопасность последней мили: наезды на пешеходов и активные стройки. */
 export type PedestrianSafety = {
+  /** Слой ГИБДД загружен; при false нули означают «нет данных», а не «чисто». */
+  available: boolean;
   /** Наезды в радиусе 250 м от дома, шт. */
   crashes250m: number;
   /** Из них тяжёлые/с погибшими (severityWeight ≥ 2). */
@@ -152,6 +168,12 @@ export type PedestrianSafety = {
   schoolRouteCrashes: number;
   /** Наезды в буфере 40 м вдоль маршрута до транспорта. */
   transportRouteCrashes: number;
+  /** Уникальные наезды хотя бы на одном из маршрутов (без двойного счёта). */
+  routeCrashes: number;
+  /** Геометрия маршрута до школы загружена. */
+  schoolRouteAvailable: boolean;
+  /** Геометрия маршрута до транспорта загружена. */
+  transportRouteAvailable: boolean;
   /** Активные стройплощадки (полигоны construction) в радиусе 350 м. */
   constructionCount350m: number;
   /** Годы среза ГИБДД и всего точек в слое. */
@@ -501,16 +523,29 @@ type NeighborAccum = { m: number; h: number };
 type SectorAccum = {
   tall: NeighborAccum | null;
   low: NeighborAccum | null;
-  noisyM: number | null;
+  noisy: { m: number; kind: NoiseKind } | null;
+  roadM: number | null;
+  railM: number | null;
 };
 
 function emptySectors(): Record<FacadeDir, SectorAccum> {
   return {
-    N: { tall: null, low: null, noisyM: null },
-    E: { tall: null, low: null, noisyM: null },
-    S: { tall: null, low: null, noisyM: null },
-    W: { tall: null, low: null, noisyM: null },
+    N: { tall: null, low: null, noisy: null, roadM: null, railM: null },
+    E: { tall: null, low: null, noisy: null, roadM: null, railM: null },
+    S: { tall: null, low: null, noisy: null, roadM: null, railM: null },
+    W: { tall: null, low: null, noisy: null, roadM: null, railM: null },
   };
+}
+
+function noteNoise(acc: SectorAccum, distance: number, kind: NoiseKind): void {
+  if (acc.noisy === null || distance < acc.noisy.m) {
+    acc.noisy = { m: distance, kind };
+  }
+  if (kind === "road") {
+    if (acc.roadM === null || distance < acc.roadM) acc.roadM = distance;
+  } else if (acc.railM === null || distance < acc.railM) {
+    acc.railM = distance;
+  }
 }
 
 function isResidential(value: unknown): boolean {
@@ -563,11 +598,13 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   // (140 м) и в буфере 40 м вдоль пеших маршрутов до школы и транспорта.
   const schoolSegments = routeSegments(routes, "schools", project);
   const transportSegments = routeSegments(routes, "transport", project);
+  const crashesAvailable = crashes !== null && Array.isArray(crashes.items);
   const crashItems = crashes && Array.isArray(crashes.items) ? crashes.items : [];
   let crashes250m = 0;
   let severe250m = 0;
   let schoolRouteCrashes = 0;
   let transportRouteCrashes = 0;
+  let routeCrashes = 0;
   const siteCrashes: { dx: number; dy: number; severity: number; dist: number }[] = [];
 
   for (const item of crashItems) {
@@ -585,18 +622,16 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
         siteCrashes.push({ dx, dy, severity, dist });
       }
     }
-    if (
-      schoolSegments.length &&
-      minDistanceToSegments(dx, dy, schoolSegments) <= CRASH_ROUTE_BUFFER_M
-    ) {
-      schoolRouteCrashes += 1;
-    }
-    if (
-      transportSegments.length &&
-      minDistanceToSegments(dx, dy, transportSegments) <= CRASH_ROUTE_BUFFER_M
-    ) {
-      transportRouteCrashes += 1;
-    }
+    const onSchool =
+      schoolSegments.length > 0 &&
+      minDistanceToSegments(dx, dy, schoolSegments) <= CRASH_ROUTE_BUFFER_M;
+    const onTransport =
+      transportSegments.length > 0 &&
+      minDistanceToSegments(dx, dy, transportSegments) <= CRASH_ROUTE_BUFFER_M;
+    if (onSchool) schoolRouteCrashes += 1;
+    if (onTransport) transportRouteCrashes += 1;
+    // Один и тот же наезд у общего участка маршрутов считается один раз.
+    if (onSchool || onTransport) routeCrashes += 1;
   }
   siteCrashes.sort((a, b) => a.dist - b.dist);
   const siteCrashMarkers: SiteCrash[] = siteCrashes
@@ -610,8 +645,14 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   let floorAreaM2 = 0;
   const siteFootprints: SiteFootprint[] = [];
 
+  const rawHeight = heightM !== null && heightM > 0 ? heightM : null;
+  // Если в OSM есть реальная высота от 3 м — используем её; 36 м / 12 эт.
+  // только при полном отсутствии высоты (раньше 9 м превращались в 36 м).
+  const selfHeight = rawHeight !== null && rawHeight >= 3 ? rawHeight : 36;
+  const buildingFloors = Math.max(1, Math.round(selfHeight / FLOOR_M));
+
   for (const building of buildings) {
-    if (building.properties.id === targetId) continue;
+    const isTarget = building.properties.id === targetId;
     const centerPoint = geometryCenter(building.geometry as unknown as Geometry);
     if (!centerPoint) continue;
     const local = project(centerPoint);
@@ -619,40 +660,43 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     if (centerDist > CANDIDATE_RADIUS_M) continue;
 
     const neighborRings = geometryRings(building.geometry);
-    const neighborSegs = ringSegments(neighborRings, project);
-    const nearest = segmentSetDistance(targetSegs, neighborSegs);
-    const wallDist = nearest ? nearest.dist : centerDist;
-    const height = num(building.properties.height) ?? DEFAULT_HEIGHT_M;
+    const neighborSegs = isTarget ? [] : ringSegments(neighborRings, project);
+    const nearest = isTarget ? null : segmentSetDistance(targetSegs, neighborSegs);
+    const wallDist = isTarget ? 0 : nearest ? nearest.dist : centerDist;
+    const height = isTarget ? selfHeight : num(building.properties.height) ?? DEFAULT_HEIGHT_M;
 
-    if (
-      (centerDist <= SITE_RADIUS_M || wallDist <= SITE_RADIUS_M) &&
-      siteFootprints.length < SITE_MAX_FOOTPRINTS
-    ) {
-      const ringsM = siteRings(neighborRings, project);
-      if (ringsM.length) {
-        siteFootprints.push({
-          rings: ringsM,
-          height: Math.round(height),
-          minDistM: round1(wallDist),
-        });
-      }
-    }
-
-    if (wallDist <= FACADE_RADIUS_M) {
-      const qx = nearest ? nearest.qx : local[0];
-      const qy = nearest ? nearest.qy : local[1];
-      const dir = dirOf(qx, qy);
-      const acc = sectors[dir];
-      const isLow = height <= LOW_BUILDING_MAX_H;
-      if (isLow) {
-        if (acc.low === null || wallDist < acc.low.m) {
-          acc.low = { m: wallDist, h: height };
+    if (!isTarget) {
+      if (
+        (centerDist <= SITE_RADIUS_M || wallDist <= SITE_RADIUS_M) &&
+        siteFootprints.length < SITE_MAX_FOOTPRINTS
+      ) {
+        const ringsM = siteRings(neighborRings, project);
+        if (ringsM.length) {
+          siteFootprints.push({
+            rings: ringsM,
+            height: Math.round(height),
+            minDistM: round1(wallDist),
+          });
         }
-      } else if (acc.tall === null || wallDist < acc.tall.m) {
-        acc.tall = { m: wallDist, h: height };
+      }
+
+      if (wallDist <= FACADE_RADIUS_M) {
+        const qx = nearest ? nearest.qx : local[0];
+        const qy = nearest ? nearest.qy : local[1];
+        const dir = dirOf(qx, qy);
+        const acc = sectors[dir];
+        const isLow = height <= LOW_BUILDING_MAX_H;
+        if (isLow) {
+          if (acc.low === null || wallDist < acc.low.m) {
+            acc.low = { m: wallDist, h: height };
+          }
+        } else if (acc.tall === null || wallDist < acc.tall.m) {
+          acc.tall = { m: wallDist, h: height };
+        }
       }
     }
 
+    // В парковке и дворе сам дом тоже занимает место и создаёт машины.
     if (centerDist <= SWARM_RADIUS_M || wallDist <= SWARM_RADIUS_M) {
       total += 1;
       const footprint = footprintAreaM2(building.geometry as unknown as Geometry);
@@ -664,28 +708,24 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     }
   }
 
-  // Шум: трассы и ж/д из redzones, сектор — по ближайшей точке линии.
+  // Шум: трассы и ж/д из redzones раздельно, чтобы не называть ж/д дорогой.
   if (redzones) {
     for (const zone of redzones) {
-      if (!isRoad(zone) && !isRail(zone)) continue;
+      const road = isRoad(zone);
+      const rail = !road && isRail(zone);
+      if (!road && !rail) continue;
       const zoneSegs = ringSegments(geometryRings(zone.geometry), project);
       const nearest = segmentSetDistance(targetSegs, zoneSegs);
       if (!nearest) continue;
       const dir = dirOf(nearest.qx, nearest.qy);
-      const acc = sectors[dir];
-      if (acc.noisyM === null || nearest.dist < acc.noisyM) {
-        acc.noisyM = nearest.dist;
-      }
+      noteNoise(sectors[dir], nearest.dist, road ? "road" : "rail");
     }
   }
   // Локальная улица (tertiary) из фактора транспорта: в redzones её нет,
   // сторону берём по выходу пешего маршрута из дома.
   if (nearRoadM !== null && nearRoadM > 0) {
     const dir = inferExitDir(routes, project);
-    if (dir) {
-      const acc = sectors[dir];
-      if (acc.noisyM === null || nearRoadM < acc.noisyM) acc.noisyM = nearRoadM;
-    }
+    if (dir) noteNoise(sectors[dir], nearRoadM, "road");
   }
 
   // Генплан: линии трасс, ж/д и полигоны строек/промзон в радиусе 250 м.
@@ -730,12 +770,27 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     const acc = sectors[dir];
     const tall = acc.tall;
     const low = acc.low;
-    const nearest =
-      tall && low ? (tall.m <= low.m ? tall : low) : tall ?? low ?? null;
-    const occluded = tall !== null && acc.noisyM !== null && tall.m < acc.noisyM;
-    const roadActive = acc.noisyM !== null && !occluded;
-    const noisyCritical = roadActive && acc.noisyM! < ROAD_CLOSE_M;
-    const noisyWarn = roadActive && acc.noisyM! < ROAD_WARN_M;
+    const noisyM = acc.noisy?.m ?? null;
+    const noisyKind = acc.noisy?.kind ?? null;
+    // Главный сосед сектора — тот, кто реально даёт наибольший угол
+    // перекрытия atan2(H, dist), а не просто ближайший по дистанции.
+    const main =
+      tall && low
+        ? Math.atan2(tall.h, Math.max(tall.m, 0.1)) >=
+          Math.atan2(low.h, Math.max(low.m, 0.1))
+          ? tall
+          : low
+        : tall ?? low ?? null;
+    // «Почти не слышно» только за капитальным домом, сопоставимым с нашим.
+    const occluded =
+      tall !== null &&
+      tall.h >= 15 &&
+      tall.h >= 0.5 * selfHeight &&
+      noisyM !== null &&
+      tall.m < noisyM;
+    const roadActive = noisyM !== null && !occluded;
+    const noisyCritical = roadActive && noisyM! < ROAD_CLOSE_M;
+    const noisyWarn = roadActive && noisyM! < ROAD_WARN_M;
     const wallCritical = tall !== null && tall.m < WALL_CRITICAL_M;
     const lowOnly = low !== null && (tall === null || tall.m >= LOW_ONLY_TALL_FAR_M);
     let status: FacadeStatus;
@@ -744,7 +799,7 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     } else if (
       (tall === null || tall.m >= 60) &&
       !noisyWarn &&
-      (acc.noisyM === null || acc.noisyM >= 120)
+      (noisyM === null || noisyM >= 120)
     ) {
       status = "OPTIMAL";
     } else {
@@ -755,14 +810,17 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     return {
       dir,
       label: DIR_LABEL[dir],
-      neighborM: nearest === null ? null : round1(nearest.m),
-      neighborHeightM: nearest?.h ?? null,
+      neighborM: main === null ? null : round1(main.m),
+      neighborHeightM: main?.h ?? null,
       tallNeighborM: tall === null ? null : round1(tall.m),
       tallNeighborHeightM: tall?.h ?? null,
       lowNeighborM: low === null ? null : round1(low.m),
       lowNeighborHeightM: low?.h ?? null,
       lowOnly,
-      noisyM: acc.noisyM === null ? null : round1(acc.noisyM),
+      noisyM: noisyM === null ? null : round1(noisyM),
+      noisyKind,
+      roadM: acc.roadM === null ? null : round1(acc.roadM),
+      railM: acc.railM === null ? null : round1(acc.railM),
       noisyOccluded: occluded,
       status,
       advice,
@@ -823,15 +881,16 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   // Избегать (окна соседа впритык / шумная дорога): самая тяжёлая CRITICAL-сторона.
   const criticalSectors = facade.filter((sector) => sector.status === "CRITICAL");
   const avoidRank = (sector: FacadeSector): number => {
+    // Стена впритык (< 30 м) важнее шумной дороги (< 65 м).
     const wall = wallClose(sector)
-      ? (WALL_CRITICAL_M - (sector.tallNeighborM ?? WALL_CRITICAL_M)) * 10
+      ? 10000 + (WALL_CRITICAL_M - (sector.tallNeighborM ?? WALL_CRITICAL_M)) * 10
       : 0;
     const road = roadClose(sector) ? 65 - (roadActiveOf(sector) ?? 65) : 0;
     return 1000 + wall + road;
   };
   const worstSector = criticalSectors.length
     ? [...criticalSectors].sort((a, b) => avoidRank(b) - avoidRank(a))[0]
-    : ([...facade].sort((a, b) => bestRank(a) - bestRank(b))[0] ?? null);
+    : null;
   const worstDir = worstSector?.dir ?? null;
 
   // Солнце: тень соседа на фасаде = H − d·tan(19°). Юг/восток/запад.
@@ -872,20 +931,10 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     .filter((value): value is number => value !== null);
   const wallDistances = tallDistances.length ? tallDistances : anyDistances;
   const minWallDistM = wallDistances.length ? Math.min(...wallDistances) : null;
-  const rawHeight = heightM !== null && heightM > 0 ? heightM : null;
-  // Высота из OSM часто приходит от мелкого стилобата (башня Федерация,
-  // 28121119, — 9 м в полигоне): для этажности берём 36 м и пол в 12 этажей,
-  // чтобы разрез и степпер не зажимали пользователя в «3 эт. из 3».
-  const knownHeight = rawHeight !== null && rawHeight >= 9 ? rawHeight : null;
-  const height = knownHeight ?? 36;
-  const buildingFloors =
-    knownHeight !== null
-      ? Math.max(1, Math.round(knownHeight / FLOOR_M))
-      : Math.max(12, Math.round(36 / FLOOR_M));
   const solar: SolarIndex = {
     floors: buildingFloors,
     buildingFloors,
-    heightM: height,
+    heightM: selfHeight,
     recommendedFloor: shadowM > 0.5 ? Math.ceil(shadowM / FLOOR_M) + 1 : null,
     minWallDistM,
     shadowM: round1(Math.max(0, shadowM)),
@@ -937,9 +986,10 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
       : null,
   };
 
-  // Стороны, где проходит улица / дорога (ближе 65 м): для подписей генплана.
+  // Стороны, где проходит улица / автодорога (ближе 65 м): для генплана.
+  // Ж/д сюда не попадает — она показывается отдельной линией redzones.
   const roadSides = facade
-    .filter((sector) => sector.noisyM !== null && sector.noisyM < ROAD_CLOSE_M)
+    .filter((sector) => sector.roadM !== null && sector.roadM < ROAD_CLOSE_M)
     .map((sector) => sector.dir);
 
   // Человейник: квартиры и машины в радиусе 200 м.
@@ -1010,10 +1060,14 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
 
   const crashYears = crashes?.meta?.years;
   const safety: PedestrianSafety = {
+    available: crashesAvailable,
     crashes250m,
     severe250m,
     schoolRouteCrashes,
     transportRouteCrashes,
+    routeCrashes,
+    schoolRouteAvailable: schoolSegments.length > 0,
+    transportRouteAvailable: transportSegments.length > 0,
     constructionCount350m,
     years:
       Array.isArray(crashYears) &&
@@ -1040,6 +1094,7 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
       redzones: siteRedzones,
       roadSides,
       crashes: siteCrashMarkers,
+      crashesAvailable,
     },
     metrics: {
       buildings: total,
