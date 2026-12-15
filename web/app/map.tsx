@@ -7,6 +7,7 @@ import type { Feature, FeatureCollection, Geometry, Position } from "geojson";
 import polygonClipping from "polygon-clipping";
 import "maplibre-gl/dist/maplibre-gl.css";
 import BuildingSheet, { RED_FLAG_PENALTY } from "./building-sheet";
+import { terminalHrefForBuilding } from "./cross-links";
 import { isCompactBreakdown } from "./building-sheet";
 import type { BuildingBreakdown, SelectedBuilding } from "./building-sheet";
 import BuildingReport from "./building-report";
@@ -6293,6 +6294,7 @@ export default function Map() {
           originRect={originRect}
           onClose={closeReport}
           onShare={shareSelectedReport}
+          terminalHref={terminalHrefForBuilding(selected.id)}
         />
       )}
       {deepLinkError && (
