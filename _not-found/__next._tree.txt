@@ -1,4 +1,4 @@
-:HL["/karta-okruzheniya/_next/static/chunks/1mfr1vmiol2md.css","style"]
+:HL["/karta-okruzheniya/_next/static/chunks/3w5puep2efkwr.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"dJ3KmL4MBUWofOv8ZXP2B","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"HCFFHjtTOppztNmxiGN5q","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
