@@ -17,6 +17,7 @@ import type { CompactReason, ReportFactor, SelectedBuilding } from "./report-mod
 import { shareUrlForBuilding } from "./share";
 import { ShareFeedback, useShareAction } from "./share-ui";
 import methodology from "../config/methodology.json";
+import { formatBuildingYearValue, hasBuildingYear } from "./year";
 
 // P3: инженерный отчёт. Визуал локальный (палитра/типографика), globals.css
 // не трогаем. Цифры и тексты — только из buildReportModel.
@@ -33,7 +34,8 @@ const DISPLAY = "var(--font-display-src, 'Unbounded', system-ui, sans-serif)";
 
 // Дата документа теперь живёт в общем корешке (spine.tsx) — одна и та же
 // строка на карточке и в отчёте.
-const DATA_SOURCE = "OSM · data.mos.ru · ГИС ЖКХ";
+const DATA_SOURCE = "OSM · data.mos.ru";
+const DATA_SOURCE_WITH_YEAR = "OSM · data.mos.ru · ГИС ЖКХ";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -343,6 +345,8 @@ export default function BuildingReport({
     });
   };
 
+  const hasYear = hasBuildingYear(building.year);
+  const dataSource = hasYear ? DATA_SOURCE_WITH_YEAR : DATA_SOURCE;
   const checksum = model.checksum;
   const bonuses = model.factors.filter((factor) => factor.kind === "bonus");
   const penalties = model.factors.filter(
@@ -414,7 +418,7 @@ export default function BuildingReport({
               className="mt-0.5 text-[10px]"
               style={{ color: MUTED }}
             >
-              <span className="truncate">источник: {DATA_SOURCE}</span>
+              <span className="truncate">источник: {dataSource}</span>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -529,12 +533,10 @@ export default function BuildingReport({
                   className="text-[10px] uppercase tracking-[0.12em]"
                   style={{ color: MUTED }}
                 >
-                  Год
+                  Год постройки
                 </dt>
-                <dd style={{ color: INK }}>
-                  {building.year === null || building.year === undefined
-                    ? "не указан"
-                    : String(building.year)}
+                <dd data-testid="report-year" style={{ color: INK }}>
+                  {formatBuildingYearValue(building.year)}
                 </dd>
               </div>
               <div className="flex items-baseline gap-2">
@@ -855,7 +857,7 @@ export default function BuildingReport({
               <ul className="space-y-1 text-[12px]" style={{ color: MUTED }}>
                 <li>OSM</li>
                 <li>data.mos.ru</li>
-                <li>ГИС ЖКХ</li>
+                {hasYear && <li>ГИС ЖКХ</li>}
                 <li>config/scoring.json</li>
               </ul>
             </Section>

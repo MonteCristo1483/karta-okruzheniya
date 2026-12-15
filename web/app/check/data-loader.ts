@@ -1165,7 +1165,7 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
     : "";
   const homeFact = dossier.building.year
     ? `Дом ${dossier.building.year} года${solarPart ? `, ${solarPart}` : ""}.`
-    : `Год постройки не указан${solarPart ? `, ${solarPart}` : ""}.`;
+    : `Год постройки — нет данных${solarPart ? `, ${solarPart}` : ""}.`;
 
   return [
     {

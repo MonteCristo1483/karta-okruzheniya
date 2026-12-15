@@ -47,6 +47,7 @@ import type {
   SearchEntry,
 } from "./data-loader";
 import { DISCLAIMER_TEXT, ENVIRONMENT_INDEX_TERM } from "./terminology";
+import { formatBuildingYearLabel } from "../year";
 import {
   CourtyardMatrixSVG,
   HeroTopoArtSVG,
@@ -104,6 +105,8 @@ const HAIR = "rgba(17,18,16,0.14)";
 const SOFT_INK = "#43423C";
 
 const SCAN_KEY = "check-demo-scans";
+const DATA_SNAPSHOT_DATE = (process.env.NEXT_PUBLIC_DATA_SNAPSHOT_DATE_DISPLAY ?? "").trim();
+const BUILD_DATE = (process.env.NEXT_PUBLIC_REPORT_DATE_DISPLAY ?? "").trim();
 
 // Выбранный дом всегда в адресной строке (?b=<id>): такую ссылку можно
 // скинуть другу — она откроет терминал сразу на этом доме.
@@ -1292,7 +1295,7 @@ function HeroPassport({
             </h1>
             <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
               {dossier.districtName} ·{" "}
-              {building.year ? `${building.year} год` : "год постройки не указан"} ·{" "}
+              {formatBuildingYearLabel(building.year)} ·{" "}
               {stepperFloors} {floorsWord(stepperFloors)} ·{" "}
               {solar
                 ? typeof building.height === "number" && building.height >= 3
@@ -1783,7 +1786,7 @@ function VsSlot({
             {dossier.building.address ?? `Дом ${dossier.building.id}`}
           </div>
           <div className="mt-1 text-[10px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-            {dossier.districtName} · {dossier.building.year ?? "ГОД НЕ УКАЗАН"}
+            {dossier.districtName} · {formatBuildingYearLabel(dossier.building.year)}
           </div>
           <div className="mt-3 flex items-center gap-2">
             <span
@@ -2074,7 +2077,7 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
             {title}
           </h3>
           <div className="mt-2 text-[10px] uppercase tracking-[0.12em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            {leader.districtName} · {leader.building.year ? `${leader.building.year} год` : "год не указан"} · оценка{" "}
+            {leader.districtName} · {formatBuildingYearLabel(leader.building.year)} · оценка{" "}
             {fmtIndex(leader.building.index)}
           </div>
         </div>
@@ -2972,6 +2975,12 @@ export default function TerminalPage() {
               <span>MVP // ПРОВЕРЕНО {used}</span>
               <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : entriesLoading ? "…" : "—"}</span>
               <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>
+              {DATA_SNAPSHOT_DATE ? (
+                <span data-testid="data-snapshot-date">СНИМОК ДАННЫХ: {DATA_SNAPSHOT_DATE}</span>
+              ) : null}
+              {BUILD_DATE ? (
+                <span data-testid="build-date">СБОРКА: {BUILD_DATE}</span>
+              ) : null}
             </div>
             <div className="flex items-center gap-3">
               <a href={mapHref} className="underline">

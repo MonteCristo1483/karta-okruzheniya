@@ -257,3 +257,31 @@ test("Главная: ?b=<несуществующий id> — дружелюб�
   expect(errors).toEqual([]);
   expect(failedRequests).toEqual([]);
 });
+
+test("Главная: дом без года — «Год постройки — нет данных», с годом — год на месте", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("?b=28121119");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText("Год постройки — нет данных").first()).toBeVisible();
+  await expect(page.getByTestId("data-snapshot-date")).toHaveText(
+    /^СНИМОК ДАННЫХ: \d{2}\.\d{2}\.\d{4}$/,
+  );
+  expect(errors).toEqual([]);
+
+  await page.goto("?b=1180386050");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByText("1974 год").first()).toBeVisible();
+  await expect(page.getByText("Год постройки — нет данных")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

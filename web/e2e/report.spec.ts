@@ -152,3 +152,44 @@ test("Отчёт: deep link на нежилой id — дружелюбное с
   await expect(reportDialog(page)).toHaveCount(0);
 });
 
+test("Год постройки: дом без года честно пишет «нет данных» в шторке и отчёте, без ГИС ЖКХ", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("map/?building=28121119");
+  const sheet = page.locator("#building-sheet");
+  await expect(sheet).toHaveAttribute("data-sheet", "open", { timeout: 15_000 });
+  await expect(sheet.getByTestId("sheet-year")).toHaveText(
+    "Год постройки — нет данных",
+  );
+  await expect(sheet).not.toContainText("ГИС ЖКХ");
+
+  await page.getByRole("button", { name: "Полная информация" }).click();
+  const report = reportDialog(page);
+  await expect(report).toBeVisible();
+  await expect(report.getByText("Год постройки", { exact: true })).toBeVisible();
+  await expect(report.getByTestId("report-year")).toHaveText("нет данных");
+  await expect(report).not.toContainText("ГИС ЖКХ");
+  expect(errors).toEqual([]);
+});
+
+test("Год постройки: дом с годом по-прежнему показывает год и источник ГИС ЖКХ", async ({
+  page,
+}) => {
+  await page.goto("map/?building=1180386050");
+  const sheet = page.locator("#building-sheet");
+  await expect(sheet).toHaveAttribute("data-sheet", "open", { timeout: 15_000 });
+  await expect(sheet.getByTestId("sheet-year")).toContainText("Год постройки — 1974");
+  await expect(sheet.getByTestId("sheet-year")).toContainText("ГИС ЖКХ");
+
+  await page.getByRole("button", { name: "Полная информация" }).click();
+  const report = reportDialog(page);
+  await expect(report).toBeVisible();
+  await expect(report.getByTestId("report-year")).toHaveText("1974");
+});
+

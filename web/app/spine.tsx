@@ -2,8 +2,16 @@
 //
 // Одна строка на карточку и отчёт, чтобы уровни читались как части одного
 // документа, хотя поверхности у них разные. Никаких других вариантов текста:
-// порядок и разделители фиксированы, дата — из сборки (next.config.ts env).
-const RAW_DATE = (process.env.NEXT_PUBLIC_REPORT_DATE_DISPLAY ?? "").trim();
+// порядок и разделители фиксированы. Дата документа — дата снимка данных
+// (districts-summary.json → generatedAt, см. next.config.ts), если её нет —
+// дата сборки.
+const RAW_DATA_DATE = (
+  process.env.NEXT_PUBLIC_DATA_SNAPSHOT_DATE_DISPLAY ?? ""
+).trim();
+const RAW_BUILD_DATE = (
+  process.env.NEXT_PUBLIC_REPORT_DATE_DISPLAY ?? ""
+).trim();
+const RAW_DATE = RAW_DATA_DATE || RAW_BUILD_DATE;
 
 function reportDate(value: string): string {
   if (!value) return "дата неизвестна";
