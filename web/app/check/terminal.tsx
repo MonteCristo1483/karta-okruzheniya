@@ -28,7 +28,6 @@ import { shareUrlForBuilding, shareUrlForCompare } from "../share";
 import { ShareFeedback, useShareAction } from "../share-ui";
 import {
   BuildingLoadError,
-  FREE_SCAN_LIMIT,
   PRESET_IDS,
   PRO_PRICE_RUB,
   PRO_SCAN_COUNT,
@@ -105,10 +104,6 @@ const HAIR = "rgba(17,18,16,0.14)";
 const SOFT_INK = "#43423C";
 
 const SCAN_KEY = "check-demo-scans";
-// Pro Pass: ключ-промокод разблокирует 20 проверок в этом браузере.
-const PRO_KEY = "check-pro-pass";
-const PRO_KEY_VALUE = "PRO PASS (20 ПРОВЕРОК АКТИВИРОВАНО)";
-const PRO_ACCESS_CODES = ["MARATHON", "PRO2026", "CONSILI"];
 
 // Выбранный дом всегда в адресной строке (?b=<id>): такую ссылку можно
 // скинуть другу — она откроет терминал сразу на этом доме.
@@ -149,13 +144,6 @@ const UI = "var(--font-ui-src, 'Manrope', system-ui, sans-serif)";
 
 type Mode = "single" | "vs";
 type Slot = "A" | "B";
-type PaywallReason = "scan" | "compare" | "export";
-
-const PAYWALL_REASON: Record<PaywallReason, string> = {
-  scan: "Бесплатные проверки закончились.",
-  compare: "Сравнение двух домов входит в полный доступ.",
-  export: "Скачивание PDF входит в полный доступ.",
-};
 
 function fmtIndex(value: number | null): string {
   return value === null ? "—" : value.toFixed(1);
@@ -1665,14 +1653,12 @@ function TelemetrySection({
   show,
   onToggle,
   onOpenReport,
-  onExport,
   onCompare,
 }: {
   dossier: BuildingDossier;
   show: boolean;
   onToggle: () => void;
   onOpenReport: () => void;
-  onExport: () => void;
   onCompare: () => void;
 }) {
   const synthetic = dossier.synthetic;
@@ -1709,11 +1695,14 @@ function TelemetrySection({
         </button>
         <button
           type="button"
-          onClick={onExport}
-          className="border border-dashed px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.1em] hover:border-solid md:px-5"
+          disabled
+          aria-disabled="true"
+          data-testid="pdf-soon"
+          title="Скачивание PDF-протокола появится позже"
+          className="cursor-not-allowed border border-dashed px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.1em] opacity-70 md:px-5"
           style={{ borderColor: MUTE, color: MUTE, fontFamily: MONO }}
         >
-          PDF · полный доступ
+          PDF · скоро
         </button>
       </div>
 
@@ -2214,53 +2203,61 @@ function VsFactorsDetail({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
   );
 }
 
-function PaywallModal({
-  reason,
-  onClose,
-  onPay,
-  onActivate,
-}: {
-  reason: PaywallReason;
-  onClose: () => void;
-  onPay: () => void;
-  onActivate: () => void;
-}) {
-  const [code, setCode] = useState("");
-  const [codeError, setCodeError] = useState(false);
+function ProSoonModal({ onClose }: { onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusables = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      const inside = active instanceof Node && dialog.contains(active);
+      if (event.shiftKey && (!inside || active === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || active === last)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const submitCode = (event: { preventDefault: () => void }) => {
-    event.preventDefault();
-    const normalized = code.trim().toUpperCase();
-    if (PRO_ACCESS_CODES.includes(normalized)) {
-      setCodeError(false);
-      onActivate();
-    } else {
-      setCodeError(true);
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: "rgba(17,18,16,0.78)" }}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={`Полный доступ · ${PRO_SCAN_COUNT} проверок`}
+        aria-label="Полный доступ · скоро"
         className="w-full max-w-[520px] p-6 md:p-8"
         style={{ background: INK, color: PAPER }}
       >
         <div className="flex items-center justify-between gap-4">
           <span className="text-[10px] uppercase tracking-[0.2em]" style={{ fontFamily: MONO, color: ACID }}>
-            Полный доступ · {PRO_SCAN_COUNT} проверок
+            Полный доступ · скоро
           </span>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="Закрыть"
@@ -2271,25 +2268,26 @@ function PaywallModal({
           </button>
         </div>
         <h2 className="mt-4 text-2xl font-semibold uppercase leading-tight md:text-3xl" style={{ fontFamily: DISPLAY }}>
-          Демо-лимит исчерпан
+          Полный доступ скоро
         </h2>
         <p className="mt-2 text-[13px] leading-snug" style={{ color: "#C9C6BD" }}>
-          {PAYWALL_REASON[reason]} Полный доступ снимает лимит: {PRO_SCAN_COUNT} проверок, сравнение и экспорт PDF.
+          Онлайн-оплата и PDF-протокол ещё готовятся. Пока все проверки домов, сравнение и отчёт доступны
+          бесплатно и без лимита.
         </p>
         <div className="mt-5 flex flex-wrap items-end gap-3 border-y py-4" style={{ borderColor: "#33332F" }}>
           <span className="text-5xl font-semibold leading-none" style={{ fontFamily: DISPLAY, color: ACID }}>
             {PRO_PRICE_RUB} ₽
           </span>
           <span className="pb-1 text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            / ПОЛНЫЙ ДОСТУП · {PRO_SCAN_COUNT} ПРОВЕРОК
+            / ПОЛНЫЙ ДОСТУП · {PRO_SCAN_COUNT} ПРОВЕРОК · СКОРО
           </span>
         </div>
         <ul className="mt-4 space-y-1.5 text-[13px]" style={{ color: "#DAD7CE" }}>
           {[
             `${PRO_SCAN_COUNT} проверок домов без ограничений`,
             "Сравнить 2 дома и вердикт терминала",
-            "Экспорт PDF-протокола для просмотра",
-            "История проверок в этом браузере",
+            "PDF-протокол для просмотра — скоро",
+            "История проверок в этом браузере — скоро",
           ].map((item) => (
             <li key={item} className="flex gap-2">
               <span style={{ color: ACID, fontFamily: MONO }}>+</span>
@@ -2298,73 +2296,16 @@ function PaywallModal({
           ))}
         </ul>
 
-        <form onSubmit={submitCode} className="mt-5 border-y py-4" style={{ borderColor: "#33332F" }}>
-          <label
-            htmlFor="pro-access-code"
-            className="text-[9px] uppercase tracking-[0.14em]"
-            style={{ fontFamily: MONO, color: "#B9B6AD" }}
-          >
-            ВВЕСТИ КЛЮЧ ДОСТУПА
-          </label>
-          <div className="mt-2 flex gap-2">
-            <input
-              id="pro-access-code"
-              value={code}
-              onChange={(event) => {
-                setCode(event.target.value);
-                setCodeError(false);
-              }}
-              aria-label="Ввести ключ доступа"
-              placeholder="MARATHON · PRO2026 · CONSILI"
-              autoComplete="off"
-              className="min-w-0 flex-1 border bg-transparent px-3 py-2.5 text-[13px] uppercase outline-none"
-              style={{ borderColor: codeError ? RED : "#4A4A45", color: PAPER, fontFamily: MONO }}
-            />
-            <button
-              type="submit"
-              className="border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
-              style={{ borderColor: ACID, color: ACID, fontFamily: MONO }}
-            >
-              Войти
-            </button>
-          </div>
-          {codeError && (
-            <p className="mt-2 text-[10px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: RED }}>
-              Ключ не подошёл. Проверьте код или активируйте демо-доступ.
-            </p>
-          )}
-        </form>
-
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={onPay}
-            className="flex-1 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.14em]"
-            style={{ background: ACID, color: INK, fontFamily: MONO }}
-          >
-            Оплатить {PRO_PRICE_RUB} ₽
-          </button>
-          <button
-            type="button"
-            onClick={onActivate}
-            className="border px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em]"
-            style={{ borderColor: ACID, color: ACID, fontFamily: MONO }}
-          >
-            Активировать демо-PRO
-          </button>
-        </div>
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
-            style={{ borderColor: "#4A4A45", color: "#DAD7CE", fontFamily: MONO }}
-          >
-            Вернуться в демо
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="mt-5 w-full border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
+          style={{ borderColor: "#4A4A45", color: "#DAD7CE", fontFamily: MONO }}
+        >
+          Понятно
+        </button>
         <p className="mt-3 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: "#7F7C74" }}>
-          MVP: оплата не подключена · ключи MARATHON / PRO2026 / CONSILI
+          Оплата и PDF появятся позже · сейчас всё бесплатно
         </p>
       </div>
     </div>
@@ -2378,9 +2319,7 @@ export default function TerminalPage() {
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [used, setUsed] = useState(0);
-  const [pro, setPro] = useState(false);
-  const [paywall, setPaywall] = useState<PaywallReason | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [proOpen, setProOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadIssue, setLoadIssue] = useState<{
     kind: BuildingLoadErrorKind;
@@ -2401,8 +2340,6 @@ export default function TerminalPage() {
   const { result: compareShareResult, share: shareCompare } = useShareAction();
 
   const usedRef = useRef(0);
-  const lastPairRef = useRef<string | null>(null);
-  const freePairRef = useRef<string | null>(null);
   const singleSeq = useRef(0);
   const slotSeq = useRef<Record<Slot, number>>({ A: 0, B: 0 });
   const mountedRef = useRef(true);
@@ -2416,8 +2353,6 @@ export default function TerminalPage() {
       const safe = Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
       usedRef.current = safe;
       setUsed(safe);
-      const proRaw = window.localStorage.getItem(PRO_KEY);
-      setPro(proRaw === PRO_KEY_VALUE || proRaw === "1");
     } catch {
       usedRef.current = 0;
     }
@@ -2461,46 +2396,13 @@ export default function TerminalPage() {
     }
   }, []);
 
-  const resetDemo = useCallback(() => {
-    usedRef.current = 0;
-    lastPairRef.current = null;
-    setUsed(0);
-    setApprovedPair(null);
-    setPaywall(null);
-    setNotice("Счётчик проверок сброшен.");
-    try {
-      window.localStorage.removeItem(SCAN_KEY);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const activatePro = useCallback(() => {
-    setPro(true);
-    // Активация PRO должна переоткрыть ранее заблокированное сравнение.
-    lastPairRef.current = null;
-    try {
-      window.localStorage.setItem(PRO_KEY, PRO_KEY_VALUE);
-    } catch {
-      // приватный режим — Pro Pass живёт только в памяти
-    }
-    setPaywall(null);
-    setNotice(`Полный доступ активирован: ${PRO_SCAN_COUNT} проверок доступно.`);
-  }, []);
-
   const results = useMemo(() => searchAddresses(entries, query, 8), [entries, query]);
-
-  const scanLimit = pro ? PRO_SCAN_COUNT : FREE_SCAN_LIMIT;
 
   const pickSingle = useCallback(
     async (id: number, countScan = true) => {
       setQuery("");
       setError(null);
       setLoadIssue(null);
-      if (countScan && usedRef.current >= scanLimit) {
-        setPaywall("scan");
-        return;
-      }
       const seq = ++singleSeq.current;
       setSingleLoading(true);
       setShowTelemetry(false);
@@ -2514,7 +2416,7 @@ export default function TerminalPage() {
         }
         setSingle(dossier);
         // Прямая ссылка (?b=/?building=) — это просмотр, а не проверка:
-        // демо-лимит она не тратит, иначе друг по ссылке упрётся в paywall.
+        // счётчик проверок её не учитывает.
         if (countScan) bumpUsed();
       } catch (err: unknown) {
         if (seq === singleSeq.current) {
@@ -2530,7 +2432,7 @@ export default function TerminalPage() {
         if (seq === singleSeq.current) setSingleLoading(false);
       }
     },
-    [bumpUsed, scanLimit],
+    [bumpUsed],
   );
 
   // Прямая ссылка ?cmp=<A>,<B> открывает сравнение, ?b=<id>/?building=<id> —
@@ -2546,7 +2448,6 @@ export default function TerminalPage() {
       setMode("vs");
       setActiveSlot("A");
       setCompareLoading(true);
-      freePairRef.current = pairKeyIds(aId, bId);
       Promise.all([loadBuildingDossier(aId), loadBuildingDossier(bId)])
         .then(([a, b]) => {
           setSlideA(a);
@@ -2609,26 +2510,13 @@ export default function TerminalPage() {
     [mode, activeSlot, pickSingle, pickSlot],
   );
 
-  // Сравнение — одна проверка на новую пару. Лимит проверяем до показа таблицы;
-  // пара из прямой ссылки ?cmp= — просмотр, демо-лимит не тратит.
+  // Сравнение всегда доступно: до реальной оплаты лимит не блокирует сценарий.
   useEffect(() => {
     if (mode !== "vs" || !slideA || !slideB) return;
     const key = pairKeyIds(slideA.building.id, slideB.building.id);
     if (approvedPair === key) return;
-    if (lastPairRef.current === key) return;
-    lastPairRef.current = key;
-    if (freePairRef.current === key) {
-      freePairRef.current = null;
-      setApprovedPair(key);
-      return;
-    }
-    if (usedRef.current >= scanLimit) {
-      setPaywall("compare");
-      return;
-    }
-    bumpUsed();
     setApprovedPair(key);
-  }, [mode, slideA, slideB, approvedPair, bumpUsed, used, scanLimit]);
+  }, [mode, slideA, slideB, approvedPair]);
 
   // Выбранный дом/пара всегда в адресной строке, чтобы ссылкой можно было
   // поделиться: ?b=<id> для одного дома, ?cmp=<A>,<B> для сравнения.
@@ -2644,10 +2532,6 @@ export default function TerminalPage() {
     if (!single || single.building.isHome === false) return;
     setReportOpen(true);
   }, [single]);
-
-  const exportReport = useCallback(() => {
-    setPaywall("export");
-  }, []);
 
   const compareId =
     mode === "vs" && slideA && slideB
@@ -2669,7 +2553,6 @@ export default function TerminalPage() {
     }
   }, [single, slideA, slideB]);
 
-  const remaining = Math.max(0, scanLimit - used);
   const presetList = useMemo(
     () =>
       PRESET_IDS.map((preset) => ({
@@ -2835,17 +2718,15 @@ export default function TerminalPage() {
                 Сравнить 2 дома
               </button>
             </div>
-            <span
-              className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
-              style={{
-                borderColor: remaining === 0 ? RED : INK,
-                background: remaining === 0 ? RED : "transparent",
-                color: remaining === 0 ? PAPER : INK,
-                fontFamily: MONO,
-              }}
+            <button
+              type="button"
+              data-testid="pro-soon-open"
+              onClick={() => setProOpen(true)}
+              className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
+              style={{ borderColor: INK, fontFamily: MONO }}
             >
-              {pro ? `Полный доступ: ${remaining}/${scanLimit}` : `Бесплатно: ${remaining}/${scanLimit}`}
-            </span>
+              Pro · скоро
+            </button>
             <a
               href={mapHref}
               className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
@@ -2858,18 +2739,15 @@ export default function TerminalPage() {
       </header>
 
       <main className="mx-auto max-w-[1280px] px-4 pb-16 md:px-10">
-        {(notice || error) && (
+        {error && (
           <div
             className="mt-6 border p-3 text-[12px]"
-            style={{ borderColor: HAIR, background: error ? "#FBE3DB" : "rgba(194,255,0,0.22)" }}
+            style={{ borderColor: HAIR, background: "#FBE3DB" }}
           >
-            {error ?? notice}
+            {error}
             <button
               type="button"
-              onClick={() => {
-                setNotice(null);
-                setError(null);
-              }}
+              onClick={() => setError(null)}
               className="ml-3 text-[10px] uppercase underline"
               style={{ fontFamily: MONO }}
             >
@@ -2971,7 +2849,6 @@ export default function TerminalPage() {
                   show={showTelemetry}
                   onToggle={() => setShowTelemetry((value) => !value)}
                   onOpenReport={openReport}
-                  onExport={exportReport}
                   onCompare={() => {
                     setError(null);
                     setMode("vs");
@@ -3076,22 +2953,6 @@ export default function TerminalPage() {
                 </div>
               </div>
             )}
-            {slideA && slideB && !compareApproved && (
-              <div className="mt-8 border border-dashed p-5 md:p-6" style={{ borderColor: RED }}>
-                <Kicker color={RED}>СРАВНЕНИЕ · ЗАКРЫТО</Kicker>
-                <p className="mt-2 text-[13px]" style={{ color: SOFT_INK }}>
-                  Сравнить 2 дома можно в полном доступе — демо-лимит проверок израсходован.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setPaywall("compare")}
-                  className="mt-4 border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
-                  style={{ borderColor: INK, background: INK, color: ACID, fontFamily: MONO }}
-                >
-                  Открыть полный доступ
-                </button>
-              </div>
-            )}
           </section>
         )}
 
@@ -3108,21 +2969,11 @@ export default function TerminalPage() {
             style={{ fontFamily: MONO, color: MUTE }}
           >
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <span>
-                MVP // ПРОВЕРЕНО {used}/{scanLimit} {pro ? "· ПОЛНЫЙ ДОСТУП" : ""}
-              </span>
+              <span>MVP // ПРОВЕРЕНО {used}</span>
               <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : entriesLoading ? "…" : "—"}</span>
               <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>
             </div>
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={resetDemo}
-                className="border px-2 py-1 text-[9px] uppercase tracking-[0.08em] hover:bg-[#111210] hover:text-[#F3F1EC]"
-                style={{ borderColor: INK, fontFamily: MONO }}
-              >
-                Сбросить демо-лимит
-              </button>
               <a href={mapHref} className="underline">
                 3D-карта ↗
               </a>
@@ -3135,17 +2986,7 @@ export default function TerminalPage() {
         <BuildingReport building={single.building} onClose={() => setReportOpen(false)} />
       )}
 
-      {paywall && (
-        <PaywallModal
-          reason={paywall}
-          onClose={() => setPaywall(null)}
-          onActivate={activatePro}
-          onPay={() => {
-            setPaywall(null);
-            setNotice("MVP: оплата ещё не подключена — это витрина Pro Pass. Демо-лимит можно сбросить в футере.");
-          }}
-        />
-      )}
+      {proOpen && <ProSoonModal onClose={() => setProOpen(false)} />}
     </div>
   );
 }
