@@ -37,7 +37,8 @@ SELECT b.osm_id,
        s.breakdown,
        coalesce(b.addr_street, ''),
        coalesce(b.addr_housenumber, ''),
-       y.building_year
+       y.building_year,
+       y.year_source
 FROM buildings b
 LEFT JOIN scores s ON s.building_id = b.osm_id
 LEFT JOIN building_year_match y ON y.osm_id = b.osm_id
@@ -67,8 +68,8 @@ def refresh(cur, path: Path) -> dict:
 
     cur.execute(PROPS_QUERY, (ids,))
     rows = {
-        int(osm_id): (is_home, index, breakdown, street, house, year)
-        for osm_id, is_home, index, breakdown, street, house, year in cur.fetchall()
+        int(osm_id): (is_home, index, breakdown, street, house, year, year_source)
+        for osm_id, is_home, index, breakdown, street, house, year, year_source in cur.fetchall()
     }
 
     missing = 0
@@ -79,12 +80,13 @@ def refresh(cur, path: Path) -> dict:
         if row is None:
             missing += 1
             continue
-        is_home, index, breakdown, street, house, year = row
+        is_home, index, breakdown, street, house, year, year_source = row
         props["is_home"] = bool(is_home)
         props["index"] = float(index) if (index is not None and is_home) else None
         props["breakdown"] = breakdown if is_home else None
         props["address"] = ", ".join(part for part in (street, house) if part) or None
         props["year"] = year
+        props["year_source"] = year_source
         if props["is_home"] and props["index"] is None:
             homes_missing_index += 1
 
