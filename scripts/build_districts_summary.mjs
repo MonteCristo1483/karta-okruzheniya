@@ -7,13 +7,15 @@
 //                                                        props {index, address, height, year, breakdown}
 // Выход:
 //   web/public/districts-summary.json   — {formulaVersion,generatedAt,
-//                                          districts:[{id,name,bbox,homes,homesV2,median,mean,p25,p75,share7,share5,status}]}
-//   web/public/district-outlines.geojson — FeatureCollection упрощённых контуров
+//                                          districts:[{id,name,bbox,center,homes,homesV2,median,mean,p25,p75,share7,share5,status}]}
+//   web/public/district-outlines.geojson — FeatureCollection упрощённых контуров (properties.center — внутри полигона)
 //
 // Правила:
 //   * дома уникальны по feature.id (tippecanoe --use-attribute-for-id=id), дубли из соседних тайлов
 //     склеиваются по площади: центроид = взвешенное по площади среднее частей;
 //   * район определяется point-in-polygon по центроиду (bbox-префильтр по 132 районам);
+//   * center — внутренняя точка крупнейшего полигона (центроид, если внутри; иначе
+//     середина самого широкого горизонтального сегмента со сканом по широте);
 //   * медиана/среднее/квартили считаются только по домам с v2-индексом, при homesV2 < 20 — null
 //     и status:"insufficient";
 //   * share7/share5 — доля v2-домов с индексом ≥7/≥5, целые проценты (0..100);
@@ -91,11 +93,14 @@ function readDistricts() {
       else if (g?.type === "MultiPolygon") polygons.push(...g.coordinates);
     }
     if (id == null) id = Number(name);
+    const center = interiorCenter(polygons);
+    if (!center) throw new Error(`Не удалось найти внутреннюю точку района ${id}`);
     list.push({
       id,
       name: title ?? String(id),
       polygons,
       bbox: bboxOf(polygons),
+      center,
       homes: 0,
       homesV2: 0,
       values: [],
@@ -165,6 +170,63 @@ function pointInPolygon(lon, lat, rings) {
     if (pointInRing(lon, lat, rings[i])) return false;
   }
   return true;
+}
+
+// Внутренняя точка крупнейшего полигона района: взвешенный центроид, если он
+// внутри (не в дыре и не вне вогнутого контура); иначе — середина самого
+// широкого горизонтального сегмента по сканам широты (гарантированно внутри).
+function interiorCenter(polygons) {
+  let target = null;
+  for (const rings of polygons) {
+    const m = polygonMoments(rings);
+    if (!target || m.area > target.area) {
+      target = { rings, area: m.area, cx: m.cx, cy: m.cy };
+    }
+  }
+  if (!target) return null;
+  const inside = (lon, lat) => pointInPolygon(lon, lat, target.rings);
+  const picked = (lon, lat) => {
+    const p = [round(lon, 6), round(lat, 6)];
+    return inside(p[0], p[1]) ? p : null;
+  };
+  if (target.area > 0) {
+    const byCentroid = picked(target.cx, target.cy);
+    if (byCentroid) return byCentroid;
+  }
+
+  let minLat = Infinity, maxLat = -Infinity;
+  for (const ring of target.rings) {
+    for (const [, lat] of ring) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+  }
+  const candidates = [];
+  const scans = 64;
+  for (let k = 1; k <= scans; k++) {
+    const lat = minLat + ((maxLat - minLat) * k) / (scans + 1);
+    const xs = [];
+    for (const ring of target.rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [x1, y1] = ring[j];
+        const [x2, y2] = ring[i];
+        if ((y1 > lat) !== (y2 > lat)) {
+          xs.push(x1 + ((lat - y1) * (x2 - x1)) / (y2 - y1));
+        }
+      }
+    }
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const len = xs[i + 1] - xs[i];
+      if (len > 0) candidates.push({ len, lon: (xs[i] + xs[i + 1]) / 2, lat });
+    }
+  }
+  candidates.sort((a, b) => b.len - a.len);
+  for (const c of candidates) {
+    const p = picked(c.lon, c.lat);
+    if (p) return p;
+  }
+  return null;
 }
 
 // --------------------------------------------------------------------------- #
@@ -411,6 +473,7 @@ function buildOutlines(districts) {
       properties: {
         id: d.id,
         name: d.name,
+        center: d.center,
         median: d.median,
         homesV2: d.homesV2,
         status: d.status,
@@ -593,6 +656,7 @@ const summary = districts.map((d) => ({
   id: d.id,
   name: d.name,
   bbox: d.bbox.map((v) => round(v, 5)),
+  center: d.center,
   homes: d.homes,
   homesV2: d.homesV2,
   median: d.median,

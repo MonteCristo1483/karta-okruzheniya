@@ -10,9 +10,19 @@ type DistrictSummary = {
   id: number;
   name: string;
   bbox: [number, number, number, number];
+  center?: [number, number];
   homesV2: number;
   share7: number | null;
   status: string;
+};
+
+type Ring = [number, number][];
+type DistrictGeometry =
+  | { type: "Polygon"; coordinates: Ring[] }
+  | { type: "MultiPolygon"; coordinates: Ring[][] };
+type OutlineFeature = {
+  properties: { id: number; center?: [number, number] };
+  geometry: DistrictGeometry;
 };
 
 const PARSED = JSON.parse(
@@ -21,6 +31,38 @@ const PARSED = JSON.parse(
 const SUMMARY: DistrictSummary[] = Array.isArray(PARSED)
   ? PARSED
   : PARSED.districts;
+const OUTLINES = JSON.parse(
+  readFileSync(resolve(process.cwd(), "public", "district-outlines.geojson"), "utf8"),
+) as { features: OutlineFeature[] };
+
+function pointInRing(lon: number, lat: number, ring: Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (
+      (yi > lat) !== (yj > lat) &&
+      lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function pointInPolygon(lon: number, lat: number, rings: Ring[]): boolean {
+  if (!pointInRing(lon, lat, rings[0])) return false;
+  for (let i = 1; i < rings.length; i++) {
+    if (pointInRing(lon, lat, rings[i])) return false;
+  }
+  return true;
+}
+
+function pointInGeometry(lon: number, lat: number, geometry: DistrictGeometry): boolean {
+  const polygons =
+    geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.some((rings) => pointInPolygon(lon, lat, rings));
+}
 
 const CENTER: [number, number] = [37.62, 55.76];
 
@@ -138,8 +180,12 @@ test("Районы: плашки медианы на z12, перелёт по к
     const c = map.getCenter();
     return [c.lng, c.lat];
   });
-  expect(Math.abs(center[0] - (bbox[0] + bbox[2]) / 2)).toBeLessThanOrEqual(0.02);
-  expect(Math.abs(center[1] - (bbox[1] + bbox[3]) / 2)).toBeLessThanOrEqual(0.02);
+  const anchor = district!.center ?? [
+    (bbox[0] + bbox[2]) / 2,
+    (bbox[1] + bbox[3]) / 2,
+  ];
+  expect(Math.abs(center[0] - anchor[0])).toBeLessThanOrEqual(0.02);
+  expect(Math.abs(center[1] - anchor[1])).toBeLessThanOrEqual(0.02);
 
   // Уровень выбранного дома: ни плашек, ни контуров районов.
   await page.evaluate(() => {
@@ -170,6 +216,66 @@ test("Районы: плашки медианы на z12, перелёт по к
   });
   expect(layersVisible?.zoom ?? 0).toBeGreaterThanOrEqual(13.4);
   expect(layersVisible?.fill).toBe(true);
+});
+
+test("Районы: плашка и flyTo Некрасовки по center внутри полигона, а не по bbox-центру", async ({
+  page,
+}) => {
+  const id = 1255577; // район Некрасовка: bbox-центр вне полигона
+  const district = SUMMARY.find((d) => d.id === id);
+  const feature = OUTLINES.features.find((f) => f.properties.id === id);
+  expect(district, "Некрасовка есть в сводке").toBeTruthy();
+  expect(feature, "Некрасовка есть в контурах").toBeTruthy();
+  const center = district!.center;
+  expect(center, "у Некрасовки есть center").toBeTruthy();
+  const bbox = district!.bbox;
+  const bboxCenter: [number, number] = [
+    (bbox[0] + bbox[2]) / 2,
+    (bbox[1] + bbox[3]) / 2,
+  ];
+  expect(
+    pointInGeometry(bboxCenter[0], bboxCenter[1], feature!.geometry),
+    "исходный bbox-центр Некрасовки вне её полигона",
+  ).toBe(false);
+  expect(
+    pointInGeometry(center![0], center![1], feature!.geometry),
+    "center Некрасовки внутри её полигона",
+  ).toBe(true);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("map/");
+  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.waitForFunction(() =>
+    Boolean((window as unknown as { __map?: unknown }).__map),
+  );
+
+  await jumpTo(page, center!, 13);
+  const plate = page.locator(
+    `[data-testid="district-plate"][data-district-id="${id}"]`,
+  );
+  await expect(plate).toBeVisible({ timeout: 15_000 });
+  await plate.click();
+  await page.waitForTimeout(1_200);
+
+  const mapCenter = await page.evaluate(() => {
+    const map = (
+      window as unknown as {
+        __map: { getCenter: () => { lng: number; lat: number } };
+      }
+    ).__map;
+    const c = map.getCenter();
+    return [c.lng, c.lat] as [number, number];
+  });
+  expect(
+    Math.hypot(mapCenter[0] - center![0], mapCenter[1] - center![1]),
+    "flyTo встал на center района",
+  ).toBeLessThanOrEqual(0.02);
+  expect(
+    pointInGeometry(mapCenter[0], mapCenter[1], feature!.geometry),
+    "центр камеры после клика внутри полигона Некрасовки",
+  ).toBe(true);
 });
 
 test("Районы: на мобильном 390x844 плашки не перекрываются капсулой слоёв на z12", async ({
