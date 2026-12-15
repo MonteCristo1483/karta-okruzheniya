@@ -140,3 +140,15 @@ test("Отчёт: «Зелень рядом» — пункт с типом, ра
   ).toBeVisible();
 });
 
+test("Отчёт: deep link на нежилой id — дружелюбное сообщение, отчёт не открывается", async ({
+  page,
+}) => {
+  // Нежилое здание из Пресненского района (is_home: false, в индексе жилых его нет).
+  await page.goto("map/?building=11015383&view=report");
+
+  await expect(page.getByText(/Дом не найден|Нежилое/)).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(reportDialog(page)).toHaveCount(0);
+});
+

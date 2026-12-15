@@ -31,10 +31,39 @@ const ui = Manrope({
   fallback: ["system-ui", "-apple-system", "Segoe UI", "sans-serif"],
 });
 
+const SITE_URL = "https://montecristo1483.github.io";
+const OG_IMAGE = "/karta-okruzheniya/og.jpg";
+const DESCRIPTION =
+  "Индекс окружения дома 0–10 по открытым данным: свет, двор, шум, доступность и главные минусы. Жилые дома Москвы.";
+
 export const metadata: Metadata = {
-  title: "Карта окружения — Пресненский",
+  metadataBase: new URL(SITE_URL),
+  title: "Карта окружения — Москва",
+  description: DESCRIPTION,
   manifest: "/karta-okruzheniya/manifest.json",
   icons: { icon: "/karta-okruzheniya/icon.svg" },
+  openGraph: {
+    type: "website",
+    locale: "ru_RU",
+    siteName: "Карта окружения",
+    url: "/karta-okruzheniya/",
+    title: "Карта окружения — Москва",
+    description: DESCRIPTION,
+    images: [
+      {
+        url: OG_IMAGE,
+        width: 1200,
+        height: 630,
+        alt: "Карта окружения: индекс окружения дома и главные минусы",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Карта окружения — Москва",
+    description: DESCRIPTION,
+    images: [OG_IMAGE],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

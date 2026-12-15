@@ -1,7 +1,7 @@
 // Вертикальная PNG-карточка досье для Telegram / соцсетей.
 //
 // 1080×1350 (4:5) — «плакат» в эстетике Marathon 2026: тёмная подложка,
-// координатная сетка, кислотная шапка и один экран инженерных замеров.
+// координатная сетка, кислотная шапка и один экран инженерных показателей.
 // Рисуем нативным Canvas 2D без внешних библиотек и без растровых ассетов:
 // шрифты берём из next/font, уже загруженные страницей.
 //
@@ -516,7 +516,7 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
       : [
           `~${swarm?.cars ?? "—"} АВТО · ${posterPerCar} М²/АВТО`,
           `СВОБОДНО ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} ЖИЛЫХ`,
-          "ЭВРИСТИКА, НЕ ЗАМЕР · 5 — НОРМА 25 М²",
+          "ЭВРИСТИКА, НЕ ИЗМЕРЕНИЕ · 5 — НОРМА 25 М²",
         ],
     pressure !== null && pressure <= 3 ? RED : pressure === null ? MUTE : ACID,
   );
@@ -577,7 +577,7 @@ function drawFactors(ctx: Ctx, dossier: BuildingDossier): void {
   setFont(ctx, 700, 13, MONO);
   ctx.fillStyle = MUTE;
   ctx.textAlign = "left";
-  ctx.fillText("ТОП-3 ФАКТОРА СРЕДЫ // ЗАМЕР VS НОРМАТИВ", M, 1122);
+  ctx.fillText("ТОП-3 ФАКТОРА СРЕДЫ // ЗНАЧЕНИЕ VS НОРМАТИВ", M, 1122);
 
   if (rows.length === 0) {
     setFont(ctx, 500, 14, MONO);
@@ -597,7 +597,7 @@ function drawFactors(ctx: Ctx, dossier: BuildingDossier): void {
     const detail =
       row.factor.missing || row.factor.value === null
         ? "НЕТ ДАННЫХ"
-        : `ЗАМЕР ${row.factor.value.toFixed(2)} · ВЕС ${row.factor.weight}%`;
+        : `ЗНАЧЕНИЕ ${row.factor.value.toFixed(2)} · ВЕС ${row.factor.weight}%`;
     setFont(ctx, 500, 13, MONO);
     ctx.fillStyle = row.tag === "CRITICAL" ? RED : MUTE;
     ctx.textAlign = "right";
