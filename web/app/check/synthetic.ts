@@ -45,7 +45,7 @@ export type SolarBlockingDir = "E" | "S" | "W";
 
 export type SolarIndex = {
   floors: number;
-  /** Этажность дома для разреза: не ниже 12, если высота из OSM — стилобат. */
+  /** Этажность дома для разреза: round(height / 3), 12 только если высоты нет. */
   buildingFloors: number;
   heightM: number;
   /** null — «с любого этажа»: тени соседей не достают. */
@@ -726,13 +726,32 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     siteRedzones.splice(SITE_MAX_REDZONES);
   }
 
+  const rawHeight = heightM !== null && heightM > 0 ? heightM : null;
+  // Если в OSM есть реальная высота от 3 м — используем её; 36 м / 12 эт.
+  // только при полном отсутствии высоты (раньше 9 м превращались в 36 м).
+  const selfHeight = rawHeight !== null && rawHeight >= 3 ? rawHeight : 36;
+  const buildingFloors = Math.max(1, Math.round(selfHeight / FLOOR_M));
+
   const facade: FacadeSector[] = DIR_ORDER.map((dir) => {
     const acc = sectors[dir];
     const tall = acc.tall;
     const low = acc.low;
-    const nearest =
-      tall && low ? (tall.m <= low.m ? tall : low) : tall ?? low ?? null;
-    const occluded = tall !== null && acc.noisyM !== null && tall.m < acc.noisyM;
+    // Главный сосед сектора — тот, кто реально даёт наибольший угол
+    // перекрытия atan2(H, dist), а не просто ближайший по дистанции.
+    const main =
+      tall && low
+        ? Math.atan2(tall.h, Math.max(tall.m, 0.1)) >=
+          Math.atan2(low.h, Math.max(low.m, 0.1))
+          ? tall
+          : low
+        : tall ?? low ?? null;
+    // «Почти не слышно» только за капитальным домом, сопоставимым с нашим.
+    const occluded =
+      tall !== null &&
+      tall.h >= 15 &&
+      tall.h >= 0.5 * selfHeight &&
+      acc.noisyM !== null &&
+      tall.m < acc.noisyM;
     const roadActive = acc.noisyM !== null && !occluded;
     const noisyCritical = roadActive && acc.noisyM! < ROAD_CLOSE_M;
     const noisyWarn = roadActive && acc.noisyM! < ROAD_WARN_M;
@@ -755,8 +774,8 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     return {
       dir,
       label: DIR_LABEL[dir],
-      neighborM: nearest === null ? null : round1(nearest.m),
-      neighborHeightM: nearest?.h ?? null,
+      neighborM: main === null ? null : round1(main.m),
+      neighborHeightM: main?.h ?? null,
       tallNeighborM: tall === null ? null : round1(tall.m),
       tallNeighborHeightM: tall?.h ?? null,
       lowNeighborM: low === null ? null : round1(low.m),
@@ -823,15 +842,16 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   // Избегать (окна соседа впритык / шумная дорога): самая тяжёлая CRITICAL-сторона.
   const criticalSectors = facade.filter((sector) => sector.status === "CRITICAL");
   const avoidRank = (sector: FacadeSector): number => {
+    // Стена впритык (< 30 м) важнее шумной дороги (< 65 м).
     const wall = wallClose(sector)
-      ? (WALL_CRITICAL_M - (sector.tallNeighborM ?? WALL_CRITICAL_M)) * 10
+      ? 10000 + (WALL_CRITICAL_M - (sector.tallNeighborM ?? WALL_CRITICAL_M)) * 10
       : 0;
     const road = roadClose(sector) ? 65 - (roadActiveOf(sector) ?? 65) : 0;
     return 1000 + wall + road;
   };
   const worstSector = criticalSectors.length
     ? [...criticalSectors].sort((a, b) => avoidRank(b) - avoidRank(a))[0]
-    : ([...facade].sort((a, b) => bestRank(a) - bestRank(b))[0] ?? null);
+    : null;
   const worstDir = worstSector?.dir ?? null;
 
   // Солнце: тень соседа на фасаде = H − d·tan(19°). Юг/восток/запад.
@@ -872,20 +892,10 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     .filter((value): value is number => value !== null);
   const wallDistances = tallDistances.length ? tallDistances : anyDistances;
   const minWallDistM = wallDistances.length ? Math.min(...wallDistances) : null;
-  const rawHeight = heightM !== null && heightM > 0 ? heightM : null;
-  // Высота из OSM часто приходит от мелкого стилобата (башня Федерация,
-  // 28121119, — 9 м в полигоне): для этажности берём 36 м и пол в 12 этажей,
-  // чтобы разрез и степпер не зажимали пользователя в «3 эт. из 3».
-  const knownHeight = rawHeight !== null && rawHeight >= 9 ? rawHeight : null;
-  const height = knownHeight ?? 36;
-  const buildingFloors =
-    knownHeight !== null
-      ? Math.max(1, Math.round(knownHeight / FLOOR_M))
-      : Math.max(12, Math.round(36 / FLOOR_M));
   const solar: SolarIndex = {
     floors: buildingFloors,
     buildingFloors,
-    heightM: height,
+    heightM: selfHeight,
     recommendedFloor: shadowM > 0.5 ? Math.ceil(shadowM / FLOOR_M) + 1 : null,
     minWallDistM,
     shadowM: round1(Math.max(0, shadowM)),

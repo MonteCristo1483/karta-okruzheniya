@@ -929,6 +929,14 @@ const DIR_ADJ_RU: Record<string, string> = {
   W: "западной",
 };
 
+function floorsWordRu(n: number): string {
+  const mod10 = Math.abs(n) % 10;
+  const mod100 = Math.abs(n) % 100;
+  if (mod10 === 1 && mod100 !== 11) return "этаж";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "этажа";
+  return "этажей";
+}
+
 /** Чек-лист «что проверить лично» — всегда ровно 3 конкретных пункта. */
 export type SiteCheck = { key: string; text: string };
 
@@ -961,14 +969,16 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
       key: "transport",
       text:
         noiseSector && noiseSector.noisyM !== null
-          ? `Шум: со стороны ${DIR_WHERE[noiseSector.dir] ?? "улицы"} проходит улица в ${Math.round(noiseSector.noisyM)} м. Послушайте фон у окна в час пик (7–9 и 18–20), закройте окно и сравните тишину.`
+          ? `Шум: со стороны ${DIR_FROM[noiseSector.dir] ?? "улицы"} проходит улица в ${Math.round(noiseSector.noisyM)} м. Послушайте фон у окна в час пик (7–9 и 18–20), закройте окно и сравните тишину.`
           : "Шум: больших магистралей рядом нет, но проверьте фон со стороны ближайшей улицы в час пик — утром и вечером.",
     },
     {
       key: "solar",
       text:
         blocking && solar.recommendedFloor !== null
-          ? `Освещённость: с ${DIR_ADJ_RU[blocking] ?? "западной"} стороны соседний дом затеняет этажи ниже ${solar.recommendedFloor}-го — проверьте свет в комнатах, если окна выходят на ${DIR_TO_RU[blocking] ?? "запад"}.`
+          ? solar.recommendedFloor > solar.buildingFloors
+            ? `Освещённость: с ${DIR_ADJ_RU[blocking] ?? "западной"} стороны соседний дом перекрывает солнце на всех этажах — проверьте свет в комнатах, если окна выходят на ${DIR_TO_RU[blocking] ?? "запад"}.`
+            : `Освещённость: с ${DIR_ADJ_RU[blocking] ?? "западной"} стороны соседний дом затеняет этажи ниже ${solar.recommendedFloor}-го — проверьте свет в комнатах, если окна выходят на ${DIR_TO_RU[blocking] ?? "запад"}.`
           : "Освещённость: тени соседей нет — днём проверьте, не закрывают ли окна деревья, козырьки или соседние корпуса.",
     },
     {
@@ -1025,7 +1035,9 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
   const transportParts: string[] = [];
   if (roadSector && roadM !== null) {
     transportParts.push(
-      `Ближайшая улица — ${fmtM(roadM)} (${DIR_WHERE[roadSector.dir] ?? "рядом"})`,
+      `Ближайшая улица — ${fmtM(roadM)} (${
+        DIR_WHERE[roadSector.dir] ? `на ${DIR_WHERE[roadSector.dir]}` : "рядом"
+      })`,
     );
   } else {
     transportParts.push("Больших магистралей рядом нет");
@@ -1083,9 +1095,12 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
         : "Ветер иногда приносит выбросы со стороны промобъектов.";
 
   const solar = synthetic?.solar ?? null;
-  const homeFact = `Дом ${dossier.building.year ?? "—"} года${
-    solar ? `, ${solar.buildingFloors} эт. (${Math.round(solar.heightM)} м)` : ""
-  }.`;
+  const solarPart = solar
+    ? `${solar.buildingFloors} ${floorsWordRu(solar.buildingFloors)} (${Math.round(solar.heightM)} м)`
+    : "";
+  const homeFact = dossier.building.year
+    ? `Дом ${dossier.building.year} года${solarPart ? `, ${solarPart}` : ""}.`
+    : `Год постройки не указан${solarPart ? `, ${solarPart}` : ""}.`;
 
   return [
     {

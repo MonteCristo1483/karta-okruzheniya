@@ -196,6 +196,10 @@ function plural(n: number, one: string, few: string, many: string): string {
   return many;
 }
 
+function floorsWord(n: number): string {
+  return plural(n, "этаж", "этажа", "этажей");
+}
+
 function factorTone(factor: { good: boolean; level: string | null }): string {
   if (factor.level === null) return "#A9A69D";
   return factor.good ? INK : RED;
@@ -687,17 +691,19 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
         {synthetic.facade.map((sector) => {
           const noisy = sector.noisyM;
           const roadActive = noisy !== null && !sector.noisyOccluded;
-          const nearestM =
-            sector.lowOnly && sector.lowNeighborM !== null
-              ? sector.lowNeighborM
-              : sector.tallNeighborM ?? sector.neighborM;
-          const tallFloors = floorsOfHeight(sector.tallNeighborHeightM);
-          const lowFloors = floorsOfHeight(sector.lowNeighborHeightM);
+          // Стена впритык (< 30 м) важнее дороги; главный сосед — по max atan2(H, d).
+          const shownNeighbor =
+            sector.tallNeighborM !== null && sector.tallNeighborM < 30
+              ? { m: sector.tallNeighborM, h: sector.tallNeighborHeightM }
+              : sector.neighborM !== null
+                ? { m: sector.neighborM, h: sector.neighborHeightM }
+                : null;
+          const nearestM = shownNeighbor?.m ?? null;
+          const shownFloors = floorsOfHeight(shownNeighbor?.h ?? null);
+          const shownIsLow = shownNeighbor?.h !== null && (shownNeighbor?.h ?? 999) <= 11;
+          const openView =
+            (shownNeighbor?.m ?? Infinity) >= 15 && (noisy === null || noisy >= 100);
           const roadClose = roadActive && (noisy ?? 999) < 65;
-          const hasRoadClose = (sector: FacadeSector): boolean => {
-            const road = sector.noisyOccluded ? null : sector.noisyM;
-            return road !== null && road < 65;
-          };
           return (
             <div
               key={sector.dir}
@@ -722,15 +728,17 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
                 {fmtMeters(nearestM)}
               </div>
               <div className="mt-1 text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
-                {sector.lowOnly && sector.lowNeighborM !== null
-                  ? `низкое здание (${lowFloors ?? "1–3"} эт.) · обзор открыт`
-                  : sector.tallNeighborM !== null
-                    ? `дом ${tallFloors ?? "?"} эт. · высота ${Math.round(sector.tallNeighborHeightM ?? 0)} м`
-                    : "свободная сторона"}
+                {shownNeighbor
+                  ? shownIsLow
+                    ? `низкое здание (${shownFloors ?? "1–3"} эт.)${openView ? " · обзор открыт" : ""}`
+                    : `дом ${shownFloors ?? "?"} эт. · высота ${Math.round(shownNeighbor.h ?? 0)} м`
+                  : "свободная сторона"}
               </div>
               <div className="mt-2 text-[10px] leading-snug" style={{ color: roadClose ? RED : SOFT_INK }}>
                 {noisy === null
-                  ? "Больших дорог рядом нет · в сторону двора"
+                  ? shownNeighbor && shownNeighbor.m < 15
+                    ? "Больших дорог рядом нет · сосед близко"
+                    : "Больших дорог рядом нет · в сторону двора"
                   : sector.noisyOccluded
                     ? `Дорога в ${Math.round(noisy)} м, но за соседним домом — почти не слышно`
                     : roadClose
@@ -760,7 +768,14 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
             {synthetic.facade
               .filter((sector) => {
                 const road = sector.noisyOccluded ? null : sector.noisyM;
-                return !(road !== null && road < 65) && sector.status !== "CRITICAL";
+                const neighborClose = sector.neighborM !== null && sector.neighborM < 15;
+                const roadClose = sector.noisyM !== null && sector.noisyM < 100;
+                return (
+                  !neighborClose &&
+                  !roadClose &&
+                  !(road !== null && road < 65) &&
+                  sector.status !== "CRITICAL"
+                );
               })
               .map((sector) => sector.label)
               .join(", ") || "—"}
@@ -784,6 +799,7 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
           </span>
         )}
         {worst &&
+          worst.status === "CRITICAL" &&
           !synthetic.facade.some((sector) => {
             const road = sector.noisyOccluded ? null : sector.noisyM;
             return road !== null && road < 65 && sector.dir === worst.dir;
@@ -792,6 +808,16 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
               НЕ БРАТЬ: <b>{worst.label}</b>
             </span>
           )}
+        {!worst &&
+          (() => {
+            const soft = synthetic.facade.find((sector) => sector.status === "WARNING");
+            if (!soft) return null;
+            return (
+              <span style={{ color: MUTE }}>
+                МЕНЬШЕ СОЛНЦА: <b>{soft.label}</b>
+              </span>
+            );
+          })()}
       </div>
     </SyntheticCard>
   );
@@ -803,6 +829,8 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const blockingLabel = blockingDir
     ? synthetic.facade.find((sector) => sector.dir === blockingDir)?.label ?? null
     : null;
+  const floors = solar.buildingFloors;
+  const impossible = solar.recommendedFloor !== null && solar.recommendedFloor > floors;
   const openLabels = solar.openSunSectors
     .map((dir) => synthetic.facade.find((sector) => sector.dir === dir)?.label ?? null)
     .filter((label): label is string => label !== null);
@@ -810,16 +838,26 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
     <SyntheticCard index="02" title="Солнце и этажи" note="МОСКВА · СОЛНЦЕ 19°">
       <div className="flex items-end gap-2">
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY }}>
-          {solar.recommendedFloor === null ? "любой" : `с ${solar.recommendedFloor}-го`}
+          {solar.recommendedFloor === null
+            ? "любой"
+            : impossible
+              ? "тень"
+              : `с ${solar.recommendedFloor}-го`}
         </span>
         <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
-          {solar.recommendedFloor === null ? "этаж — тени нет" : "этажа и выше"}
+          {solar.recommendedFloor === null
+            ? "этаж — тени нет"
+            : impossible
+              ? "на всех этажах"
+              : "этажа и выше"}
         </span>
       </div>
       <p className="mt-2 text-[12px] leading-snug" style={{ color: SOFT_INK }}>
         {solar.recommendedFloor === null
           ? "Высотные соседние дома не закрывают солнце: берите любой этаж."
-          : `С ${solar.recommendedFloor}-го этажа и выше дом выходит из тени соседей. Тень${blockingLabel ? ` с ${DIR_FROM[blockingLabel] ?? "юга"}` : ""} поднимается до ${solar.shadowM} м.`}
+          : impossible
+            ? `Прямое солнце перекрыто на всех этажах: тень${blockingLabel ? ` с ${DIR_FROM[blockingLabel] ?? "юга"}` : ""} поднимается выше крыши (до ${solar.shadowM} м).`
+            : `С ${solar.recommendedFloor}-го этажа и выше дом выходит из тени соседей. Тень${blockingLabel ? ` с ${DIR_FROM[blockingLabel] ?? "юга"}` : ""} поднимается до ${solar.shadowM} м.`}
       </p>
       {openLabels.length > 0 && (
         <p className="mt-1.5 text-[10px] leading-snug" style={{ color: MUTE }}>
@@ -840,7 +878,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
             В ДОМЕ
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
-            {solar.floors} эт · {Math.round(solar.heightM)} м
+            {floors} эт · {Math.round(solar.heightM)} м
           </div>
         </div>
         <div>
@@ -1102,33 +1140,32 @@ function HeroPassport({
   targetFloor: number | null;
   onFloorChange: (floor: number | null) => void;
 }) {
+  const building = dossier.building;
+  const silhouette = silhouetteOf(building);
+  const chip = scoreChipStyle(building.index);
+  const synthetic = dossier.synthetic;
+  const solar = synthetic?.solar ?? null;
+  const percentile = dossier.overallPercentile;
+  // Единая честная этажность: solar.buildingFloors (round(height / 3),
+  // 12 эт. / 36 м только при отсутствии высоты), без искусственного минимума 16.
+  const stepperFloors = Math.max(1, solar?.buildingFloors ?? silhouette.floors);
+  const effectiveTargetFloor =
+    targetFloor === null
+      ? null
+      : Math.max(1, Math.min(stepperFloors, Math.round(targetFloor)));
   const [posterBusy, setPosterBusy] = useState(false);
   const [posterError, setPosterError] = useState<string | null>(null);
   const downloadPoster = useCallback(async () => {
     setPosterBusy(true);
     setPosterError(null);
     try {
-      await exportDossierPosterPNG(dossier, targetFloor);
+      await exportDossierPosterPNG(dossier, effectiveTargetFloor);
     } catch (err: unknown) {
       setPosterError(err instanceof Error ? err.message : "Не удалось собрать PNG-досье");
     } finally {
       setPosterBusy(false);
     }
-  }, [dossier, targetFloor]);
-
-  const building = dossier.building;
-  const silhouette = silhouetteOf(building);
-  const chip = scoreChipStyle(building.index);
-  const synthetic = dossier.synthetic;
-  const percentile = dossier.overallPercentile;
-  // Степпер не должен упираться в «3 эт. из 3», когда OSM даёт высоту
-  // стилобата (9 м), — держим минимум 16 этажей и выбранный этаж.
-  const stepperFloors = Math.max(
-    silhouette.floors,
-    synthetic?.solar.buildingFloors ?? 0,
-    targetFloor ?? 0,
-    16,
-  );
+  }, [dossier, effectiveTargetFloor]);
 
   const instruments = synthetic ? (
     <div className="grid gap-3 md:grid-cols-2">
@@ -1147,12 +1184,12 @@ function HeroPassport({
         <div className="mb-2">
           <FloorStepper
             floors={stepperFloors}
-            value={targetFloor}
+            value={effectiveTargetFloor}
             onChange={onFloorChange}
             compact
           />
         </div>
-        <SolarCrossSectionSVG synthetic={synthetic} targetFloor={targetFloor} />
+        <SolarCrossSectionSVG synthetic={synthetic} targetFloor={effectiveTargetFloor} />
       </GraphicCard>
       <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="СЕВЕР СВЕРХУ">
         <SitePlanSVG site={synthetic.site} />
@@ -1194,8 +1231,15 @@ function HeroPassport({
             </h1>
             <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
               {dossier.districtName} ·{" "}
-              {building.year ? `${building.year} год` : "год постройки не указан"} · {silhouette.floors} этажей ·{" "}
-              {silhouette.heightSource === "data" ? `${Math.round(silhouette.meters)} м` : "высота — оценка"}
+              {building.year ? `${building.year} год` : "год постройки не указан"} ·{" "}
+              {stepperFloors} {floorsWord(stepperFloors)} ·{" "}
+              {solar
+                ? typeof building.height === "number" && building.height >= 3
+                  ? `${Math.round(solar.heightM)} м`
+                  : "высота — оценка"
+                : silhouette.heightSource === "data"
+                  ? `${Math.round(silhouette.meters)} м`
+                  : "высота — оценка"}
             </div>
             <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-4">
               <div className="min-w-0">
@@ -1227,9 +1271,15 @@ function HeroPassport({
               <div className="mx-auto w-full max-w-[200px] sm:max-w-[220px] md:ml-auto md:mr-0">
                 <BuildingPortrait
                   id={building.id}
-                  floors={silhouette.floors}
-                  meters={silhouette.meters}
-                  heightSource={silhouette.heightSource}
+                  floors={stepperFloors}
+                  meters={solar ? solar.heightM : silhouette.meters}
+                  heightSource={
+                    solar
+                      ? typeof building.height === "number" && building.height >= 3
+                        ? "data"
+                        : "fallback"
+                      : silhouette.heightSource
+                  }
                   year={building.year}
                   address={building.address}
                   footprint={building.footprint ?? null}
@@ -1347,14 +1397,22 @@ function lightConclusion(synthetic: SyntheticIndices | null): string {
   const noisy = synthetic.facade.filter(
     (sector) => sector.noisyM !== null && !sector.noisyOccluded && sector.noisyM < 80,
   );
+  const impossible =
+    solar.recommendedFloor !== null && solar.recommendedFloor > solar.buildingFloors;
   const head =
     solar.recommendedFloor === null
       ? "Прямое солнце есть на любом этаже — высотные соседи его не закрывают."
-      : `Прямое солнце с ${solar.recommendedFloor}-го этажа${
-          blocking
-            ? ` (ниже возможна ${shadowTime} тень с ${DIR_FROM[blocking] ?? "запада"})`
-            : ""
-        }.`;
+      : impossible
+        ? `Прямое солнце перекрыто на всех этажах${
+            blocking
+              ? ` — ${shadowTime} тень с ${DIR_FROM[blocking] ?? "запада"} выше крыши`
+              : ""
+          }.`
+        : `Прямое солнце с ${solar.recommendedFloor}-го этажа${
+            blocking
+              ? ` (ниже возможна ${shadowTime} тень с ${DIR_FROM[blocking] ?? "запада"})`
+              : ""
+          }.`;
   let note = "";
   if (tight.length) {
     const parts = tight.map((sector) => {
@@ -1736,7 +1794,16 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
   const floorMain = (d: BuildingDossier) => {
     const value = floorNum(d);
     if (value === null) return "—";
-    return value === 0 ? "любой" : `с ${value}-го`;
+    if (value === 0) return "любой";
+    const floors = d.synthetic?.solar.buildingFloors ?? 0;
+    return floors > 0 && value > floors ? "тень" : `с ${value}-го`;
+  };
+  const floorSub = (d: BuildingDossier) => {
+    const value = floorNum(d);
+    if (value === null) return null;
+    if (value === 0) return "этаж";
+    const floors = d.synthetic?.solar.buildingFloors ?? 0;
+    return floors > 0 && value > floors ? "на всех этажах" : "этаж и выше";
   };
   const wallNum = (d: BuildingDossier) => d.synthetic?.solar.minWallDistM ?? null;
   const quietNum = quietDistance;
@@ -1779,8 +1846,8 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
       bNum: floorNum(b),
       aMain: floorMain(a),
       bMain: floorMain(b),
-      aSub: "этаж и выше",
-      bSub: "этаж и выше",
+      aSub: floorSub(a),
+      bSub: floorSub(b),
       better: "low",
     },
     {
