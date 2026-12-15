@@ -9,7 +9,7 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (
       specifier.startsWith(".") &&
-      !/\.[a-z0-9]+$/i.test(specifier) &&
+      !/\.(ts|tsx|mts|cts|js|mjs|cjs|json)$/i.test(specifier) &&
       context.parentURL
     ) {
       const base = resolve(dirname(fileURLToPath(context.parentURL)), specifier);

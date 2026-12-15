@@ -3,6 +3,14 @@
 // Чистый модуль: без React и DOM, чтобы отчёт можно было собирать вне карты
 // (экспорт, PDF, share-страницы) и не тянуть maplibre в бандл.
 
+import {
+  SCORING_INDEX_BASE,
+  SCORING_INDEX_MAX,
+  SCORING_INDEX_MIN,
+  SCORING_V2_SIGNS,
+  SCORING_V2_WEIGHTS,
+} from "./scoring.generated";
+
 export type BonusEntry = {
   distance_m: number;
   minutes: number;
@@ -128,14 +136,15 @@ export const VERDICT_MID = 5.0;
 
 // v2: порядок и веса факторов — только для сортировки причин, не для балла.
 // sign: -1 — «чем меньше, тем лучше» (нагрузка), +1 — «чем больше, тем лучше».
+// Веса и знаки — из config/scoring.json через scoring.generated.ts.
 const V2_FACTORS = [
-  { key: "transport", label: "Транспорт", weight: 27, sign: -1, high: "Транспортная нагрузка высокая", mid: "Транспортный фон умеренный", low: "Тихий двор вдали от магистралей", zero: "Тихо — магистралей рядом нет" },
-  { key: "industry", label: "Промышленность", weight: 18, sign: -1, high: "Промышленный источник рядом", mid: "Промышленный фон умеренный", low: "Промышленных источников рядом нет", zero: "Чисто — промышленных источников рядом нет" },
-  { key: "access", label: "Доступность", weight: 18, sign: 1, high: "Метро и инфраструктура в пешей доступности", mid: "Часть инфраструктуры в пешей доступности", low: "До метро и инфраструктуры далеко", zero: "До метро и инфраструктуры далеко" },
-  { key: "green", label: "Зелень", weight: 13.5, sign: 1, high: "Парк в пешей доступности", mid: "Зелени рядом немного", low: "Зелёных зон рядом нет", zero: "Зелёных зон рядом нет" },
-  { key: "home", label: "Дом", weight: 9, sign: 1, high: "Дом новый или современной серии", mid: "Дом средней постройки", low: "Дом старый — панель до 1970", zero: "Дом старый — панель до 1970" },
-  { key: "density", label: "Плотность", weight: 4.5, sign: -1, high: "Плотная застройка", mid: "Плотность застройки средняя", low: "Свободная застройка, мало соседей", zero: "Тихо — плотной застройки рядом нет" },
-  { key: "wind", label: "Ветер", weight: 10, sign: -1, high: "Ветер часто со стороны предприятия", mid: "Ветер иногда со стороны предприятия", low: "Ветер редко приносит выбросы", zero: "Чисто — ветер не приносит выбросов" },
+  { key: "transport", label: "Транспорт", weight: SCORING_V2_WEIGHTS.transport, sign: SCORING_V2_SIGNS.transport, high: "Транспортная нагрузка высокая", mid: "Транспортный фон умеренный", low: "Тихий двор вдали от магистралей", zero: "Тихо — магистралей рядом нет" },
+  { key: "industry", label: "Промышленность", weight: SCORING_V2_WEIGHTS.industry, sign: SCORING_V2_SIGNS.industry, high: "Промышленный источник рядом", mid: "Промышленный фон умеренный", low: "Промышленных источников рядом нет", zero: "Чисто — промышленных источников рядом нет" },
+  { key: "access", label: "Доступность", weight: SCORING_V2_WEIGHTS.access, sign: SCORING_V2_SIGNS.access, high: "Метро и инфраструктура в пешей доступности", mid: "Часть инфраструктуры в пешей доступности", low: "До метро и инфраструктуры далеко", zero: "До метро и инфраструктуры далеко" },
+  { key: "green", label: "Зелень", weight: SCORING_V2_WEIGHTS.green, sign: SCORING_V2_SIGNS.green, high: "Парк в пешей доступности", mid: "Зелени рядом немного", low: "Зелёных зон рядом нет", zero: "Зелёных зон рядом нет" },
+  { key: "home", label: "Дом", weight: SCORING_V2_WEIGHTS.home, sign: SCORING_V2_SIGNS.home, high: "Дом новый или современной серии", mid: "Дом средней постройки", low: "Дом старый — панель до 1970", zero: "Дом старый — панель до 1970" },
+  { key: "density", label: "Плотность", weight: SCORING_V2_WEIGHTS.density, sign: SCORING_V2_SIGNS.density, high: "Плотная застройка", mid: "Плотность застройки средняя", low: "Свободная застройка, мало соседей", zero: "Тихо — плотной застройки рядом нет" },
+  { key: "wind", label: "Ветер", weight: SCORING_V2_WEIGHTS.wind, sign: SCORING_V2_SIGNS.wind, high: "Ветер часто со стороны предприятия", mid: "Ветер иногда со стороны предприятия", low: "Ветер редко приносит выбросы", zero: "Чисто — ветер не приносит выбросов" },
 ] as const;
 const V2_FLAG_LETTERS: Record<string, string> = { t: "transport", i: "industry", a: "access", g: "green", h: "home", d: "density", w: "wind" };
 const V2_MISSING: Record<string, string> = { transport: "нет данных по транспорту", industry: "промышленный источник не классифицирован", access: "доступность не рассчитана", green: "нет площади парков", home: "нет данных о доме", density: "нет данных по плотности", wind: "нет данных по ветру" };
@@ -508,7 +517,7 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
   }
   if (checks.length === 0) checks.push("Посмотрите двор вечером и парковку.");
 
-  const base = breakdown?.base ?? 5;
+  const base = breakdown?.base ?? SCORING_INDEX_BASE;
   const bonusSum = bonusEntries.reduce((sum, [, entry]) => sum + entry.bonus, 0);
   const penaltySum = penaltyEntries.reduce((sum, [, entry]) => sum + entry.penalty, 0);
   const rawTotal = base + bonusSum + penaltySum;
@@ -517,7 +526,7 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
         base,
         bonusSum,
         penaltySum,
-        computed: Math.min(10, Math.max(0, rawTotal)),
+        computed: Math.min(SCORING_INDEX_MAX, Math.max(SCORING_INDEX_MIN, rawTotal)),
         raw: rawTotal,
         actual: b.index,
         ok: b.index === null ? null : Math.abs(rawTotal - b.index) <= 0.05,
