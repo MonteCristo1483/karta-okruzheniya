@@ -116,6 +116,21 @@ body {
   );
 }
 
+/* MAP-START-VIEW: на обзорных зумах haze/вигнет мягче, чтобы контуры и
+   плашки районов читались ровнее; тёмная тема сохраняет свои правила. */
+.map-haze,
+.map-vignette {
+  transition: opacity 250ms ease-out;
+}
+
+[data-map-overview="1"] .map-haze {
+  opacity: 0.45;
+}
+
+[data-map-overview="1"] .map-vignette {
+  opacity: 0.35;
+}
+
 /* Контролы зума и компаса — бумажный HUD: hairline ink/10, радиус 10,
    мягкая тень, иконки ink (селекторы сильнее стилей maplibre-gl.css). */
 .maplibregl-ctrl-top-right .maplibregl-ctrl-group {

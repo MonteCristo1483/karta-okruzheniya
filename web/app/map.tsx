@@ -171,6 +171,50 @@ function districtAnchor(d: DistrictSummary): [number, number] {
   return [(d.bbox[0] + d.bbox[2]) / 2, (d.bbox[1] + d.bbox[3]) / 2];
 }
 
+// MAP-START-VIEW: карта — вспомогательный инструмент, поэтому старт — обзор
+// Москвы без наклона/поворота. bbox всех районов берём из districts-summary,
+// а если сводка не загрузилась — запасной bbox данных.
+const MOSCOW_FALLBACK_BBOX: [number, number, number, number] = [
+  36.8031, 55.1422, 37.9674, 56.0212,
+];
+const OVERVIEW_MIN_ZOOM = 10.5;
+const OVERVIEW_MAX_ZOOM = 11.5;
+const OVERVIEW_BOUNDS_PADDING = 0.1;
+const MAP_MIN_ZOOM = 9;
+const SELECT_PITCH = 35;
+const DISTRICT_PITCH = 32;
+
+function overviewBboxFor(summaries: DistrictSummary[]): [number, number, number, number] {
+  let bbox: [number, number, number, number] | null = null;
+  for (const d of summaries) {
+    const b = d.bbox;
+    if (!Array.isArray(b) || b.length < 4 || !b.slice(0, 4).every(Number.isFinite)) continue;
+    if (bbox === null) {
+      bbox = [b[0], b[1], b[2], b[3]];
+    } else {
+      bbox[0] = Math.min(bbox[0], b[0]);
+      bbox[1] = Math.min(bbox[1], b[1]);
+      bbox[2] = Math.max(bbox[2], b[2]);
+      bbox[3] = Math.max(bbox[3], b[3]);
+    }
+  }
+  return bbox ?? MOSCOW_FALLBACK_BBOX;
+}
+
+function overviewZoomFor(
+  bbox: [number, number, number, number],
+  width: number,
+  height: number,
+): number {
+  const mercY = (lat: number) =>
+    Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+  const dx = Math.max(1e-6, bbox[2] - bbox[0]);
+  const dy = Math.max(1e-6, mercY(bbox[3]) - mercY(bbox[1]));
+  const zx = Math.log2((Math.max(1, width) * 0.9) / ((dx / 360) * 512));
+  const zy = Math.log2((Math.max(1, height) * 0.9) / ((dy / (2 * Math.PI)) * 512));
+  return Math.min(OVERVIEW_MAX_ZOOM, Math.max(OVERVIEW_MIN_ZOOM, Math.min(zx, zy)));
+}
+
 // «1 дом», «3 дома», «12 домов» — подпись в третьей строке плашки.
 function homesLabel(n: number): string {
   const mod10 = n % 10;
@@ -2698,6 +2742,8 @@ export default function Map() {
   const badgePointRef = useRef<[number, number] | null>(null);
   const positionBadgeRef = useRef<(() => void) | null>(null);
   const deselectRef = useRef<(() => void) | null>(null);
+  // Сброс вида к обзору Москвы (кнопка «К Москве»).
+  const resetViewRef = useRef<(() => void) | null>(null);
   // Пересчёт padding карты под карточку (задаётся внутри init, где есть map).
   const applySheetPaddingRef = useRef<((duration?: number) => void) | null>(null);
   // Пересборка плашек районов: скрывает их под открытой карточкой.
@@ -3187,6 +3233,29 @@ export default function Map() {
       }
 
       const palette = MAP_THEMES[PALETTE_KEY];
+
+      // Стартовый обзор и maxBounds по данным всех районов (с запасом).
+      const overviewBbox = overviewBboxFor(districtSummaries);
+      const overviewCenter: [number, number] = [
+        (overviewBbox[0] + overviewBbox[2]) / 2,
+        (overviewBbox[1] + overviewBbox[3]) / 2,
+      ];
+      const overviewZoom = () =>
+        overviewZoomFor(
+          overviewBbox,
+          container.clientWidth,
+          container.clientHeight,
+        );
+      const overviewMaxBounds: [[number, number], [number, number]] = [
+        [
+          overviewBbox[0] - OVERVIEW_BOUNDS_PADDING,
+          overviewBbox[1] - OVERVIEW_BOUNDS_PADDING,
+        ],
+        [
+          overviewBbox[2] + OVERVIEW_BOUNDS_PADDING,
+          overviewBbox[3] + OVERVIEW_BOUNDS_PADDING,
+        ],
+      ];
 
       // POI — кэш в памяти по районам. Нужен только для ближайших POI
       // выбранного дома (пилюли «Метро · X мин»); на карте рисуются тайлы overlays.
@@ -3956,11 +4025,14 @@ export default function Map() {
             ...poiLayers(MAP_THEME),
           ],
         },
-        // Демонстрационный ракурс «диорама»: плотный квартал, парк и река.
-        center: [37.554, 55.756],
-        zoom: 15.35,
-        pitch: 55,
-        bearing: -25,
+        // MAP-START-VIEW: старт — обзор Москвы без наклона/поворота, чтобы
+        // сразу были видны контуры и плашки районов, а не случайный квартал.
+        center: overviewCenter,
+        zoom: overviewZoom(),
+        pitch: 0,
+        bearing: 0,
+        minZoom: MAP_MIN_ZOOM,
+        maxBounds: overviewMaxBounds,
         maxPitch: 58,
         // Perf-1: тайлы появляются сразу, без 300-мс «всплытия» по одному
         // (на 20 тайлах это читалось как «карта дёргается кусками»).
@@ -3990,12 +4062,22 @@ export default function Map() {
       }
 
       map.addControl(new maplibregl.NavigationControl(), "top-right");
+      map.addControl(
+        new maplibregl.ScaleControl({ maxWidth: 110, unit: "metric" }),
+        "bottom-left",
+      );
 
       // Зум камеры в data-атрибуте контейнера — для e2e и диагностики.
       // Обновляем только на moveend/zoomend, не в горячем пути кадра.
       const syncZoomAttr = () => {
         if (!map) return;
-        container.setAttribute("data-zoom", map.getZoom().toFixed(2));
+        const zoom = map.getZoom();
+        container.setAttribute("data-zoom", zoom.toFixed(2));
+        // На обзорных зумах слегка ослабляем haze/vignette (globals.css).
+        container.parentElement?.setAttribute(
+          "data-map-overview",
+          zoom <= 12 ? "1" : "0",
+        );
       };
       syncZoomAttr();
       map.on("moveend", syncZoomAttr);
@@ -5421,9 +5503,30 @@ export default function Map() {
         rebuildOverlays(null, visibleRef.current);
         writeUrl("map", null);
         setView("map");
-        map?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 });
+        map?.easeTo({
+          padding: { top: 0, bottom: 0, left: 0, right: 0 },
+          pitch: 0,
+          bearing: 0,
+          duration: 300,
+        });
       };
       deselectRef.current = deselect;
+
+      // Кнопка «К Москве»: снимаем выбор и возвращаем нейтральный обзор.
+      const resetToOverview = () => {
+        if (!map) return;
+        if (selectedId !== null) deselect();
+        map.flyTo({
+          center: overviewCenter,
+          zoom: overviewZoom(),
+          pitch: 0,
+          bearing: 0,
+          padding: { top: 0, bottom: 0, left: 0, right: 0 },
+          duration: 700,
+          curve: 1.2,
+        });
+      };
+      resetViewRef.current = resetToOverview;
 
       // Маршруты здания: кэш + догрузка. null в кэше = «файла нет, не повторять».
       const loadRoutes = async (id: number) => {
@@ -5555,7 +5658,7 @@ export default function Map() {
         map.flyTo({
           center: districtAnchor(d),
           zoom: fitZoomForBbox(d.bbox),
-          pitch: 50,
+          pitch: DISTRICT_PITCH,
           bearing: 0,
           duration: 900,
           curve: 1.4,
@@ -5818,6 +5921,10 @@ export default function Map() {
               center,
               // Абсолютный зум выбора: дом в кадре с окружением, без «между стенами».
               zoom: SELECT_ZOOM,
+              // MAP-START-VIEW: при выборе дома — понятный ракурс без
+              // поворота и с умеренным наклоном (не более 35°).
+              pitch: SELECT_PITCH,
+              bearing: 0,
               speed: 1.1,
               curve: 1.3,
               padding: sheetPadding(),
@@ -5908,6 +6015,8 @@ export default function Map() {
           map.flyTo({
             center,
             zoom: SELECT_ZOOM,
+            pitch: SELECT_PITCH,
+            bearing: 0,
             speed: 1.1,
             curve: 1.3,
           });
@@ -6032,7 +6141,9 @@ export default function Map() {
         if (currentSelectedId !== id) {
           setSelectedBody([]);
         }
-        pendingFacadeBearingId = id;
+        // MAP-START-VIEW: bearing при выборе дома остаётся 0 — без доворота
+        // на фасад, чтобы не появлялся «перекошенный» ракурс.
+        pendingFacadeBearingId = null;
         flyToBuilding(center, id, token);
       };
       selectRef.current = selectById;
@@ -6198,6 +6309,7 @@ export default function Map() {
       positionBadgeRef.current = null;
       applySheetPaddingRef.current = null;
       rebuildPlatesRef.current = null;
+      resetViewRef.current = null;
       if (basemapDecorTimer !== null) {
         window.clearTimeout(basemapDecorTimer);
         basemapDecorTimer = null;
@@ -6222,6 +6334,16 @@ export default function Map() {
       <div ref={containerRef} className="map-gradient map-grade h-full w-full" />
       <div className="map-haze pointer-events-none absolute inset-x-0 top-0" aria-hidden />
       <div className="map-vignette pointer-events-none absolute inset-0" aria-hidden />
+      <button
+        type="button"
+        data-testid="map-reset-view"
+        onClick={() => resetViewRef.current?.()}
+        aria-label="Сбросить вид к обзору Москвы"
+        title="Обзор Москвы"
+        className="absolute bottom-14 left-3 z-20 rounded-lg border border-ink/10 bg-[#fffdf8]/95 px-2.5 py-1.5 text-xs font-semibold text-ink shadow-panel backdrop-blur transition hover:bg-[#fffdf8]"
+      >
+        К Москве
+      </button>
       {selected && (
         <div
           ref={badgeRef}
