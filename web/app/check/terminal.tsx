@@ -2354,6 +2354,7 @@ function PaywallModal({
 export default function TerminalPage() {
   const [mode, setMode] = useState<Mode>("single");
   const [entries, setEntries] = useState<SearchEntry[]>([]);
+  const [entriesLoading, setEntriesLoading] = useState(false);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [used, setUsed] = useState(0);
@@ -2383,9 +2384,11 @@ export default function TerminalPage() {
   const freePairRef = useRef<string | null>(null);
   const singleSeq = useRef(0);
   const slotSeq = useRef<Record<Slot, number>>({ A: 0, B: 0 });
+  const mountedRef = useRef(true);
+  const entriesPendingRef = useRef(false);
 
   useEffect(() => {
-    let alive = true;
+    mountedRef.current = true;
     try {
       const raw = window.localStorage.getItem(SCAN_KEY);
       const parsed = raw === null ? 0 : Number(raw);
@@ -2397,19 +2400,35 @@ export default function TerminalPage() {
     } catch {
       usedRef.current = 0;
     }
-    loadSearchEntries()
-      .then((items) => {
-        if (alive) setEntries(items);
-      })
-      .catch((err: unknown) => {
-        if (alive) {
-          setEntriesError(err instanceof Error ? err.message : "Не удалось загрузить индекс адресов");
-        }
-      });
     return () => {
-      alive = false;
+      mountedRef.current = false;
     };
   }, []);
+
+  // Поисковый индекс (index.json.gz) ленивый: не тянем его на старте и по
+  // deep-link ?b=, а загружаем при фокусе/вводе ≥2 символов. Повторные
+  // параллельные загрузки не запускаем; после ошибки можно повторить.
+  const ensureSearchEntries = useCallback(() => {
+    if (entries.length > 0 || entriesPendingRef.current) return;
+    entriesPendingRef.current = true;
+    setEntriesLoading(true);
+    setEntriesError(null);
+    loadSearchEntries()
+      .then((items) => {
+        if (!mountedRef.current) return;
+        setEntries(items);
+      })
+      .catch((err: unknown) => {
+        if (!mountedRef.current) return;
+        setEntriesError(
+          err instanceof Error ? err.message : "Не удалось загрузить индекс адресов",
+        );
+      })
+      .finally(() => {
+        entriesPendingRef.current = false;
+        if (mountedRef.current) setEntriesLoading(false);
+      });
+  }, [entries.length]);
 
   const bumpUsed = useCallback(() => {
     usedRef.current += 1;
@@ -2658,7 +2677,12 @@ export default function TerminalPage() {
       <div className="flex items-center gap-3 border-b pb-3" style={{ borderColor: INK }}>
         <input
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onFocus={() => ensureSearchEntries()}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            if (next.trim().length >= 2) ensureSearchEntries();
+          }}
           placeholder={
             mode === "single"
               ? "Адрес дома — например «Пресненская набережная, 12»"
@@ -2690,7 +2714,31 @@ export default function TerminalPage() {
           className="absolute left-0 right-0 top-full z-30 mt-1 max-h-80 overflow-y-auto border"
           style={{ borderColor: INK, background: SURFACE }}
         >
-          {results.length === 0 ? (
+          {entriesLoading ? (
+            <div
+              className="px-4 py-4 text-[13px]"
+              style={{ color: MUTE }}
+              role="status"
+            >
+              Загружаем индекс адресов…
+            </div>
+          ) : entriesError ? (
+            <div
+              data-testid="search-index-error"
+              className="px-4 py-4 text-[13px]"
+              style={{ color: "#9B2C16" }}
+            >
+              {entriesError}
+              <button
+                type="button"
+                onClick={() => ensureSearchEntries()}
+                className="ml-3 text-[10px] uppercase underline"
+                style={{ fontFamily: MONO }}
+              >
+                Повторить
+              </button>
+            </div>
+          ) : results.length === 0 ? (
             <div className="px-4 py-4 text-[13px]" style={{ color: MUTE }}>
               Ничего не найдено. Попробуйте «Пресненская 12» или «Капранова 4».
             </div>
@@ -2794,12 +2842,12 @@ export default function TerminalPage() {
       </header>
 
       <main className="mx-auto max-w-[1280px] px-4 pb-16 md:px-10">
-        {(notice || error || entriesError) && (
+        {(notice || error) && (
           <div
             className="mt-6 border p-3 text-[12px]"
-            style={{ borderColor: HAIR, background: error || entriesError ? "#FBE3DB" : "rgba(194,255,0,0.22)" }}
+            style={{ borderColor: HAIR, background: error ? "#FBE3DB" : "rgba(194,255,0,0.22)" }}
           >
-            {error ?? entriesError ?? notice}
+            {error ?? notice}
             <button
               type="button"
               onClick={() => {
@@ -3029,7 +3077,7 @@ export default function TerminalPage() {
               <span>
                 MVP // ПРОВЕРЕНО {used}/{scanLimit} {pro ? "· ПОЛНЫЙ ДОСТУП" : ""}
               </span>
-              <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : "…"}</span>
+              <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : entriesLoading ? "…" : "—"}</span>
               <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>
             </div>
             <div className="flex items-center gap-3">

@@ -164,11 +164,79 @@ test("Главная: meta и общий OG указывают на Москву
   expect(ogTitle).toBe("Карта окружения — Москва");
 });
 
-test("Главная: ?b=<несуществующий id> — дружелюбное «Дом не найден»", async ({
+test("Главная: до ввода поиска index.json.gz не запрашивается", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
+
+  await page.goto("./");
+  await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
+  await page.waitForTimeout(1_200);
+
+  expect(requests.filter((url) => url.endsWith("/data/index.json.gz"))).toEqual([]);
+  expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
+});
+
+test("Главная: ввод адреса лениво грузит индекс и находит дом", async ({ page }) => {
+  const errors: string[] = [];
+  const failedRequests: string[] = [];
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("requestfailed", (req) => {
+    failedRequests.push(`${req.method()} ${req.url()}`);
+  });
+
+  await page.goto("./");
+  const input = page.getByLabel("Поиск дома по адресу");
+  await input.fill("Капранова 4");
+  await expect
+    .poll(() => requests.filter((url) => url.endsWith("/data/index.json.gz")).length, {
+      timeout: 15_000,
+    })
+    .toBe(1);
+  await expect(
+    page.getByRole("button", { name: /переулок Капранова,\s*4\s*→/ }),
+  ).toBeVisible({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+});
+
+test("Главная: ?b=1180386050 — geojson только одного района, без index.json.gz", async ({
   page,
 }) => {
   const errors: string[] = [];
   const failedRequests: string[] = [];
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("requestfailed", (req) => {
+    failedRequests.push(`${req.method()} ${req.url()}`);
+  });
+
+  await page.goto("?b=1180386050");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({ timeout: 20_000 });
+
+  const geojsonUrls = requests.filter((url) => /\/buildings\.geojson$/.test(url));
+  expect(geojsonUrls).toHaveLength(1);
+  expect(geojsonUrls[0]).toMatch(/\/data\/districts\/1255704\/buildings\.geojson$/);
+  expect(requests.filter((url) => url.endsWith("/data/index.json.gz"))).toEqual([]);
+  expect(errors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+});
+
+test("Главная: ?b=<несуществующий id> — дружелюбное «Дом не найден» без лишних geojson", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  const failedRequests: string[] = [];
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
@@ -184,6 +252,8 @@ test("Главная: ?b=<несуществующий id> — дружелюб�
   await expect(page.getByText(/индексе адресов|HTTP \d+|Не удалось загрузить/i)).toHaveCount(0);
   await expect(page.getByTestId("building-report")).toHaveCount(0);
   await expect(page.getByText("01 · Паспорт дома")).toHaveCount(0);
+  expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
+  expect(requests.filter((url) => url.endsWith("/data/index.json.gz"))).toEqual([]);
   expect(errors).toEqual([]);
   expect(failedRequests).toEqual([]);
 });
