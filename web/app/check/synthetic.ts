@@ -14,6 +14,7 @@
 
 import type { Geometry } from "geojson";
 import { footprintAreaM2, geometryCenter } from "../geo-utils";
+import { isResidentialFlag } from "./building-flags";
 
 export type FacadeDir = "N" | "E" | "S" | "W";
 export type FacadeStatus = "OPTIMAL" | "WARNING" | "CRITICAL";
@@ -101,14 +102,14 @@ export type SwarmIndex = {
   flats: number;
   cars: number;
   /** Свободная от застройки площадь в круге 200 м: πR² − пятна домов, м².
-   *  Это оценка окружения (включает чужие дворы и проезды), не замер двора. */
+   *  Это оценка застройки окружения (включает чужие дворы и проезды), не измерение двора. */
   courtyardM2: number;
   /** Оценка свободной площади окружения на автомобиль, м² (норма 25). */
   m2PerCar: number | null;
   /** Оценка 1..10: 5 — норма 25 м²/авто, 10 — свободно, 1–3 — тесно.
    *  null — нет жилых корпусов/машин, давление не считаем. */
   pressure: number | null;
-  /** true — рассчитано эвристикой по контурам; это оценка, а не замер. */
+  /** true — рассчитано эвристикой по контурам; это оценка, а не измерение. */
   estimated: boolean;
   /** estimate — есть что оценивать; no_residential — жилых корпусов/машин нет. */
   state: SwarmState;
@@ -330,7 +331,7 @@ export function parkingVerdict(swarm: SwarmIndex): string {
     swarm.m2PerCar === null
       ? ""
       : `, ~${swarm.m2PerCar} м² свободной от застройки площади окружения на машину при норме 25 м²`;
-  const head = `Оценка свободы парковки в окружении 200 м: ${pressure} из 10${perCar} (эвристика по контурам, не замер двора).`;
+  const head = `Оценка свободы парковки в окружении 200 м: ${pressure} из 10${perCar} (эвристика по контурам, не измерение двора).`;
   const cars = swarm.cars.toLocaleString("ru-RU");
   if (pressure >= 7) return `${head} Вечером место для машины найти проще.`;
   if (pressure >= 4) return `${head} Вечером бывает тесно.`;
@@ -838,17 +839,6 @@ function noteNoise(acc: SectorAccum, distance: number, kind: NoiseKind): void {
   }
 }
 
-function isResidential(value: unknown): boolean {
-  return (
-    value === true ||
-    value === 1 ||
-    value === "1" ||
-    value === "true" ||
-    value === undefined ||
-    value === null
-  );
-}
-
 function isRoad(zone: SyntheticZone): boolean {
   return zone.properties.kind === "road";
 }
@@ -993,7 +983,7 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
       total += 1;
       const footprint = footprintAreaM2(building.geometry as unknown as Geometry);
       footprintM2 += footprint;
-      if (isResidential(building.properties.is_home)) {
+      if (isResidentialFlag(building.properties.is_home)) {
         residential += 1;
         floorAreaM2 += footprint * (height / FLOOR_M);
       }

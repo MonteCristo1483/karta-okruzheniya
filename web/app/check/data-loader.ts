@@ -7,6 +7,7 @@
 // buildingId в buildings-index.json кандидатов.
 
 import { PMTiles } from "pmtiles";
+import { isResidentialFlag } from "./building-flags";
 import { fetchGreenNear } from "../green-near";
 import { buildReportModel } from "../report-model";
 import type {
@@ -571,8 +572,17 @@ function numeric(value: unknown): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function isHome(value: unknown): boolean {
-  return value === true || value === 1 || value === "1" || value === "true";
+export type BuildingLoadErrorKind = "not-found" | "non-residential";
+
+/** Дружелюбная ошибка загрузки дома: UI показывает плашку, а не технический текст. */
+export class BuildingLoadError extends Error {
+  readonly kind: BuildingLoadErrorKind;
+
+  constructor(kind: BuildingLoadErrorKind, message: string) {
+    super(message);
+    this.name = "BuildingLoadError";
+    this.kind = kind;
+  }
 }
 
 /**
@@ -748,7 +758,7 @@ function buildDossier(
     breakdown,
     percentiles: percentilesFromRow(row),
     height,
-    isHome: isHome(feature.properties.is_home) || feature.properties.is_home === undefined,
+    isHome: isResidentialFlag(feature.properties.is_home),
     center,
     district: district.name,
     footprint: ringsFromGeometry(feature.geometry),
@@ -788,13 +798,16 @@ function buildDossier(
 export async function loadBuildingDossier(id: number): Promise<BuildingDossier> {
   const pointById = await loadPointById();
   const point = pointById.get(id);
-  if (!point) throw new Error("Дом не найден в индексе адресов");
+  if (!point) throw new BuildingLoadError("not-found", "Дом не найден");
   const districtData = await findDistrictForBuilding(id, point);
   const row = districtData.rowById.get(id);
-  if (!row) throw new Error("Дом не найден в районе");
+  if (!row) throw new BuildingLoadError("not-found", "Дом не найден");
   const features = await districtData.geojson;
   const feature = features.find((item) => item.properties.id === id);
-  if (!feature) throw new Error("Контур дома не найден");
+  if (!feature) throw new BuildingLoadError("not-found", "Дом не найден");
+  if (!isResidentialFlag(feature.properties.is_home)) {
+    throw new BuildingLoadError("non-residential", "Нежилое");
+  }
   const center: [number, number] = [row[1], row[2]];
   const [greenNear, redzones, routesShard, crashes] = await Promise.all([
     withTimeout(fetchGreenNear(center, undefined, getCheckGreenArchive()), 6000),
@@ -822,7 +835,7 @@ export async function loadBuildingDossier(id: number): Promise<BuildingDossier> 
   );
 }
 
-// --- Факторы среды: городской норматив vs собственный замер ----------------
+// --- Факторы среды: городской норматив vs собственное значение -------------
 
 const URBAN_NORMS: Record<string, string> = {
   transport: `Норматив акустического комфорта: магистрали не ближе ${NOISE_WARN_M} м`,
@@ -839,7 +852,7 @@ export type NormTag = "VERIFIED" | "WARNING" | "CRITICAL";
 export type NormRow = {
   key: string;
   label: string;
-  /** Городской ориентир / норматив, с которым сверяется замер. */
+  /** Городской ориентир / норматив, с которым сверяется значение. */
   claim: string;
   measured: string;
   value: number | null;
@@ -848,7 +861,7 @@ export type NormRow = {
 
 /**
  * Сверка 7 факторов v2 с городскими ориентирами и нормативами.
- * Мы работаем только от собственных замеров и нормативов, без посредников.
+ * Мы работаем только от собственных значений и нормативов, без посредников.
  * Пороги severity — презентация: формула остаётся в config/scoring.json.
  */
 export function normCrossCheck(building: SelectedBuilding): NormRow[] {
@@ -871,7 +884,7 @@ export function normCrossCheck(building: SelectedBuilding): NormRow[] {
       }
     }
     const measured = value !== null && !reason.gap
-      ? `${reason.text} · замер ${value.toFixed(2)}`
+      ? `${reason.text} · значение ${value.toFixed(2)}`
       : reason.text;
     return {
       key: reason.key,
@@ -977,7 +990,7 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
           swarm.m2PerCar === null
             ? ""
             : `, ~${swarm.m2PerCar} м² свободной от застройки площади на машину при норме 25 м²`
-        } (эвристика по контурам, не замер двора). Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов.`;
+        } (эвристика по контурам, не измерение двора). Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов.`;
   const checks: SiteCheck[] = [
     {
       key: "transport",
@@ -1021,7 +1034,7 @@ export type LocationBalanceRow = {
 
 /**
  * Шесть главных факторов локации одним сбалансированным списком: конкретный
- * замер и норматив, от которого он отклоняется. Без «парк не в зоне норматива».
+ * факт и норматив, от которого он отклоняется. Без «парк не в зоне норматива».
  */
 function nearestActiveNoise(
   synthetic: BuildingDossier["synthetic"],

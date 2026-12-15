@@ -26,6 +26,7 @@ import {
   v2Verdict,
 } from "../report-model";
 import {
+  BuildingLoadError,
   FREE_SCAN_LIMIT,
   PRESET_IDS,
   PRO_PRICE_RUB,
@@ -41,9 +42,11 @@ import {
 } from "./data-loader";
 import type {
   BuildingDossier,
+  BuildingLoadErrorKind,
   NormTag,
   SearchEntry,
 } from "./data-loader";
+import { DISCLAIMER_TEXT, ENVIRONMENT_INDEX_TERM } from "./terminology";
 import {
   CourtyardMatrixSVG,
   HeroTopoArtSVG,
@@ -249,10 +252,18 @@ function factorTone(factor: { good: boolean; level: string | null }): string {
   return factor.good ? INK : RED;
 }
 
-function Kicker({ children, color }: { children: ReactNode; color?: string }) {
+function Kicker({
+  children,
+  color,
+  upper = true,
+}: {
+  children: ReactNode;
+  color?: string;
+  upper?: boolean;
+}) {
   return (
     <div
-      className="text-[10px] font-semibold uppercase leading-none tracking-[0.18em]"
+      className={`text-[10px] font-semibold leading-none tracking-[0.18em]${upper ? " uppercase" : ""}`}
       style={{ fontFamily: MONO, color: color ?? MUTE }}
     >
       {children}
@@ -448,7 +459,7 @@ function riskGlyphKind(key: string): RiskGlyphKind {
   return RISK_GLYPH[key] ?? "hidden";
 }
 
-/** Шкала 0–10 с отметкой нормы (7.0) и текущим замером. */
+/** Шкала 0–10 с отметкой нормы (7.0) и текущим значением. */
 function FactorScale({ value, tone }: { value: number | null; tone: string }) {
   const pct = value === null ? 0 : Math.round(Math.max(0, Math.min(1, value)) * 100);
   return (
@@ -1303,7 +1314,7 @@ function HeroPassport({
             </div>
             <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-4">
               <div className="min-w-0">
-                <Kicker>Оценка окружения</Kicker>
+                <Kicker upper={false}>{ENVIRONMENT_INDEX_TERM}</Kicker>
                 <div className="mt-1 flex items-end gap-2">
                   <span
                     className="inline-block px-3 pb-1 text-[52px] font-semibold leading-[0.8] md:text-[64px]"
@@ -1542,7 +1553,7 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
       <SectionHead
         index="02"
         title="Баланс локации: сильные стороны и ограничения"
-        note={`${balance.length} факторов · замер и физический ориентир`}
+        note={`${balance.length} факторов · значение и физический ориентир`}
       />
       <div className="mt-6 grid gap-3 md:grid-cols-2">
         {balance.map((row) => {
@@ -1990,7 +2001,7 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
       const trail = winner === "A" ? fmtIndex(b.building.index) : fmtIndex(a.building.index);
       list.push({
         key: "index",
-        label: "Оценка окружения",
+        label: ENVIRONMENT_INDEX_TERM,
         text: `${lead} из 10 против ${trail} — разрыв ${Math.abs(comparison.scoreDelta).toFixed(1)}`,
       });
     }
@@ -2350,6 +2361,10 @@ export default function TerminalPage() {
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadIssue, setLoadIssue] = useState<{
+    kind: BuildingLoadErrorKind;
+    message: string;
+  } | null>(null);
   const [single, setSingle] = useState<BuildingDossier | null>(null);
   const [singleLoading, setSingleLoading] = useState(false);
   const [slideA, setSlideA] = useState<BuildingDossier | null>(null);
@@ -2441,6 +2456,7 @@ export default function TerminalPage() {
     async (id: number, countScan = true) => {
       setQuery("");
       setError(null);
+      setLoadIssue(null);
       if (countScan && usedRef.current >= scanLimit) {
         setPaywall("scan");
         return;
@@ -2451,13 +2467,24 @@ export default function TerminalPage() {
       try {
         const dossier = await loadBuildingDossier(id);
         if (seq !== singleSeq.current) return;
+        if (dossier.building.isHome === false) {
+          setSingle(null);
+          setLoadIssue({ kind: "non-residential", message: "Нежилое" });
+          return;
+        }
         setSingle(dossier);
         // Прямая ссылка (?b=/?building=) — это просмотр, а не проверка:
         // демо-лимит она не тратит, иначе друг по ссылке упрётся в paywall.
         if (countScan) bumpUsed();
       } catch (err: unknown) {
         if (seq === singleSeq.current) {
-          setError(err instanceof Error ? err.message : "Не удалось загрузить дом");
+          if (err instanceof BuildingLoadError) {
+            setSingle(null);
+            setError(null);
+            setLoadIssue({ kind: err.kind, message: err.message });
+          } else {
+            setError(err instanceof Error ? err.message : "Не удалось загрузить дом");
+          }
         }
       } finally {
         if (seq === singleSeq.current) setSingleLoading(false);
@@ -2497,8 +2524,13 @@ export default function TerminalPage() {
       getParamIgnoreCase(params, "building") ??
       ""
     ).trim();
+    if (!raw) return;
     const id = parseHouseId(raw);
-    if (id !== null) void pickSingle(id, false);
+    if (id === null) {
+      setLoadIssue({ kind: "not-found", message: "Дом не найден" });
+      return;
+    }
+    void pickSingle(id, false);
   }, [pickSingle]);
 
   const pickSlot = useCallback(async (slot: Slot, id: number) => {
@@ -2569,7 +2601,7 @@ export default function TerminalPage() {
   }, [mode, single, slideA, slideB]);
 
   const openReport = useCallback(() => {
-    if (!single) return;
+    if (!single || single.building.isHome === false) return;
     setReportOpen(true);
   }, [single]);
 
@@ -2577,12 +2609,11 @@ export default function TerminalPage() {
     setPaywall("export");
   }, []);
 
-  // «Поделиться» из терминала ведёт домой (?b=<id>), а не на карту: главная —
-  // это терминал, и ссылка открывает тот же рентген дома.
+  // Канонический URL шаринга по SPEC — /r/?b=<id>: он ведёт в отчёт дома.
   const share = useCallback(async (): Promise<boolean> => {
     if (!single) return false;
     try {
-      await navigator.clipboard.writeText(`${PUBLIC_BASE}/?b=${single.building.id}`);
+      await navigator.clipboard.writeText(`${PUBLIC_BASE}/r/?b=${single.building.id}`);
       return true;
     } catch {
       return false;
@@ -2597,6 +2628,7 @@ export default function TerminalPage() {
 
   const openCompare = useCallback(() => {
     setError(null);
+    setLoadIssue(null);
     setMode("vs");
     if (!slideA && !slideB) {
       if (single) {
@@ -2712,7 +2744,10 @@ export default function TerminalPage() {
             <div className="flex items-baseline gap-3 md:gap-5">
               <button
                 type="button"
-                onClick={() => setMode("single")}
+                onClick={() => {
+                  setLoadIssue(null);
+                  setMode("single");
+                }}
                 className="border-b-2 pb-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] md:pb-1 md:text-[11px] md:tracking-[0.1em]"
                 style={{
                   fontFamily: MONO,
@@ -2779,6 +2814,30 @@ export default function TerminalPage() {
           </div>
         )}
 
+        {mode === "single" && loadIssue && (
+          <section
+            data-testid="house-load-issue"
+            role="status"
+            className="mt-8 border p-5 md:p-6"
+            style={{ borderColor: INK, background: SURFACE }}
+          >
+            <Kicker upper={false}>
+              {loadIssue.kind === "non-residential" ? "Нежилое здание" : "Дом не найден"}
+            </Kicker>
+            <h2
+              className="mt-2 text-[20px] font-semibold uppercase leading-tight md:text-[26px]"
+              style={{ fontFamily: DISPLAY }}
+            >
+              {loadIssue.kind === "non-residential" ? "Нежилое" : "Дом не найден"}
+            </h2>
+            <p className="mt-2 text-[13px] leading-snug" style={{ color: SOFT_INK }}>
+              {loadIssue.kind === "non-residential"
+                ? "Индекс окружения и отчёт считаются только для жилых домов. Найдите жилой дом по адресу в поиске."
+                : "Проверьте ссылку или найдите дом по адресу в поиске — возможно, ссылка устарела."}
+            </p>
+          </section>
+        )}
+
         <section className={showIntro ? "mt-8" : "mt-6 md:mt-8"}>
           <div
             className={`grid gap-6${
@@ -2800,8 +2859,9 @@ export default function TerminalPage() {
                     className="mt-3 max-w-[54ch] text-[13px] leading-snug md:text-[14px]"
                     style={{ color: SOFT_INK }}
                   >
-                    Свет по этажам, вид из окон, тишина фасадов, плотность двора и пешая
-                    доступность по геометрии застройки Москвы.
+                    {ENVIRONMENT_INDEX_TERM} 0–10: свет по этажам, вид из окон, тишина
+                    фасадов, плотность двора и пешая доступность по геометрии застройки
+                    Москвы.
                   </p>
                 </>
               )}
@@ -2834,7 +2894,7 @@ export default function TerminalPage() {
                 Сканирую дом… 7 факторов, контур, район
               </div>
             )}
-            {!singleLoading && single && (
+            {!singleLoading && single && single.building.isHome !== false && (
               <>
                 <HeroPassport
                   dossier={single}
@@ -2954,6 +3014,13 @@ export default function TerminalPage() {
         )}
 
         <footer className="mt-16 border-t pt-5" style={{ borderColor: INK }}>
+          <p
+            data-testid="terminal-disclaimer"
+            className="mb-4 text-[11px] leading-relaxed"
+            style={{ color: SOFT_INK }}
+          >
+            {DISCLAIMER_TEXT}
+          </p>
           <div
             className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-[9px] uppercase tracking-[0.08em]"
             style={{ fontFamily: MONO, color: MUTE }}
@@ -2982,7 +3049,7 @@ export default function TerminalPage() {
         </footer>
       </main>
 
-      {reportOpen && single && (
+      {reportOpen && single && single.building.isHome !== false && (
         <BuildingReport building={single.building} onClose={() => setReportOpen(false)} onShare={share} />
       )}
 

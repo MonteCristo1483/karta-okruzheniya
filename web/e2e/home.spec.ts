@@ -118,3 +118,72 @@ test("Главная: ?b=1180386050 — карточка парковки чес
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
 });
+
+test("Главная: терминология SPEC и дисклеймер видны на desktop и mobile", async ({
+  page,
+}) => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("./");
+    await expect(
+      page.getByRole("heading", { name: /Инженерный разбор дома/i }),
+    ).toBeVisible();
+
+    const body = await page.locator("body").innerText();
+    expect(body).toContain("Индекс окружения");
+    expect(body).not.toMatch(/Оценка окружения/i);
+    expect(body).not.toMatch(/(?<![\p{L}])замер(?![\p{L}])/iu);
+    expect(body).not.toMatch(/Подводные камни/i);
+
+    const disclaimer = page.getByTestId("terminal-disclaimer");
+    await expect(disclaimer).toBeVisible();
+    await expect(disclaimer).toHaveText(
+      "Справочная информация по открытым данным, не является замером или оценкой стоимости.",
+    );
+  }
+});
+
+test("Главная: meta и общий OG указывают на Москву и og.jpg", async ({ page }) => {
+  await page.goto("./");
+  await expect(page).toHaveTitle("Карта окружения — Москва");
+  const description = await page
+    .locator('meta[name="description"]')
+    .getAttribute("content");
+  expect(description).toMatch(/Индекс окружения/);
+  expect(description).not.toMatch(/Пресненский/);
+  const ogImage = await page
+    .locator('meta[property="og:image"]')
+    .getAttribute("content");
+  expect(ogImage).toMatch(/\/karta-okruzheniya\/og\.jpg$/);
+  const ogTitle = await page
+    .locator('meta[property="og:title"]')
+    .getAttribute("content");
+  expect(ogTitle).toBe("Карта окружения — Москва");
+});
+
+test("Главная: ?b=<несуществующий id> — дружелюбное «Дом не найден»", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  const failedRequests: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("requestfailed", (req) => {
+    failedRequests.push(`${req.method()} ${req.url()}`);
+  });
+
+  await page.goto("?b=999999999999");
+  const issue = page.getByTestId("house-load-issue");
+  await expect(issue).toBeVisible({ timeout: 20_000 });
+  await expect(issue).toContainText("Дом не найден");
+  await expect(page.getByText(/индексе адресов|HTTP \d+|Не удалось загрузить/i)).toHaveCount(0);
+  await expect(page.getByTestId("building-report")).toHaveCount(0);
+  await expect(page.getByText("01 · Паспорт дома")).toHaveCount(0);
+  expect(errors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+});
