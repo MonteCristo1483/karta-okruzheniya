@@ -513,7 +513,12 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
   );
 
   const safety = synthetic?.safety ?? null;
-  const crashes = safety?.crashes250m ?? null;
+  const safetyAvailable = safety?.available === true;
+  const crashes = safetyAvailable ? safety.crashes250m : null;
+  const schoolCrashes =
+    safetyAvailable && safety.schoolRouteAvailable ? safety.schoolRouteCrashes : null;
+  const transportCrashes =
+    safetyAvailable && safety.transportRouteAvailable ? safety.transportRouteCrashes : null;
   drawTile(
     ctx,
     leftX,
@@ -521,10 +526,10 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
     tileW,
     tileH,
     "03 // БЕЗОПАСНОСТЬ И СТРОЙКИ",
-    crashes === null ? "—" : `${crashes} ДТП`,
+    crashes === null ? "НЕТ ДАННЫХ · ДТП" : `${crashes} ДТП`,
     [
-      `ТЯЖЁЛЫХ: ${safety?.severe250m ?? "—"} · ШКОЛА ${safety?.schoolRouteCrashes ?? "—"}`,
-      `ПУТЬ К ТРАНСПОРТУ: ${safety?.transportRouteCrashes ?? "—"}`,
+      `ТЯЖЁЛЫХ: ${safetyAvailable ? safety.severe250m : "—"} · ШКОЛА ${schoolCrashes ?? "—"}`,
+      `ПУТЬ К ТРАНСПОРТУ: ${transportCrashes ?? "—"}`,
       `СТРОЙКИ 350 М: ${safety?.constructionCount350m ?? "—"}`,
     ],
     crashes !== null && crashes > 0 ? RED : ACID,

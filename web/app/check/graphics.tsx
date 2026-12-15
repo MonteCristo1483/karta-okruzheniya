@@ -12,6 +12,7 @@
 // 06 VsTugOfWarSVG         — двусторонние шкалы A vs B.
 
 import { useId } from "react";
+import { activeNoiseM } from "./synthetic";
 import type { FacadeDir, SyntheticIndices } from "./synthetic";
 
 const INK = "#111210";
@@ -166,30 +167,34 @@ function floorsWord(n: number): string {
   return "этажей";
 }
 
-/** Что на этой стороне дома: высотная стена, низкая постройка, дорога или простор. */
+/** Что на этой стороне дома: высотная стена, низкая постройка, дорога/ж-д или простор. */
 type RadarSide = {
-  kind: "wall" | "low" | "road" | "free";
+  kind: "wall" | "low" | "road" | "rail" | "free";
   meters: number | null;
   floors?: number | null;
-  /** Физическая дистанция до дороги для проверки «тихо» (< 100 м). */
-  roadMeters: number | null;
+  /** Активная дистанция до шума (дороги или ж/д) для проверки «тихо» (< 100 м). */
+  noiseMeters: number | null;
 };
 
 function radarSide(sector: SyntheticIndices["facade"][number]): RadarSide {
-  const road = sector.noisyOccluded ? null : sector.noisyM;
-  const roadMeters = sector.noisyM;
+  const noise = activeNoiseM(sector);
+  const noiseMeters = noise;
   const tallM = sector.tallNeighborM;
-  // Стена впритык (< 30 м) важнее дороги < 65 м.
+  // Стена впритык (< 30 м) важнее шума < 65 м.
   if (tallM !== null && tallM < 30) {
     return {
       kind: "wall",
       meters: tallM,
       floors: floorsOfHeight(sector.tallNeighborHeightM),
-      roadMeters,
+      noiseMeters,
     };
   }
-  if (road !== null && road < 65) {
-    return { kind: "road", meters: road, roadMeters };
+  if (noise !== null && noise < 65) {
+    return {
+      kind: sector.noisyKind === "rail" ? "rail" : "road",
+      meters: noise,
+      noiseMeters,
+    };
   }
   const mainM = sector.neighborM;
   if (mainM !== null) {
@@ -199,15 +204,15 @@ function radarSide(sector: SyntheticIndices["facade"][number]): RadarSide {
       kind: isLow ? "low" : "wall",
       meters: mainM,
       floors: floorsOfHeight(mainH),
-      roadMeters,
+      noiseMeters,
     };
   }
-  return { kind: "free", meters: road, roadMeters };
+  return { kind: "free", meters: noise, noiseMeters };
 }
 
 function radarLabel(side: RadarSide): { title: string; hint: string } {
   const quiet =
-    side.roadMeters === null || side.roadMeters >= 100;
+    side.noiseMeters === null || side.noiseMeters >= 100;
   const openView = quiet && (side.meters ?? 0) >= 15;
   if (side.kind === "wall") {
     const floors = side.floors ? `${side.floors} эт.` : "сосед";
@@ -224,7 +229,7 @@ function radarLabel(side: RadarSide): { title: string; hint: string } {
         ? "(обзор открыт · тихо)"
         : (side.meters ?? 0) < 15
           ? "(близко · обзор ограничен)"
-          : "(дорога ближе 100 м)",
+          : "(шум ближе 100 м)",
     };
   }
   if (side.kind === "road") {
@@ -233,15 +238,21 @@ function radarLabel(side: RadarSide): { title: string; hint: string } {
       hint: "шумнее",
     };
   }
+  if (side.kind === "rail") {
+    return {
+      title: `Выходит на ж/д (${fmtMeters(side.meters ?? 0)} м)`,
+      hint: "шумнее",
+    };
+  }
   if (side.meters === null || side.meters > 120) {
     return {
       title: "Свободно 120+ м",
-      hint: openView ? "(в сторону двора · тихо)" : "(дорога ближе 100 м)",
+      hint: openView ? "(в сторону двора · тихо)" : "(шум ближе 100 м)",
     };
   }
   return {
     title: `Свободно ${fmtMeters(side.meters)} м`,
-    hint: openView ? "(в сторону двора · тихо)" : "(дорога ближе 100 м)",
+    hint: openView ? "(в сторону двора · тихо)" : "(шум ближе 100 м)",
   };
 }
 
@@ -266,16 +277,22 @@ export function SectorRadarSVG({
       : null;
   const roadSides = synthetic.facade
     .filter((sector) => {
-      const road = sector.noisyOccluded ? null : sector.noisyM;
-      return road !== null && road < 65;
+      const noise = activeNoiseM(sector);
+      return sector.noisyKind === "road" && noise !== null && noise < 65;
+    })
+    .map((sector) => sector.label.toUpperCase());
+  const railSides = synthetic.facade
+    .filter((sector) => {
+      const noise = activeNoiseM(sector);
+      return sector.noisyKind === "rail" && noise !== null && noise < 65;
     })
     .map((sector) => sector.label.toUpperCase());
   const quietSides = synthetic.facade
     .filter((sector) => {
-      const road = sector.noisyOccluded ? null : sector.noisyM;
+      const noise = activeNoiseM(sector);
       const neighborClose = sector.neighborM !== null && sector.neighborM < 15;
-      const roadClose = sector.noisyM !== null && sector.noisyM < 100;
-      return !neighborClose && !roadClose && !(road !== null && road < 65) && sector.status !== "CRITICAL";
+      const roadClose = noise !== null && noise < 100;
+      return !neighborClose && !roadClose && sector.status !== "CRITICAL";
     })
     .map((sector) => sector.label.toUpperCase());
   const cards = synthetic.facade.map((sector) => ({
@@ -288,7 +305,7 @@ export function SectorRadarSVG({
       <svg
         viewBox={`0 0 ${RADAR} ${RADAR}`}
         role="img"
-        aria-label={`Куда выходят окна: свет и простор — ${best}; тихая сторона во двор — ${quietSides.join(", ") || "нет"}; на дорогу — ${roadSides.join(", ") || "нет"}`}
+        aria-label={`Куда выходят окна: свет и простор — ${best}; тихая сторона во двор — ${quietSides.join(", ") || "нет"}; на дорогу — ${roadSides.join(", ") || "нет"}; к ж/д — ${railSides.join(", ") || "нет"}`}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
@@ -509,6 +526,12 @@ export function SectorRadarSVG({
             <span style={{ color: RED }}>
               {" "}
               · На дорогу: <b>{roadSides.join(", ")}</b>
+            </span>
+          )}
+          {railSides.length > 0 && (
+            <span style={{ color: RED }}>
+              {" "}
+              · К ж/д: <b>{railSides.join(", ")}</b>
             </span>
           )}
         </div>
@@ -1243,7 +1266,9 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
       <svg
         viewBox={`0 0 ${PLAN} ${PLAN}`}
         role="img"
-        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и полигонов строек, ${constructionZones} строек, ${site.crashes.length} наездов на пешеходов; улица на сторонах: ${site.roadSides.map((dir) => DIR_SHORT[dir]).join(", ") || "нет"}`}
+        aria-label={`Генплан участка 250 на 250 метров: ${footprints.length} соседних корпусов, ${close} ближе 30 метров, ${site.redzones.length} линий трасс и полигонов строек, ${constructionZones} строек, ${
+          site.crashesAvailable ? `${site.crashes.length} наездов на пешеходов` : "слой ДТП не загружен"
+        }; улица на сторонах: ${site.roadSides.map((dir) => DIR_SHORT[dir]).join(", ") || "нет"}`}
         className="mx-auto block h-auto w-full max-w-[340px]"
       >
         <defs>
