@@ -12,9 +12,10 @@ import {
   formatReason,
   formatSigned,
   reasonHasValue,
-  shareUrlForReport,
 } from "./report-model";
 import type { CompactReason, ReportFactor, SelectedBuilding } from "./report-model";
+import { shareUrlForBuilding } from "./share";
+import { ShareFeedback, useShareAction } from "./share-ui";
 import methodology from "../config/methodology.json";
 
 // P3: инженерный отчёт. Визуал локальный (палитра/типографика), globals.css
@@ -209,13 +210,11 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
 export default function BuildingReport({
   building,
   onClose,
-  onShare,
   originRect = null,
   terminalHref = null,
 }: {
   building: SelectedBuilding;
   onClose: () => void;
-  onShare: () => Promise<boolean> | boolean;
   originRect?: SheetRect | null;
   /** Ссылка на терминал с этим домом; в самом терминале не передаётся. */
   terminalHref?: string | null;
@@ -224,7 +223,7 @@ export default function BuildingReport({
   const silhouette = model.silhouette;
   const rootRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [shareState, setShareState] = useState<"idle" | "ok" | "fail">("idle");
+  const { result: shareResult, share: shareLinkAction } = useShareAction();
   const closingRef = useRef(false);
 
   // Морф возможен только если известен rect карточки и пользователь не просил
@@ -336,13 +335,12 @@ export default function BuildingReport({
     }
   };
 
-  const share = async () => {
-    try {
-      const ok = await onShare();
-      setShareState(ok ? "ok" : "fail");
-    } catch {
-      setShareState("fail");
-    }
+  const share = () => {
+    void shareLinkAction({
+      url: shareUrlForBuilding(building.id),
+      title: `${building.address ?? `Дом ${building.id}`} — Карта окружения`,
+      text: "Инженерный отчёт по дому",
+    });
   };
 
   const checksum = model.checksum;
@@ -453,7 +451,8 @@ export default function BuildingReport({
             )}
             <button
               type="button"
-              onClick={() => void share()}
+              data-testid="report-share"
+              onClick={share}
               className="border px-3 py-2 text-[12px] font-semibold"
               style={{
                 borderColor: HAIRLINE,
@@ -488,25 +487,11 @@ export default function BuildingReport({
             </button>
           </div>
         </div>
-        {(shareState === "ok" || shareState === "fail") && (
+        {shareResult && (
           <div className="mx-auto w-full max-w-6xl px-5 pb-2 md:px-10">
-            {shareState === "ok" ? (
-              <div
-                className="text-[11px]"
-                style={{ color: PAPER }}
-                role="status"
-              >
-                Ссылка на отчёт скопирована
-              </div>
-            ) : (
-              <div
-                className="break-all text-[11px]"
-                style={{ color: MUTED }}
-                role="status"
-              >
-                Не удалось скопировать — {shareUrlForReport(building.id)}
-              </div>
-            )}
+            <div className="max-w-xl">
+              <ShareFeedback result={shareResult} dark testId="report-share-feedback" />
+            </div>
           </div>
         )}
       </header>

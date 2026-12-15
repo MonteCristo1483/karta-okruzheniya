@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { parseCompareParam } from "../check/terminal-helpers";
 
-// Одна страница «Поделиться» на весь сайт: /r/?b=<osm_id> (принимаем и ?id=).
-// Статических страниц на дом больше нет: на Москве это ~100 тыс. файлов и
-// ~700 МБ. Здесь нет ни данных, ни карточки — только чтение параметра и
-// переход на карту, где дом сразу открывается отчётом
-// (?building=<id>&view=report, см. map.tsx). Терминал на главной читает
-// тот же ?building=, но отчёт — функция карты, поэтому ведём на /map/.
+// Одна страница «Поделиться» на весь сайт: /r/?b=<osm_id> (принимаем и ?id=)
+// и /r/?cmp=<A>,<B> для сравнения. Статических страниц на дом больше нет:
+// на Москве это ~100 тыс. файлов и ~700 МБ. Здесь нет ни данных, ни карточки —
+// только чтение параметра и переход: дом открывается отчётом на карте
+// (?building=<id>&view=report, см. map.tsx), сравнение — терминалом
+// (/check/?cmp=<A>,<B>).
 export default function SharePage() {
   const router = useRouter();
   const [missing, setMissing] = useState(false);
@@ -19,6 +20,11 @@ export default function SharePage() {
     const raw = (params.get("b") ?? params.get("id") ?? "").trim();
     if (/^\d+$/.test(raw)) {
       router.replace(`/map/?building=${raw}&view=report`);
+      return;
+    }
+    const pair = parseCompareParam(params);
+    if (pair) {
+      router.replace(`/check/?cmp=${pair[0]},${pair[1]}`);
       return;
     }
     setMissing(true);

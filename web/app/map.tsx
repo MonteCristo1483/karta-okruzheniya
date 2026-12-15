@@ -27,7 +27,6 @@ import { BASEMAP_URL, fetchGreenNear } from "./green-near";
 import { ICON_PATHS, type IconKey } from "./icons";
 import { MAP_FOG } from "./theme";
 import type { Theme } from "./theme";
-import { shareUrlForReport } from "./report-model";
 import { assetUrl } from "./asset-base";
 import { DEFAULT_COLOR_STOPS } from "./color-stops";
 import type { ColorStops } from "./color-stops";
@@ -2894,17 +2893,6 @@ export default function Map() {
     setView("report");
     writeUrl("report", id);
     syncSheetPadding();
-  };
-
-  const shareSelectedReport = async (): Promise<boolean> => {
-    const id = selectedRef.current?.id;
-    if (id === null || id === undefined) return false;
-    try {
-      await navigator.clipboard.writeText(shareUrlForReport(id));
-      return true;
-    } catch {
-      return false;
-    }
   };
 
   // Назад/вперёд в браузере: синхронизируем дом и уровень с URL.
@@ -6293,7 +6281,6 @@ export default function Map() {
           building={selected}
           originRect={originRect}
           onClose={closeReport}
-          onShare={shareSelectedReport}
           terminalHref={terminalHrefForBuilding(selected.id)}
         />
       )}

@@ -12,9 +12,10 @@ import {
   buildReportModel,
   distancePhrase,
   formatReason,
-  shareUrlForReport,
 } from "./report-model";
 import type { SelectedBuilding } from "./report-model";
+import { shareUrlForBuilding } from "./share";
+import { ShareFeedback, useShareAction } from "./share-ui";
 import { terminalHrefForBuilding } from "./cross-links";
 import Spine from "./spine";
 import methodology from "../config/methodology.json";
@@ -128,9 +129,7 @@ export default function BuildingSheet({
   const dragRef = useRef<DragState | null>(null);
   const movedRef = useRef(false);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const [notice, setNotice] = useState<"idle" | "copied" | "manual">("idle");
-  const [shareUrl, setShareUrl] = useState("");
-  const noticeTimer = useRef<number | null>(null);
+  const { result: shareResult, share: shareBuilding } = useShareAction();
 
   // Новый выбор — шторка в среднее положение.
   useEffect(() => {
@@ -174,9 +173,8 @@ export default function BuildingSheet({
     return [...bad, ...good];
   })();
 
-  const share = async () => {
+  const share = () => {
     if (!building) return;
-    const url = shareUrlForReport(building.id);
     const facts = redFlags
       .slice(0, 2)
       .map(
@@ -184,21 +182,13 @@ export default function BuildingSheet({
           `${PENALTY_LABELS[kind]?.toLowerCase() ?? kind} ${distancePhrase(entry.distance_m)}`,
       )
       .join(", ");
-    const text = `${building.address ?? "Дом"} — индекс окружения ${
-      score?.toFixed(1) ?? "—"
-    }/10${facts ? `. ${facts}` : ""}. ${url}`;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("clipboard недоступен");
-      await navigator.clipboard.writeText(text);
-      if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
-      setNotice("copied");
-      noticeTimer.current = window.setTimeout(() => setNotice("idle"), 2500);
-    } catch {
-      // http без secure-контекста (например, по IP в локальной сети) —
-      // буфер обмена недоступен, показываем ссылку для ручного копирования.
-      setShareUrl(url);
-      setNotice("manual");
-    }
+    void shareBuilding({
+      url: shareUrlForBuilding(building.id),
+      title: `${building.address ?? "Дом"} — Карта окружения`,
+      text: `${building.address ?? "Дом"} — индекс окружения ${
+        score?.toFixed(1) ?? "—"
+      }/10${facts ? `. ${facts}` : ""}`,
+    });
   };
 
   // ── Свайп шторки ──────────────────────────────────────────────────────
@@ -539,29 +529,13 @@ export default function BuildingSheet({
 
               <button
                 type="button"
-                onClick={() => void share()}
+                data-testid="sheet-share"
+                onClick={share}
                 className="mt-2 flex w-full items-center justify-center gap-2 rounded-[2px] border border-ink/15 bg-transparent px-5 py-3 text-sm font-semibold text-ink transition-colors duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:bg-ink/[0.04] active:bg-ink/[0.07]"
               >
                 <span>Поделиться</span>
               </button>
-              {notice === "copied" && (
-                <div className="fixed bottom-6 left-1/2 z-20 -translate-x-1/2 rounded-[2px] bg-ink px-4 py-2 text-[13px] font-medium text-[#faf4ea] shadow-panel">
-                  Ссылка и факты скопированы
-                </div>
-              )}
-              {notice === "manual" && (
-                <div className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 dark:bg-amber-950/50">
-                  <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                    Автокопирование недоступно в этом браузере — скопируйте ссылку вручную:
-                  </p>
-                  <input
-                    readOnly
-                    value={shareUrl}
-                    onFocus={(e) => e.target.select()}
-                    className="mt-2 w-full rounded-lg border border-amber-200 bg-white px-2 py-1.5 font-mono text-xs text-slate-700 dark:border-amber-900 dark:bg-slate-900 dark:text-slate-200"
-                  />
-                </div>
-              )}
+              <ShareFeedback result={shareResult} testId="sheet-share-feedback" />
               <p
                 data-testid="sheet-disclaimer"
                 className="mt-3 text-center text-[11px] leading-tight text-muted"
