@@ -10,6 +10,11 @@ import { PMTiles } from "pmtiles";
 import { isResidentialFlag } from "./building-flags";
 import { fetchGreenNear } from "../green-near";
 import { buildReportModel } from "../report-model";
+import {
+  SCORING_V2_FACTOR_ORDER,
+  SCORING_V2_SIGNS,
+  SCORING_V2_WEIGHTS,
+} from "../scoring.generated";
 import type {
   BuildingBreakdown,
   GreenNear,
@@ -168,27 +173,21 @@ export type RawBuildingFeature = {
   };
 };
 
-const FACTOR_KEYS = [
-  "transport",
-  "industry",
-  "access",
-  "green",
-  "home",
-  "density",
-  "wind",
-] as const;
+// Порядок и веса факторов — из config/scoring.json (scoring.generated.ts):
+// индекс в breakdown.f соответствует порядку весов в конфиге.
+const FACTOR_KEYS = SCORING_V2_FACTOR_ORDER;
 
 const FACTOR_META: Record<
   string,
   { label: string; weight: number; sign: 1 | -1 }
 > = {
-  transport: { label: "Транспорт", weight: 27, sign: -1 },
-  industry: { label: "Промышленность", weight: 18, sign: -1 },
-  access: { label: "Доступность", weight: 18, sign: 1 },
-  green: { label: "Зелень", weight: 13.5, sign: 1 },
-  home: { label: "Дом", weight: 9, sign: 1 },
-  density: { label: "Плотность", weight: 4.5, sign: -1 },
-  wind: { label: "Ветер", weight: 10, sign: -1 },
+  transport: { label: "Транспорт", weight: SCORING_V2_WEIGHTS.transport, sign: SCORING_V2_SIGNS.transport },
+  industry: { label: "Промышленность", weight: SCORING_V2_WEIGHTS.industry, sign: SCORING_V2_SIGNS.industry },
+  access: { label: "Доступность", weight: SCORING_V2_WEIGHTS.access, sign: SCORING_V2_SIGNS.access },
+  green: { label: "Зелень", weight: SCORING_V2_WEIGHTS.green, sign: SCORING_V2_SIGNS.green },
+  home: { label: "Дом", weight: SCORING_V2_WEIGHTS.home, sign: SCORING_V2_SIGNS.home },
+  density: { label: "Плотность", weight: SCORING_V2_WEIGHTS.density, sign: SCORING_V2_SIGNS.density },
+  wind: { label: "Ветер", weight: SCORING_V2_WEIGHTS.wind, sign: SCORING_V2_SIGNS.wind },
 };
 
 const FLAG_LETTER: Record<string, string> = {

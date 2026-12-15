@@ -3382,6 +3382,7 @@ export default function Map() {
             typeof window !== "undefined" && window.devicePixelRatio < 1.5,
         },
         style: {
+          // Версия style spec MapLibre, не версия формулы config/scoring.json.
           version: 8,
           light: MAP_LIGHT[MAP_THEME],
           sky: MAP_FOG[MAP_THEME],
