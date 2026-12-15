@@ -5715,8 +5715,12 @@ export default function Map() {
           x2: rect.right - containerRect.left,
           y2: rect.bottom - containerRect.top,
         });
+        // Капсула слоёв: весь контейнер, включая caption и статус, а не только
+        // listbox — на мобильном строки сверху/снизу тоже перекрывают плашки.
         const hudRects: { x1: number; y1: number; x2: number; y2: number }[] = [];
-        const hudCapsule = document.querySelector('[role="listbox"]');
+        const hudCapsule =
+          document.querySelector("[data-layers-capsule]") ??
+          document.querySelector('[role="listbox"]');
         if (hudCapsule) hudRects.push(toBox(hudCapsule.getBoundingClientRect()));
         const hudSearch = document
           .querySelector("input")
