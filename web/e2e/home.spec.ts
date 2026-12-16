@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 // Главная — терминал проверки дома; 3D-карта переехала на /map/ и
 // открывается кнопкой «3D-КАРТА» в шапке. Прямая ссылка ?b=<id> сразу
@@ -635,4 +636,35 @@ test("Главная: микротекст HTML не меньше 11px и нет
   }
   expect(errors).toEqual([]);
   expect(failedRequests).toEqual([]);
+});
+
+test("Главная: PNG-карточка дома скачивается 1080×1350 и строится без ошибок", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.goto("?b=1180386050");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+    timeout: 20_000,
+  });
+
+  const button = page.getByRole("button", { name: /Скачать карточку дома/ });
+  await expect(button).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    button.click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("dossier-1180386050.png");
+  const filePath = await download.path();
+  expect(filePath).toBeTruthy();
+  const png = readFileSync(filePath as string);
+  expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  expect(png.readUInt32BE(16)).toBe(1080);
+  expect(png.readUInt32BE(20)).toBe(1350);
+  expect(errors).toEqual([]);
 });

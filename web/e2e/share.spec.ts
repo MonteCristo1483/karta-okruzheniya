@@ -95,16 +95,24 @@ test("share: сравнение копирует рабочий /r/?cmp=<A>,<B> 
   const copied = await lastCopied(page);
   expect(copied).toBe(`${PUBLIC_BASE}/r/?cmp=${ID},${OTHER}`);
 
-  // Каноническая ссылка не битая: /r/ переводит ?cmp= в терминал сравнения.
+  // Каноническая ссылка не битая: /r/?cmp= показывает заключение сравнения
+  // на месте, а не уводит на карту/в терминал.
   await page.goto(`r/?cmp=${ID},${OTHER}`);
-  await page.waitForURL(
-    (url) =>
-      url.pathname.endsWith("/check/") &&
-      url.searchParams.get("cmp") === `${ID},${OTHER}`,
-  );
+  await expect(page.getByTestId("share-compare")).toBeVisible({
+    timeout: 25_000,
+  });
   await expect(
     page.getByText("Чем дома отличаются").first(),
-  ).toBeVisible({ timeout: 25_000 });
+  ).toBeVisible();
+  const url = new URL(page.url());
+  expect(url.pathname).toMatch(/\/r\/$/);
+  expect(url.searchParams.get("cmp")).toBe(`${ID},${OTHER}`);
+  await expect(page.getByTestId("share-compare-a")).toBeVisible();
+  await expect(page.getByTestId("share-compare-b")).toBeVisible();
+  await expect(page.getByTestId("share-differences")).toBeVisible();
+  await expect(page.getByTestId("share-recipient-banner")).toContainText(
+    "Вам прислали разбор дома",
+  );
   expect(errors).toEqual([]);
 });
 
@@ -156,17 +164,34 @@ test("share: fallback без clipboard показывает видимую сс�
   expect(errors).toEqual([]);
 });
 
-test("share: каноническая /r/?b=<id> открывает отчёт дома", async ({
+test("share: каноническая /r/?b=<id> показывает светлое заключение, а не тёмный отчёт на карте", async ({
   page,
 }) => {
   const errors = watchErrors(page);
 
   await page.goto(`r/?b=${ID}`);
-  await page.waitForURL((url) => url.searchParams.get("view") === "report");
+  const conclusion = page.getByTestId("share-conclusion");
+  await expect(conclusion).toBeVisible({ timeout: 25_000 });
   const url = new URL(page.url());
-  expect(url.searchParams.get("building")).toBe(String(ID));
-  await expect(page.getByTestId("building-report")).toBeVisible({
-    timeout: 20_000,
-  });
+  expect(url.pathname).toMatch(/\/r\/$/);
+  expect(url.searchParams.get("b")).toBe(String(ID));
+  expect(url.searchParams.get("view")).toBeNull();
+
+  await expect(page.getByTestId("share-recipient-banner")).toContainText(
+    "Вам прислали разбор дома. Проверьте сами: данные открытые, часть из них неполная",
+  );
+  await expect(page.getByTestId("share-recipient-banner").getByRole("link", { name: /Методика/ })).toBeVisible();
+  await expect(page.getByTestId("share-score")).toBeVisible();
+  await expect(page.getByTestId("share-reliability")).toContainText(
+    /авторская эвристика · учтено \d из 7/,
+  );
+  await expect(page.getByTestId("share-minuses")).toContainText("Главные минусы");
+  await expect(page.getByTestId("share-strengths")).toContainText("Сильные стороны");
+  await expect(page.getByTestId("share-checks")).toContainText("Проверить лично");
+  await expect(page.getByTestId("share-open-map")).toHaveAttribute(
+    "href",
+    `/karta-okruzheniya/map/?building=${ID}`,
+  );
+  await expect(page.getByTestId("building-report")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

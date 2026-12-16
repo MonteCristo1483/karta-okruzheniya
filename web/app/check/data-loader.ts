@@ -48,9 +48,6 @@ import type {
 
 export type { SyntheticIndices } from "./synthetic";
 
-export const PRO_PRICE_RUB = 290;
-export const PRO_SCAN_COUNT = 20;
-
 export type CompactIndex = {
   v: number;
   ids: number[];

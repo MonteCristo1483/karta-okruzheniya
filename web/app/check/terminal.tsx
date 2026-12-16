@@ -2589,7 +2589,7 @@ export default function TerminalPage() {
     [mode, activeSlot, pickSingle, pickSlot],
   );
 
-  // Сравнение всегда доступно: до реальной оплаты лимит не блокирует сценарий.
+  // Сравнение всегда доступно: лимита проверок нет.
   useEffect(() => {
     if (mode !== "vs" || !slideA || !slideB) return;
     const key = pairKeyIds(slideA.building.id, slideB.building.id);
