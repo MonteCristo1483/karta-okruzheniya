@@ -10,6 +10,7 @@ import {
   SCORING_V2_SIGNS,
   SCORING_V2_WEIGHTS,
 } from "./scoring.generated";
+import type { YearSource } from "./year";
 
 export type BonusEntry = {
   distance_m: number;
@@ -71,6 +72,11 @@ export type SelectedBuilding = {
   index: number | null;
   address: string | null;
   year: number | null;
+  /**
+   * Источник года из пайплайна. "gis_operation_year" — год ввода в
+   * эксплуатацию (fallback), его нельзя показывать как год постройки.
+   */
+  yearSource?: YearSource;
   breakdown: BuildingBreakdown | null;
   /** Доля домов района, которые находятся дальше от объекта (тише), 0..1. */
   percentiles?: Percentiles | null;

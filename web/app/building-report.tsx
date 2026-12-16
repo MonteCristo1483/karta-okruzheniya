@@ -18,7 +18,11 @@ import { shareUrlForBuilding } from "./share";
 import { methodologyHref } from "./cross-links";
 import { ShareFeedback, useShareAction } from "./share-ui";
 import methodology from "../config/methodology.json";
-import { formatBuildingYearValue, hasBuildingYear } from "./year";
+import {
+  formatBuildingYearValue,
+  hasBuildingYear,
+  isOperationYearFallback,
+} from "./year";
 
 // P3: инженерный отчёт. Визуал локальный (палитра/типографика), globals.css
 // не трогаем. Цифры и тексты — только из buildReportModel.
@@ -523,6 +527,7 @@ export default function BuildingReport({
                 heightSource={silhouette.heightSource}
                 footprint={building.footprint ?? null}
                 year={building.year}
+                yearSource={building.yearSource}
                 address={building.address}
               />
             </div>
@@ -537,9 +542,22 @@ export default function BuildingReport({
                   Год постройки
                 </dt>
                 <dd data-testid="report-year" style={{ color: INK }}>
-                  {formatBuildingYearValue(building.year)}
+                  {formatBuildingYearValue(building.year, building.yearSource)}
                 </dd>
               </div>
+              {isOperationYearFallback(building.year, building.yearSource) && (
+                <div className="flex items-baseline gap-2">
+                  <dt
+                    className="text-[10px] uppercase tracking-[0.12em]"
+                    style={{ color: MUTED }}
+                  >
+                    В эксплуатации с
+                  </dt>
+                  <dd data-testid="report-operation-year" style={{ color: INK }}>
+                    {building.year}
+                  </dd>
+                </div>
+              )}
               <div className="flex items-baseline gap-2">
                 <dt
                   className="text-[10px] uppercase tracking-[0.12em]"

@@ -12,7 +12,7 @@
 // будет hydration mismatch.
 import type { ReactNode } from "react";
 import type { Silhouette } from "./report-model";
-import { formatBuildingYearLine, hasBuildingYear } from "./year";
+import { formatBuildingYearShort, type YearSource } from "./year";
 
 const VIEW = 640;
 const PAD = 26;
@@ -74,6 +74,8 @@ export type BuildingPortraitProps = {
   meters: number;
   heightSource: Silhouette["heightSource"];
   year?: number | null;
+  /** Источник года: operation_year нельзя выдавать за год постройки. */
+  yearSource?: YearSource;
   /** Адрес из данных — подпись внутри рисунка. */
   address?: string | null;
   /** Контур дома с карты: кольца [lon, lat], внешние + дыры (см. report-model). */
@@ -132,6 +134,7 @@ function RectPortrait({
   meters,
   heightSource,
   year,
+  yearSource,
   address,
 }: BuildingPortraitProps) {
   const safeFloors = Number.isFinite(floors) && floors > 0 ? Math.round(floors) : 3;
@@ -425,9 +428,10 @@ function RectPortrait({
 
   const addr = (address ?? "").trim() || "адрес не указан";
   const addrShort = addr.length > 62 ? `${addr.slice(0, 61).trimEnd()}…` : addr;
-  const meta = `${safeFloors} ${floorsWord(safeFloors)} · ${
-    hasBuildingYear(year) ? year : formatBuildingYearLine(year)
-  }`;
+  const meta = `${safeFloors} ${floorsWord(safeFloors)} · ${formatBuildingYearShort(
+    year,
+    yearSource,
+  )}`;
   const ariaLabel = `${addrShort}, изометрический портрет: ${safeFloors} ${floorsWord(
     safeFloors,
   )}, ${Math.round(meters)} м${
@@ -716,6 +720,7 @@ function FootprintPortrait({
   meters,
   heightSource,
   year,
+  yearSource,
   address,
   footprint,
 }: BuildingPortraitProps) {
@@ -748,6 +753,7 @@ function FootprintPortrait({
     meters,
     heightSource,
     year,
+    yearSource,
     address,
     footprint,
   });
@@ -770,7 +776,7 @@ function FootprintPortrait({
     })
     .filter((ring) => ring.length >= 4);
   if (!metric.length) {
-    return footprintFallback({ id, floors, meters, heightSource, year, address, footprint });
+    return footprintFallback({ id, floors, meters, heightSource, year, yearSource, address, footprint });
   }
 
   let minX = Infinity;
@@ -793,7 +799,7 @@ function FootprintPortrait({
   const bw = maxX - minX;
   const bd = maxY - minY;
   if (!(bw > 1.5) || !(bd > 1.5)) {
-    return footprintFallback({ id, floors, meters, heightSource, year, address, footprint });
+    return footprintFallback({ id, floors, meters, heightSource, year, yearSource, address, footprint });
   }
 
   const ringInfo = rings
@@ -801,7 +807,7 @@ function FootprintPortrait({
     .filter((item) => Math.abs(item.area) > 0.5);
   const area = Math.abs(ringInfo.reduce((sum, item) => sum + item.area, 0));
   if (!ringInfo.length || area < 20) {
-    return footprintFallback({ id, floors, meters, heightSource, year, address, footprint });
+    return footprintFallback({ id, floors, meters, heightSource, year, yearSource, address, footprint });
   }
 
   // Техобъём и антенна честны только для грубо прямоугольного дома:
@@ -1019,9 +1025,10 @@ function FootprintPortrait({
 
   const addr = (address ?? "").trim() || "адрес не указан";
   const addrShort = addr.length > 62 ? `${addr.slice(0, 61).trimEnd()}…` : addr;
-  const meta = `${safeFloors} ${floorsWord(safeFloors)} · ${
-    hasBuildingYear(year) ? year : formatBuildingYearLine(year)
-  }`;
+  const meta = `${safeFloors} ${floorsWord(safeFloors)} · ${formatBuildingYearShort(
+    year,
+    yearSource,
+  )}`;
   const ariaLabel = `${addrShort}, изометрический портрет по контуру с карты: ${safeFloors} ${floorsWord(
     safeFloors,
   )}, ${Math.round(H)} м${unknown ? ", высота оценочная" : ""}, площадь контура ${Math.round(
