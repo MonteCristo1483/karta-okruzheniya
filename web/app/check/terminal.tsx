@@ -86,6 +86,7 @@ import {
   isWallTight,
   parkingEstimateNote,
   parkingPressureWord,
+  parkingStateReason,
   parkingVerdict,
   summarizeFacade,
 } from "./synthetic";
@@ -1059,6 +1060,7 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
 function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const swarm = synthetic.swarm;
   const pressure = swarm.pressure;
+  const noEstimate = swarm.state === "no_estimate";
   const tone = pressure === null ? MUTE : pressure <= 3 ? RED : pressure <= 6 ? INK : "#3E6B00";
   const densityPct = Math.round((swarm.footprintM2 / (Math.PI * 200 * 200)) * 100);
   return (
@@ -1070,7 +1072,9 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
     >
       <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
         {pressure === null
-          ? "Оценка парковки: нет жилых корпусов в радиусе 200 м"
+          ? noEstimate
+            ? `Парковка: нет достоверной оценки — ${parkingStateReason(swarm)}`
+            : "Оценка парковки: нет жилых корпусов в радиусе 200 м"
           : `Оценка свободы парковки: ${Math.round(pressure)} из 10`}
       </div>
       <div className="mt-1 flex items-end gap-2">
@@ -1078,7 +1082,11 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
           {pressure === null ? "—" : Math.round(pressure)}
         </span>
         <span className="pb-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-          {pressure === null ? "нет жилых корпусов" : `из 10 · ${parkingPressureWord(pressure)} · оценка`}
+          {pressure === null
+            ? noEstimate
+              ? "нет достоверной оценки"
+              : "нет жилых корпусов"
+            : `из 10 · ${parkingPressureWord(pressure, swarm.state)} · оценка`}
         </span>
       </div>
       <div className="mt-2 flex gap-1">
@@ -1999,6 +2007,13 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     return nearest.kind === "rail" ? "до ж/д" : "до большой дороги";
   };
   const parkingNum = (d: BuildingDossier) => d.synthetic?.swarm.pressure ?? null;
+  const parkingSub = (d: BuildingDossier): string => {
+    const swarm = d.synthetic?.swarm;
+    if (!swarm) return "оценка недоступна";
+    if (swarm.pressure !== null) return "5 — ориентир 25 м²";
+    if (swarm.state === "no_estimate") return "нет достоверной оценки";
+    return "нет жилых корпусов";
+  };
   const crashRadiusNum = (d: BuildingDossier) => {
     const safety = d.synthetic?.safety;
     return safety?.available ? safety.crashes250m : null;
@@ -2057,10 +2072,20 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
       label: "Свобода парковки (оценка 200 м)",
       aNum: parkingNum(a),
       bNum: parkingNum(b),
-      aMain: parkingNum(a) === null ? "—" : `${parkingNum(a)} из 10`,
-      bMain: parkingNum(b) === null ? "—" : `${parkingNum(b)} из 10`,
-      aSub: "5 — ориентир 25 м²",
-      bSub: "5 — ориентир 25 м²",
+      aMain:
+        parkingNum(a) === null
+          ? a.synthetic?.swarm.state === "no_estimate"
+            ? "нет оценки"
+            : "—"
+          : `${parkingNum(a)} из 10`,
+      bMain:
+        parkingNum(b) === null
+          ? b.synthetic?.swarm.state === "no_estimate"
+            ? "нет оценки"
+            : "—"
+          : `${parkingNum(b)} из 10`,
+      aSub: parkingSub(a),
+      bSub: parkingSub(b),
       better: "high",
     },
     {

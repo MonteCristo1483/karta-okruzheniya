@@ -10,6 +10,7 @@
 
 import type { BuildingDossier, Comparison, DossierFactor } from "./data-loader";
 import type { FacadeDir, FacadeSector, SyntheticIndices } from "./synthetic";
+import { parkingNoEstimateReasonText } from "./synthetic";
 import { verdictTone, v2Verdict } from "../report-model";
 import { DISCLAIMER_TEXT } from "./terminology";
 import {
@@ -509,6 +510,7 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
 
   const swarm = synthetic?.swarm ?? null;
   const pressure = swarm?.pressure ?? null;
+  const noEstimate = swarm?.state === "no_estimate";
   const posterPerCar =
     swarm && swarm.m2PerCar !== null ? Math.round(swarm.m2PerCar) : "—";
   drawTile(
@@ -518,13 +520,23 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
     tileW,
     tileH,
     "02 // ОЦЕНКА ПАРКОВКИ В ОКРУЖЕНИИ 200 М",
-    pressure === null ? "—" : `${Math.round(pressure)} ИЗ 10`,
     pressure === null
-      ? [
-          "НЕТ ЖИЛЫХ КОРПУСОВ",
-          `ОКРУЖЕНИЕ ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} ЖИЛЫХ`,
-          "ОЦЕНКА ПАРКОВКИ НЕ СТРОИТСЯ",
-        ]
+      ? noEstimate
+        ? "НЕТ ОЦЕНКИ"
+        : "—"
+      : `${Math.round(pressure)} ИЗ 10`,
+    pressure === null
+      ? noEstimate
+        ? [
+            "НЕТ ДОСТОВЕРНОЙ ОЦЕНКИ",
+            `ПРИЧИНА: ${swarm ? parkingNoEstimateReasonText(swarm.noEstimateReasons) : "—"}`,
+            `ОКРУЖЕНИЕ ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} ЖИЛЫХ`,
+          ]
+        : [
+            "НЕТ ЖИЛЫХ КОРПУСОВ",
+            `ОКРУЖЕНИЕ ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} ЖИЛЫХ`,
+            "ОЦЕНКА ПАРКОВКИ НЕ СТРОИТСЯ",
+          ]
       : [
           `~${swarm?.cars ?? "—"} АВТО · ${posterPerCar} М²/АВТО`,
           `СВОБОДНО ${synthetic ? Math.round(synthetic.swarm.courtyardM2) : "—"} М² · ${synthetic?.swarm.residential ?? "—"} ЖИЛЫХ`,

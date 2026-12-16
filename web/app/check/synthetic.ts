@@ -90,7 +90,12 @@ export type DetourIndex = {
   maxRatio: number | null;
 };
 
-export type SwarmState = "estimate" | "no_residential";
+export type SwarmState = "estimate" | "no_residential" | "no_estimate";
+
+export type SwarmNoEstimateReason =
+  | "no_heights"
+  | "sparse_data"
+  | "duplicate_addresses";
 
 export type SwarmIndex = {
   /** Жилых корпусов вокруг, шт. */
@@ -107,12 +112,15 @@ export type SwarmIndex = {
   /** Оценка свободной площади окружения на автомобиль, м² (ориентир методики 25). */
   m2PerCar: number | null;
   /** Оценка 1..10: 5 — ориентир методики 25 м²/авто, 10 — свободно, 1–3 — тесно.
-   *  null — нет жилых корпусов/машин, давление не считаем. */
+   *  null — нет жилых корпусов/машин или нет достоверных данных, давление не считаем. */
   pressure: number | null;
   /** true — рассчитано эвристикой по контурам; это оценка, а не измерение. */
   estimated: boolean;
-  /** estimate — есть что оценивать; no_residential — жилых корпусов/машин нет. */
+  /** estimate — есть что оценивать; no_residential — жилых корпусов/машин нет;
+   *  no_estimate — данных недостаточно для честного числового балла. */
   state: SwarmState;
+  /** Почему числовой балл не строится (пустой массив для estimate/no_residential). */
+  noEstimateReasons: SwarmNoEstimateReason[];
 };
 
 export type TimebombKey = "construction" | "industrial" | "railway";
@@ -213,6 +221,8 @@ export type SyntheticBuilding = {
     id: number;
     height?: number | null;
     is_home?: boolean | number | string | null;
+    /** Адрес нужен только для флага дублей в радиусе 200 м. */
+    address?: string | null;
   };
   geometry: GeometryLike;
 };
@@ -273,6 +283,12 @@ export const PARKING_PRESSURE_NEUTRAL = 5;
 export const PARKING_PRESSURE_SLOPE = 2;
 export const PARKING_PRESSURE_MIN = 1;
 export const PARKING_PRESSURE_MAX = 10;
+/** Достоверность эвристики парковки: если известна высота меньше чем у половины
+ *  жилых корпусов в 200 м — этажность (а значит и число машин) — выдумка. */
+export const SWARM_MIN_KNOWN_HEIGHT_SHARE = 0.5;
+/** Если «свободно» больше 80% круга 200 м — в данных нет дорог/парков/лесов/чужих
+ *  территорий, и доля свободной площади не говорит о реальной парковке. */
+export const SWARM_MAX_FREE_SHARE = 0.8;
 const CANDIDATE_RADIUS_M = 260;
 const SITE_MAX_FOOTPRINTS = 60;
 const SITE_MAX_REDZONES = 24;
@@ -314,16 +330,42 @@ export function parkingPressure(m2PerCar: number | null): number | null {
   );
 }
 
-export function parkingPressureWord(pressure: number | null): string {
-  if (pressure === null) return "нет жилых корпусов";
+export function parkingPressureWord(
+  pressure: number | null,
+  state: SwarmState = "estimate",
+): string {
+  if (pressure === null) {
+    return state === "no_estimate" ? "нет достоверной оценки" : "нет жилых корпусов";
+  }
   if (pressure <= 3) return "очень тесно";
   if (pressure <= 6) return "плотно";
   return "свободно";
 }
 
+export function parkingNoEstimateReasonText(
+  reasons: readonly SwarmNoEstimateReason[],
+): string {
+  return reasons
+    .map((reason) => {
+      if (reason === "no_heights") return "нет данных о высоте корпусов";
+      if (reason === "sparse_data")
+        return "слишком мало данных о застройке — незастроено больше 80% площади круга";
+      return "в радиусе 200 м есть дубли адресов";
+    })
+    .join("; ");
+}
+
+export function parkingStateReason(swarm: SwarmIndex): string {
+  return parkingNoEstimateReasonText(swarm.noEstimateReasons);
+}
+
 /** Текст-вывод про парковку: всегда помечает оценку и не называет круг 200 м двором без оговорки. */
 export function parkingVerdict(swarm: SwarmIndex): string {
   if (swarm.pressure === null) {
+    if (swarm.state === "no_estimate") {
+      const reason = parkingStateReason(swarm);
+      return `Парковка: нет достоверной оценки — ${reason}. Числовой балл не показываем, чтобы не выдавать догадку за факт.`;
+    }
     return "Оценка парковки: в радиусе 200 м нет жилых корпусов — давление на парковку не считаем.";
   }
   const pressure = Math.round(swarm.pressure);
@@ -341,6 +383,9 @@ export function parkingVerdict(swarm: SwarmIndex): string {
 /** Пояснение под карточкой парковки: честно про пустое состояние и оценку окружения. */
 export function parkingEstimateNote(swarm: SwarmIndex): string {
   if (swarm.pressure === null) {
+    if (swarm.state === "no_estimate") {
+      return `Парковка: нет достоверной оценки — ${parkingStateReason(swarm)}. Оценку по контурам не строим, чтобы не выдавать догадку за факт; посмотрите двор вечером.`;
+    }
     return "В радиусе 200 м нет жилых корпусов — оценку парковки не строим.";
   }
   const flats = swarm.flats.toLocaleString("ru-RU");
@@ -857,6 +902,23 @@ const ROUTE_META: { key: string; label: string }[] = [
   { key: "shops", label: "Магазины" },
 ];
 
+/** Нормализованный ключ адреса для поиска дублей: «Апрельская улица, 1» и
+ *  «р-н Бекасово, ул Апрельская, 1» дают один ключ «апрельская 1». */
+function addressDuplicateKey(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let text = raw.toLowerCase().replace(/ё/g, "е");
+  text = text.replace(
+    /^(?:р-н|район)\s+.*?\s(?:ул\.?|улица)\s+/u,
+    "",
+  );
+  text = text.replace(/[.,]/g, " ");
+  const tokens = text
+    .split(/\s+/)
+    .filter(Boolean)
+    .filter((token) => !["г", "ул", "улица", "д", "дом", "район", "р-н"].includes(token));
+  return tokens.length >= 2 ? tokens.join(" ") : null;
+}
+
 export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   const {
     center,
@@ -923,6 +985,8 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   let total = 0;
   let footprintM2 = 0;
   let floorAreaM2 = 0;
+  let residentialWithHeight = 0;
+  const addressCounts = new Map<string, number>();
   const siteFootprints: SiteFootprint[] = [];
 
   const rawHeight = heightM !== null && heightM > 0 ? heightM : null;
@@ -986,6 +1050,15 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
       if (isResidentialFlag(building.properties.is_home)) {
         residential += 1;
         floorAreaM2 += footprint * (height / FLOOR_M);
+        const rawKnown = isTarget
+          ? rawHeight !== null
+          : (() => {
+              const value = num(building.properties.height);
+              return value !== null && value > 0;
+            })();
+        if (rawKnown) residentialWithHeight += 1;
+        const addrKey = addressDuplicateKey(building.properties.address);
+        if (addrKey) addressCounts.set(addrKey, (addressCounts.get(addrKey) ?? 0) + 1);
       }
     }
   }
@@ -1270,11 +1343,40 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   const flats = (floorAreaM2 * SWARM_LIVE_AREA_SHARE) / SWARM_FLAT_AREA_M2;
   const carsRaw = flats * SWARM_CARS_PER_FLAT;
   const cars = Math.round(carsRaw);
-  const courtyardM2 = Math.max(0, Math.PI * SWARM_RADIUS_M ** 2 - footprintM2);
+  const circleAreaM2 = Math.PI * SWARM_RADIUS_M ** 2;
+  const courtyardM2 = Math.max(0, circleAreaM2 - footprintM2);
   // cars=0 (нет жилых корпусов) — не 10/10 и не 0 м²: честное null-состояние.
   const hasCars = cars > 0;
-  const m2PerCar = hasCars ? courtyardM2 / cars : null;
-  const pressure = parkingPressure(m2PerCar);
+  const m2PerCarRaw = hasCars ? courtyardM2 / cars : null;
+  // Достоверность: без высот корпусов этажность/машины выдуманы, а доля
+  // свободной площади >80% круга означает, что в данных нет застройки окружения.
+  const unknownHeightShare =
+    residential > 0 ? residentialWithHeight / residential : 1;
+  const freeShare = courtyardM2 / circleAreaM2;
+  const noEstimateReasons: SwarmNoEstimateReason[] = [];
+  if (hasCars) {
+    if (unknownHeightShare < SWARM_MIN_KNOWN_HEIGHT_SHARE) {
+      noEstimateReasons.push("no_heights");
+    }
+    if (freeShare > SWARM_MAX_FREE_SHARE) {
+      noEstimateReasons.push("sparse_data");
+    }
+    let hasDuplicate = false;
+    for (const count of addressCounts.values()) {
+      if (count > 1) {
+        hasDuplicate = true;
+        break;
+      }
+    }
+    if (hasDuplicate) noEstimateReasons.push("duplicate_addresses");
+  }
+  const state: SwarmState = !hasCars
+    ? "no_residential"
+    : noEstimateReasons.length
+      ? "no_estimate"
+      : "estimate";
+  const pressure =
+    state === "estimate" ? parkingPressure(m2PerCarRaw) : null;
   const swarm: SwarmIndex = {
     residential,
     total,
@@ -1283,10 +1385,12 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     flats: Math.round(flats),
     cars,
     courtyardM2: Math.round(courtyardM2),
-    m2PerCar: m2PerCar === null ? null : Math.round(m2PerCar),
+    m2PerCar:
+      pressure !== null && m2PerCarRaw !== null ? Math.round(m2PerCarRaw) : null,
     pressure,
     estimated: pressure !== null,
-    state: pressure === null ? "no_residential" : "estimate",
+    state,
+    noEstimateReasons,
   };
 
   // Таймбомба: стройка/промзона из GIS, ж/д из breakdown (в redzones её нет).
