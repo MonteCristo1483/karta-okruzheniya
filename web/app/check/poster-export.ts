@@ -8,9 +8,12 @@
 // Функция чистая в смысле данных: на вход только BuildingDossier и этаж,
 // на выходе — скачанный файл dossier-{id}.png. Никакого React и состояния.
 
-import type { BuildingDossier, DossierFactor } from "./data-loader";
+import type { BuildingDossier, Comparison, DossierFactor } from "./data-loader";
 import type { FacadeDir, FacadeSector, SyntheticIndices } from "./synthetic";
+import { verdictTone, v2Verdict } from "../report-model";
+import { DISCLAIMER_TEXT } from "./terminology";
 import {
+  formatBuildingYearLabelWithSource,
   formatBuildingYearLine,
   formatYearSourceLabel,
   hasBuildingYear,
@@ -36,6 +39,9 @@ const GRID_MAJOR = "rgba(243,241,236,0.09)";
 const DISPLAY = "'Unbounded', 'Arial Black', 'Segoe UI', sans-serif";
 const MONO = "'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace";
 const UI = "'Manrope', 'Segoe UI', Arial, sans-serif";
+
+// Та же дата снимка данных, что в подвале терминала (из next.config env).
+const DATA_SNAPSHOT_DATE = (process.env.NEXT_PUBLIC_DATA_SNAPSHOT_DATE_DISPLAY ?? "").trim();
 
 type Tag = "CRITICAL" | "WARNING" | "VERIFIED";
 type Ctx = CanvasRenderingContext2D;
@@ -831,6 +837,522 @@ export async function exportDossierPosterPNG(
   const link = document.createElement("a");
   link.href = url;
   link.download = `dossier-${dossier.building.id}.png`;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+// --- Сравнение двух домов: PNG-постер ?cmp=<A>,<B> -------------------------
+
+export type ComparePosterFactor = {
+  key: string;
+  label: string;
+  value: string;
+  weight: number;
+  favor: "A" | "B" | "tie";
+};
+
+export type ComparePosterDifference = {
+  key: string;
+  label: string;
+  a: string;
+  b: string;
+  favor: "A" | "B" | "tie";
+};
+
+export type ComparePosterColumn = {
+  slot: "A" | "B";
+  id: number;
+  address: string;
+  district: string;
+  meta: string;
+  index: number | null;
+  verdict: string;
+  factors: ComparePosterFactor[];
+};
+
+export type ComparePosterModel = {
+  title: string;
+  columns: [ComparePosterColumn, ComparePosterColumn];
+  winner: "A" | "B" | "tie";
+  winnerLabel: string;
+  deltaText: string;
+  headline: string;
+  text: string;
+  differences: ComparePosterDifference[];
+  snapshot: string;
+  disclaimer: string;
+  fileName: string;
+};
+
+/** Имя файла сравнительного постера: karta-sravnenie-<idA>-<idB>.png. */
+export function comparePosterFileName(aId: number, bId: number): string {
+  return `karta-sravnenie-${aId}-${bId}.png`;
+}
+
+function compareFactorValue(value: number | null): string {
+  return value === null ? "—" : value.toFixed(2);
+}
+
+export function buildComparePosterModel(
+  a: BuildingDossier,
+  b: BuildingDossier,
+  comparison: Comparison,
+  snapshotDate: string = DATA_SNAPSHOT_DATE,
+): ComparePosterModel {
+  const ordered = [...comparison.factors].sort(
+    (x, y) => y.impact - x.impact || y.weight - x.weight,
+  );
+
+  const factorsFor = (slot: "A" | "B"): ComparePosterFactor[] =>
+    ordered
+      .filter((factor) => (slot === "A" ? factor.a : factor.b) !== null)
+      .slice(0, 3)
+      .map((factor) => ({
+        key: factor.key,
+        label: factor.label,
+        value: compareFactorValue(slot === "A" ? factor.a : factor.b),
+        weight: factor.weight,
+        favor: factor.favor,
+      }));
+
+  const makeColumn = (slot: "A" | "B", dossier: BuildingDossier): ComparePosterColumn => {
+    const building = dossier.building;
+    return {
+      slot,
+      id: building.id,
+      address: building.address ?? `Дом ${building.id}`,
+      district: dossier.districtName,
+      meta: `${dossier.districtName} · ${formatBuildingYearLabelWithSource(
+        building.year,
+        building.yearSource,
+      )}`,
+      index: building.index,
+      verdict: v2Verdict(building.index),
+      factors: factorsFor(slot),
+    };
+  };
+
+  const differences: ComparePosterDifference[] = ordered
+    .filter((factor) => factor.a !== null || factor.b !== null)
+    .slice(0, 3)
+    .map((factor) => ({
+      key: factor.key,
+      label: factor.label,
+      a: compareFactorValue(factor.a),
+      b: compareFactorValue(factor.b),
+      favor: factor.favor,
+    }));
+
+  const winner = comparison.winner;
+  return {
+    title: "Сравнение домов",
+    columns: [makeColumn("A", a), makeColumn("B", b)],
+    winner,
+    winnerLabel: winner === "tie" ? "ПАРИТЕТ" : `ПОБЕДИТЕЛЬ · ДОМ ${winner}`,
+    deltaText:
+      comparison.scoreDelta === null ? "—" : Math.abs(comparison.scoreDelta).toFixed(1),
+    headline: comparison.headline,
+    text: comparison.text,
+    differences,
+    snapshot: snapshotDate,
+    disclaimer: DISCLAIMER_TEXT,
+    fileName: comparePosterFileName(a.building.id, b.building.id),
+  };
+}
+
+function wrapLimited(
+  ctx: Ctx,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const lines = wrapLines(ctx, text, maxWidth);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  kept[maxLines - 1] = truncate(ctx, `${kept[maxLines - 1]}…`, maxWidth);
+  return kept;
+}
+
+function drawCompareHeader(ctx: Ctx, model: ComparePosterModel): void {
+  const [colA, colB] = model.columns;
+
+  ctx.fillStyle = ACID;
+  ctx.fillRect(0, 0, W, 10);
+
+  setFont(ctx, 700, 17, MONO);
+  ctx.fillStyle = ACID;
+  ctx.textAlign = "left";
+  ctx.fillText("КАРТА ОКРУЖЕНИЯ · СРАВНЕНИЕ ДОМОВ", M, 66);
+
+  setFont(ctx, 500, 12, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.textAlign = "right";
+  ctx.fillText(`ID ${colA.id} × ${colB.id}`, W - M, 66);
+
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(M, 88);
+  ctx.lineTo(W - M, 88);
+  ctx.stroke();
+
+  setFont(ctx, 800, 50, DISPLAY);
+  ctx.fillStyle = PAPER;
+  ctx.textAlign = "left";
+  ctx.fillText(model.title.toUpperCase(), M, 152);
+
+  setFont(ctx, 500, 15, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.fillText(
+    truncate(ctx, `${colA.district} vs ${colB.district}`, 540),
+    M,
+    190,
+  );
+
+  setFont(ctx, 700, 12, MONO);
+  const badgeW = Math.max(120, ctx.measureText(model.winnerLabel).width + 28);
+  const badgeX = W - M - badgeW;
+  ctx.fillStyle = model.winner === "tie" ? PAPER : ACID;
+  roundRect(ctx, badgeX, 112, badgeW, 28, 3);
+  ctx.fill();
+  setFont(ctx, 700, 12, MONO);
+  ctx.fillStyle = INK;
+  ctx.textAlign = "center";
+  ctx.fillText(model.winnerLabel, badgeX + badgeW / 2, 130);
+
+  setFont(ctx, 700, 11, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.textAlign = "right";
+  ctx.fillText("ПЕРЕВЕС, БАЛЛА", W - M, 168);
+
+  setFont(ctx, 800, 42, DISPLAY);
+  ctx.fillStyle = ACID;
+  ctx.textAlign = "right";
+  ctx.fillText(model.deltaText, W - M, 218);
+
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(M, 240);
+  ctx.lineTo(W - M, 240);
+  ctx.stroke();
+}
+
+function drawCompareColumn(
+  ctx: Ctx,
+  column: ComparePosterColumn,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  isWinner: boolean,
+  isTie: boolean,
+): void {
+  const padX = 24;
+  const innerX = x + padX;
+  const innerW = w - padX * 2;
+  const accent = isTie ? SOFT : isWinner ? ACID : "#3A3B36";
+
+  ctx.fillStyle = SURFACE;
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  roundRect(ctx, x, y, w, h, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = accent;
+  ctx.fillRect(x, y, 5, h);
+
+  setFont(ctx, 700, 12, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.textAlign = "left";
+  ctx.fillText(`ДОМ ${column.slot} · ID ${column.id}`, innerX, y + 32);
+
+  if (isWinner) {
+    ctx.fillStyle = ACID;
+    roundRect(ctx, innerX + innerW - 68, y + 18, 68, 20, 3);
+    ctx.fill();
+    setFont(ctx, 700, 10, MONO);
+    ctx.fillStyle = INK;
+    ctx.textAlign = "center";
+    ctx.fillText("ЛУЧШЕ", innerX + innerW - 34, y + 32);
+  }
+
+  // Адрес: до двух строк, при нехватке места уменьшаем кегль, а не режем смысл.
+  const address = column.address.toUpperCase();
+  let addrSize = 28;
+  let addrLines: string[] = [];
+  for (let size = 28; size >= 20; size -= 2) {
+    setFont(ctx, 800, size, DISPLAY);
+    const wrapped = wrapLines(ctx, address, innerW);
+    if (wrapped.length <= 2) {
+      addrSize = size;
+      addrLines = wrapped.map((line) => truncate(ctx, line, innerW));
+      break;
+    }
+  }
+  if (addrLines.length === 0) {
+    addrSize = 20;
+    setFont(ctx, 800, addrSize, DISPLAY);
+    addrLines = wrapLimited(ctx, address, innerW, 2);
+  }
+  const shownLines = addrLines.slice(0, 2);
+  setFont(ctx, 800, addrSize, DISPLAY);
+  ctx.fillStyle = PAPER;
+  ctx.textAlign = "left";
+  shownLines.forEach((line, index) => {
+    ctx.fillText(line, innerX, y + 68 + index * 32);
+  });
+
+  const metaY = y + 68 + (Math.max(1, shownLines.length) - 1) * 32 + 26;
+  setFont(ctx, 500, 12, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.textAlign = "left";
+  ctx.fillText(truncate(ctx, column.meta, innerW), innerX, metaY);
+
+  setFont(ctx, 700, 11, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.fillText("ИНДЕКС ОКРУЖЕНИЯ 0–10", innerX, y + 166);
+
+  const indexText = column.index === null ? "—" : column.index.toFixed(1);
+  setFont(ctx, 800, 76, DISPLAY);
+  ctx.fillStyle = column.index === null ? MUTE : ACID;
+  ctx.textAlign = "left";
+  ctx.fillText(indexText, innerX, y + 240);
+  const indexW = ctx.measureText(indexText).width;
+  setFont(ctx, 400, 24, MONO);
+  ctx.fillStyle = SOFT;
+  ctx.fillText("/ 10", innerX + indexW + 8, y + 240);
+
+  const tone = verdictTone(column.index);
+  setFont(ctx, 600, 14, UI);
+  ctx.fillStyle =
+    tone === "good" ? ACID : tone === "bad" ? RED : tone === "mid" ? PAPER : MUTE;
+  ctx.textAlign = "left";
+  ctx.fillText(truncate(ctx, column.verdict, innerW), innerX, y + 278);
+
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(innerX, y + 300);
+  ctx.lineTo(innerX + innerW, y + 300);
+  ctx.stroke();
+
+  setFont(ctx, 700, 11, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.textAlign = "left";
+  ctx.fillText("КЛЮЧЕВЫЕ ФАКТОРЫ", innerX, y + 326);
+
+  if (column.factors.length === 0) {
+    setFont(ctx, 500, 13, MONO);
+    ctx.fillStyle = SOFT;
+    ctx.fillText("НЕТ ДАННЫХ", innerX, y + 362);
+    return;
+  }
+
+  column.factors.forEach((factor, index) => {
+    const rowY = y + 362 + index * 44;
+    setFont(ctx, 600, 14, UI);
+    ctx.fillStyle = PAPER;
+    ctx.textAlign = "left";
+    ctx.fillText(
+      truncate(ctx, factor.label.toUpperCase(), innerW - 84),
+      innerX,
+      rowY,
+    );
+    setFont(ctx, 700, 14, MONO);
+    ctx.fillStyle =
+      factor.favor === column.slot ? ACID : factor.favor === "tie" ? SOFT : AMBER;
+    ctx.textAlign = "right";
+    ctx.fillText(factor.value, innerX + innerW, rowY);
+  });
+}
+
+function drawCompareVerdict(ctx: Ctx, model: ComparePosterModel): void {
+  const x = M;
+  const y = 816;
+  const w = W - 2 * M;
+  const h = 340;
+  const innerX = x + 24;
+  const innerW = w - 48;
+
+  ctx.fillStyle = SURFACE;
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  roundRect(ctx, x, y, w, h, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = ACID;
+  ctx.fillRect(x, y, 5, h);
+
+  setFont(ctx, 700, 13, MONO);
+  ctx.fillStyle = ACID;
+  ctx.textAlign = "left";
+  ctx.fillText("ВЕРДИКТ // КАКОЙ ДОМ ЛУЧШЕ", innerX, y + 34);
+
+  let cy = y + 78;
+  setFont(ctx, 800, 26, DISPLAY);
+  const headlineLines = wrapLimited(ctx, model.headline, innerW, 2);
+  ctx.fillStyle = PAPER;
+  ctx.textAlign = "left";
+  headlineLines.forEach((line, index) => {
+    ctx.fillText(line, innerX, cy + index * 30);
+  });
+  cy += headlineLines.length * 30;
+
+  setFont(ctx, 500, 13, UI);
+  const textLines = wrapLimited(ctx, model.text, innerW, 2);
+  ctx.fillStyle = SOFT;
+  textLines.forEach((line, index) => {
+    ctx.fillText(line, innerX, cy + 4 + index * 18);
+  });
+  cy += 4 + textLines.length * 18 + 12;
+
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(innerX, cy);
+  ctx.lineTo(innerX + innerW, cy);
+  ctx.stroke();
+  cy += 20;
+
+  setFont(ctx, 700, 11, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.textAlign = "left";
+  ctx.fillText("ГЛАВНЫЕ РАЗЛИЧИЯ", innerX, cy);
+  setFont(ctx, 700, 10, MONO);
+  ctx.textAlign = "right";
+  ctx.fillText("A", innerX + innerW - 120, cy);
+  ctx.fillText("B", innerX + innerW, cy);
+  cy += 24;
+
+  for (const item of model.differences) {
+    setFont(ctx, 600, 13, UI);
+    ctx.fillStyle = PAPER;
+    ctx.textAlign = "left";
+    ctx.fillText(truncate(ctx, item.label, innerW - 160), innerX, cy);
+
+    setFont(ctx, 700, 13, MONO);
+    ctx.textAlign = "right";
+    ctx.fillStyle = item.favor === "A" ? ACID : SOFT;
+    ctx.fillText(item.a, innerX + innerW - 120, cy);
+    ctx.fillStyle = item.favor === "B" ? ACID : SOFT;
+    ctx.fillText(item.b, innerX + innerW, cy);
+    cy += 24;
+  }
+}
+
+function drawCompareFooter(ctx: Ctx, model: ComparePosterModel): void {
+  const [colA, colB] = model.columns;
+
+  ctx.strokeStyle = HAIR;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(M, 1278);
+  ctx.lineTo(W - M, 1278);
+  ctx.stroke();
+
+  setFont(ctx, 700, 12, MONO);
+  ctx.fillStyle = ACID;
+  ctx.textAlign = "left";
+  ctx.fillText(
+    model.snapshot ? `СНИМОК ДАННЫХ: ${model.snapshot}` : "СНИМОК ДАННЫХ: —",
+    M,
+    1302,
+  );
+
+  setFont(ctx, 500, 10, MONO);
+  ctx.fillStyle = SOFT;
+  ctx.fillText(truncate(ctx, model.disclaimer, 600), M, 1324);
+
+  setFont(ctx, 700, 12, MONO);
+  ctx.fillStyle = PAPER;
+  ctx.textAlign = "right";
+  ctx.fillText(`ID ${colA.id} × ${colB.id}`, W - M, 1302);
+
+  setFont(ctx, 500, 10, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.textAlign = "right";
+  ctx.fillText(`?CMP=${colA.id},${colB.id}`, W - M, 1324);
+}
+
+function drawComparePoster(ctx: Ctx, model: ComparePosterModel): void {
+  ctx.fillStyle = INK;
+  ctx.fillRect(0, 0, W, H);
+  drawGrid(ctx);
+
+  drawCompareHeader(ctx, model);
+
+  const colY = 270;
+  const colH = 520;
+  const colW = 468;
+  drawCompareColumn(
+    ctx,
+    model.columns[0],
+    M,
+    colY,
+    colW,
+    colH,
+    model.winner === "A",
+    model.winner === "tie",
+  );
+  drawCompareColumn(
+    ctx,
+    model.columns[1],
+    M + colW + 16,
+    colY,
+    colW,
+    colH,
+    model.winner === "B",
+    model.winner === "tie",
+  );
+
+  drawCompareVerdict(ctx, model);
+  drawCompareFooter(ctx, model);
+}
+
+/**
+ * Рисует сравнительный плакат 1080×1350 для пары домов (?cmp=<A>,<B>)
+ * в том же визуальном языке, что одиночное досье, и скачивает его как
+ * karta-sravnenie-<idA>-<idB>.png.
+ */
+export async function exportComparePosterPNG(
+  a: BuildingDossier,
+  b: BuildingDossier,
+  comparison: Comparison,
+): Promise<void> {
+  if (typeof document === "undefined") {
+    throw new Error("PNG-сравнение рисуется только в браузере");
+  }
+
+  if (document.fonts?.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // шрифты могли не загрузиться — Canvas подставит системные
+    }
+  }
+
+  const model = buildComparePosterModel(a, b, comparison);
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas 2D недоступен в этом браузере");
+
+  drawComparePoster(ctx, model);
+
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob(resolve, "image/png");
+  });
+  if (!blob) throw new Error("Не удалось собрать PNG-сравнение");
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = model.fileName;
   link.rel = "noopener";
   document.body.appendChild(link);
   link.click();

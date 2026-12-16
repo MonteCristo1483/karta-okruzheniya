@@ -64,7 +64,7 @@ import {
   WalkAccessSVG,
 } from "./graphics";
 import type { PresetGlyphKind, RiskGlyphKind } from "./graphics";
-import { exportDossierPosterPNG } from "./poster-export";
+import { exportComparePosterPNG, exportDossierPosterPNG } from "./poster-export";
 import {
   deleteParamIgnoreCase,
   getParamIgnoreCase,
@@ -2455,6 +2455,8 @@ export default function TerminalPage() {
   const [showFactors, setShowFactors] = useState(false);
   const [targetFloor, setTargetFloor] = useState<number | null>(null);
   const { result: compareShareResult, share: shareCompare } = useShareAction();
+  const [comparePosterBusy, setComparePosterBusy] = useState(false);
+  const [comparePosterError, setComparePosterError] = useState<string | null>(null);
 
   const usedRef = useRef(0);
   const singleSeq = useRef(0);
@@ -2655,6 +2657,21 @@ export default function TerminalPage() {
       ? pairKeyIds(slideA.building.id, slideB.building.id)
       : null;
   const compareApproved = compareId !== null && approvedPair === compareId;
+
+  const downloadComparePoster = useCallback(async () => {
+    if (!slideA || !slideB) return;
+    setComparePosterBusy(true);
+    setComparePosterError(null);
+    try {
+      await exportComparePosterPNG(slideA, slideB, compareDossiers(slideA, slideB));
+    } catch (err: unknown) {
+      setComparePosterError(
+        err instanceof Error ? err.message : "Не удалось собрать PNG-сравнение",
+      );
+    } finally {
+      setComparePosterBusy(false);
+    }
+  }, [slideA, slideB]);
 
   const openCompare = useCallback(() => {
     setError(null);
@@ -3048,8 +3065,27 @@ export default function TerminalPage() {
                   >
                     Поделиться
                   </button>
+                  <button
+                    type="button"
+                    data-testid="compare-poster"
+                    onClick={() => void downloadComparePoster()}
+                    disabled={comparePosterBusy}
+                    className="px-4 py-2.5 text-[11px] font-semibold tracking-[0.04em] disabled:opacity-60"
+                    style={{ background: INK, color: ACID, fontFamily: MONO }}
+                  >
+                    {comparePosterBusy ? "Рисую сравнение…" : "Скачать PNG для сравнения"}
+                  </button>
                 </div>
                 <ShareFeedback result={compareShareResult} testId="compare-share-feedback" />
+                {comparePosterError && (
+                  <p
+                    data-testid="compare-poster-error"
+                    className="mt-2 text-[11px]"
+                    style={{ color: RED, fontFamily: MONO }}
+                  >
+                    {comparePosterError}
+                  </p>
+                )}
                 <div className="mt-5">
                   <WinnerCard a={slideA} b={slideB} />
                   <VsKeyTable a={slideA} b={slideB} />
