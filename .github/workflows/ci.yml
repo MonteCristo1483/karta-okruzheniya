@@ -2,7 +2,7 @@
 
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/**", "feat/**", "docs/**"]
   # Ручной запуск и вызов из autopilot.yml.
   workflow_dispatch:
   workflow_call:
