@@ -59,10 +59,13 @@ jobs:
           ls -l /tmp/data/data.zip
           sha256sum /tmp/data/data.zip
           mkdir -p web/public/data
+          # -o: неинтерактивная перезапись. Без него unzip -q спрашивает
+          # замену отслеживаемых файлов (например pedestrian-crashes.json.gz)
+          # и падает в CI (Deploy #245/#246).
           if unzip -Z1 /tmp/data/data.zip | grep -q '^data/'; then
-            unzip -q /tmp/data/data.zip -d web/public
+            unzip -oq /tmp/data/data.zip -d web/public
           else
-            unzip -q /tmp/data/data.zip -d web/public/data
+            unzip -oq /tmp/data/data.zip -d web/public/data
           fi
 
       # Старые data.zip могли содержать рабочие копии districts/*_fix|*_check
