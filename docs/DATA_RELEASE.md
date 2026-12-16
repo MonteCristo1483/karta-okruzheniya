@@ -13,6 +13,17 @@ Deploy берёт `data.zip` в таком порядке:
    как раньше;
 3. если нет ни того, ни другого — деплой падает с понятной ошибкой.
 
+После скачивания `data.zip` Deploy сверяет sha256:
+
+- если в ручном запуске передан `expected_sha256` — строгое сравнение,
+  расхождение → `::error::` и падение;
+- иначе Deploy пытается скачать ассет `data.zip.sha256` из того же Release
+  (`<sha>` или `<sha>  data.zip` — берётся первая колонка); если ассет есть,
+  расхождение тоже валит деплой;
+- если ни `expected_sha256`, ни ассета `data.zip.sha256` нет — это
+  `::warning::`, а не ошибка (старые снимки), sha256/размер печатаются в лог.
+  Для запасной ветки `data_ref` поведение прежнее.
+
 ## 1. Собрать архив (на машине, где есть актуальные данные)
 
 Собирать **Python zipfile** (не `Compress-Archive`) скриптом
@@ -114,7 +125,42 @@ git rm -rf .
 Входы workflow:
 
 - `data_tag` — тег релиза с `data.zip` (по умолчанию `data`);
-- `data_ref` — ветка-запасной путь (по умолчанию `data`).
+- `data_ref` — ветка-запасной путь (по умолчанию `data`);
+- `expected_sha256` — опциональная строгая сверка sha256 `data.zip`
+  (пусто — проверка по ассету `data.zip.sha256`/предупреждение, см. выше).
+
+### Кандидатный релиз `data-release.yml`
+
+Workflow **Data Release** (`.github/workflows/data-release.yml`) собирает
+проверенный candidate-архив и (по явной команде) публикует отдельный
+Release, не трогая тег `data`:
+
+- **dry-run по умолчанию** (`publish=false`): скачивает `data.zip` из
+  `source_tag` (по умолчанию `data`), сверяет sha256 (по `expected_sha256`
+  или ассету `data.zip.sha256`, иначе warning), распаковывает в
+  `web/public/data`, чистит scratch, гоняет `validate_export`/`check_golden`,
+  проверяет генератор report-payload на временной копии одного района,
+  перепаковывает `pack_data.py` в чистый `data.zip` + `data.zip.sha256`
+  и загружает артефакт `data-candidate` (retention 3 дня).
+- **публикация**: `publish=true` создаёт Release с `target_tag` (пусто →
+  `data-YYYYMMDD` по UTC) и ассетами `data.zip`/`data.zip.sha256`,
+  `--latest=false`, в описании sha256/размер/число файлов/`source=`.
+- **защиты**: `target_tag == data` всегда падает с `::error::`;
+  существующий Release с `target_tag` не перезаписывается (fail);
+  `publish` выполняется только при `workflow_dispatch && publish=true`;
+  права `contents: read` у `verify` и `contents: write` только у `publish`;
+  никаких push в `main`/`gh-pages`.
+- push в `feat/**`, `fix/**`, `docs/**` при изменении самого файла workflow
+  запускает dry-run (publish=false), чтобы проверить workflow на ветке.
+
+Пример ручного запуска (dry-run, затем публикация):
+
+```powershell
+gh workflow run data-release.yml --ref feat/r3-report-payload `
+  -f source_tag=data -f target_tag=data-20261217 -f publish=false
+gh workflow run data-release.yml --ref feat/r3-report-payload `
+  -f source_tag=data -f target_tag=data-20261217 -f publish=true
+```
 
 ## 5. Чек-лист релиза (делать по шагам, не по памяти)
 

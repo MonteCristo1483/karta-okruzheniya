@@ -1,0 +1,298 @@
+name: Data Release
+
+# Кандидатный релиз данных: берёт data.zip из source_tag, валидирует,
+# гоняет golden и генератор report-payload (на временной копии), перепаковывает
+# гигиенический data.zip + data.zip.sha256. По умолчанию dry-run (publish=false);
+# публикация Release — только workflow_dispatch && publish=true.
+# Release/tag 'data' не трогается никогда; существующий candidate не перезаписывается.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: "Release tag with the source data.zip asset"
+        required: false
+        default: "data"
+      target_tag:
+        description: "Candidate release tag (empty = data-<UTC date>); 'data' forbidden"
+        required: false
+        default: ""
+      publish:
+        description: "Create GitHub Release for target_tag (false = dry-run)"
+        required: false
+        type: boolean
+        default: false
+      expected_sha256:
+        description: "Expected sha256 of source data.zip (optional)"
+        required: false
+        default: ""
+  push:
+    branches: ["feat/**", "fix/**", "docs/**"]
+    paths: [".github/workflows/data-release.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify and pack candidate data
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      source_tag: ${{ steps.meta.outputs.source_tag }}
+      target_tag: ${{ steps.meta.outputs.target_tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve inputs and guard tags
+        id: meta
+        env:
+          SOURCE_TAG_INPUT: ${{ inputs.source_tag || '' }}
+          TARGET_TAG_INPUT: ${{ inputs.target_tag || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source_tag="${SOURCE_TAG_INPUT:-data}"
+          target_tag="${TARGET_TAG_INPUT:-}"
+          if [ -z "$target_tag" ]; then
+            target_tag="data-$(date -u +%Y%m%d)"
+          fi
+          if [ "$target_tag" = "data" ]; then
+            echo "::error::target_tag не может быть 'data' — Release 'data' защищён от изменений"
+            exit 1
+          fi
+          if gh release view "$target_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release '$target_tag' уже существует — перезапись запрещена"
+            exit 1
+          fi
+          echo "source_tag=$source_tag" >> "$GITHUB_OUTPUT"
+          echo "target_tag=$target_tag" >> "$GITHUB_OUTPUT"
+          echo "source=$source_tag target=$target_tag"
+
+      - name: Download source data.zip
+        id: source
+        env:
+          SOURCE_TAG: ${{ steps.meta.outputs.source_tag }}
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/data-release
+          gh release view "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || {
+            echo "::error::Release '$SOURCE_TAG' не найден"; exit 1; }
+          gh release download "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" --pattern data.zip \
+            --dir /tmp/data-release --clobber || {
+            echo "::error::не удалось скачать data.zip из Release '$SOURCE_TAG'"; exit 1; }
+          test -s /tmp/data-release/data.zip || {
+            echo "::error::data.zip пустой — проверьте Release '$SOURCE_TAG'"; exit 1; }
+          ls -l /tmp/data-release/data.zip
+          actual_sha=$(sha256sum /tmp/data-release/data.zip | awk '{print $1}')
+          expected=$(printf '%s' "$EXPECTED_SHA256" | tr -d '[:space:]' | tr 'A-F' 'a-f')
+          if [ -z "$expected" ]; then
+            # Формат data.zip.sha256: либо сам хеш, либо `<hash>  data.zip` —
+            # берём первую колонку. Отсутствие ассета — предупреждение.
+            if gh release download "$SOURCE_TAG" --repo "$GITHUB_REPOSITORY" \
+                --pattern data.zip.sha256 --dir /tmp/data-release --clobber 2>/dev/null; then
+              expected=$(awk 'NF {print tolower($1); exit}' /tmp/data-release/data.zip.sha256 | tr -d '\r')
+            else
+              echo "::warning::у Release '$SOURCE_TAG' нет ассета data.zip.sha256 — sha256 источника не сверяется"
+            fi
+          fi
+          if [ -n "$expected" ]; then
+            if [ "$actual_sha" = "$expected" ]; then
+              echo "sha256 источника совпал: $actual_sha"
+            else
+              echo "::error::sha256 источника не совпал: ожидали $expected, получили $actual_sha"
+              exit 1
+            fi
+          else
+            echo "::warning::sha256 источника не сверен (нет expected_sha256 и data.zip.sha256): $actual_sha"
+          fi
+          echo "source_sha256=$actual_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Unpack source data
+        run: |
+          set -euo pipefail
+          mkdir -p web/public/data
+          # Тот же layout, что в deploy.yml: часть архивов содержит верхнюю data/.
+          if unzip -Z1 /tmp/data-release/data.zip | grep -q '^data/'; then
+            unzip -oq /tmp/data-release/data.zip -d web/public
+          else
+            unzip -oq /tmp/data-release/data.zip -d web/public/data
+          fi
+
+      # Та же чистка, что в deploy.yml: рабочие копии *_fix/*_check и мусор
+      # не должны попадать в валидацию и перепаковку.
+      - name: Prune scratch data
+        run: |
+          shopt -s nullglob
+          for dir in web/public/data/districts/*_fix web/public/data/districts/*_check; do
+            rm -rf "$dir"
+          done
+          find web/public/data \( -name '.DS_Store' -o -name 'Thumbs.db' -o -name 'desktop.ini' \) -delete 2>/dev/null || true
+
+      - name: Validate data
+        run: |
+          set -euo pipefail
+          if [ -f web/public/data/districts/manifest.json ]; then
+            python3 pipeline/validate_export.py web/public/data --format new
+          else
+            python3 pipeline/validate_export.py web/public/data --format legacy
+          fi
+
+      - name: Check golden facts
+        run: |
+          set -euo pipefail
+          if [ -f web/public/data/districts/manifest.json ]; then
+            mkdir -p /tmp/golden-data
+            python3 - <<'PY'
+          import json
+          import shutil
+          from pathlib import Path
+
+          data = Path("web/public/data")
+          district = data / "districts" / "1275551"
+          buildings_path = district / "buildings.geojson"
+          buildings = json.loads(buildings_path.read_text(encoding="utf-8"))
+          home_ids = {
+              feature["properties"]["id"]
+              for feature in buildings.get("features", [])
+              if feature.get("properties", {}).get("is_home") is True
+          }
+          source_facts = json.loads(Path("data/golden/facts.json").read_text(encoding="utf-8"))
+          facts = source_facts.get("facts", [])
+          applicable = [fact for fact in facts if fact["building_id"] in home_ids]
+          Path("/tmp/golden-data/facts.json").write_text(
+              json.dumps({"facts": applicable}, ensure_ascii=False), encoding="utf-8"
+          )
+          shutil.copyfile(buildings_path, "/tmp/golden-data/presnya_buildings.geojson")
+          print(f"Golden для жилых домов: {len(applicable)}/{len(facts)}; нежилых пропущено: {len(facts) - len(applicable)}")
+          PY
+            python3 pipeline/check_golden.py /tmp/golden-data --facts /tmp/golden-data/facts.json
+          else
+            python3 pipeline/check_golden.py web/public/data
+          fi
+
+      # Проверка генератора report-payload на временной копии одного района:
+      # рабочий web/public/data не меняется, report/ в candidate data.zip пока
+      # не включается (deploy генерирует report/ сам перед сборкой web).
+      - name: Check report payload generator
+        run: |
+          set -euo pipefail
+          if [ ! -f web/public/data/districts/manifest.json ]; then
+            echo "::warning::legacy-формат без manifest.json — генератор report-payload не проверен"
+            exit 0
+          fi
+          pid=$(ls web/public/data/districts | grep -E '^[0-9]+$' | head -n 1 || true)
+          if [ -z "$pid" ] || [ ! -f "web/public/data/districts/$pid/buildings.geojson" ]; then
+            echo "::warning::нет districts/<id>/buildings.geojson — генератор report-payload не проверен"
+            exit 0
+          fi
+          rm -rf /tmp/payload-check-data
+          mkdir -p /tmp/payload-check-data/districts
+          cp web/public/data/districts/manifest.json /tmp/payload-check-data/districts/manifest.json
+          cp -r "web/public/data/districts/$pid" "/tmp/payload-check-data/districts/$pid"
+          python3 pipeline/build_report_payload.py --data-dir /tmp/payload-check-data --only "$pid"
+          python3 pipeline/build_report_payload.py --data-dir /tmp/payload-check-data --only "$pid" --check
+
+      - name: Pack candidate data.zip
+        id: pack
+        env:
+          SOURCE_TAG: ${{ steps.meta.outputs.source_tag }}
+          TARGET_TAG: ${{ steps.meta.outputs.target_tag }}
+          SOURCE_SHA256: ${{ steps.source.outputs.source_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 pipeline/pack_data.py --data-dir web/public/data --out data.zip
+          test -s data.zip
+          sha=$(sha256sum data.zip | awk '{print $1}')
+          printf '%s  data.zip\n' "$sha" > data.zip.sha256
+          size=$(stat -c %s data.zip)
+          files=$(unzip -Z1 data.zip | wc -l | tr -d ' ')
+          echo "source_tag=$SOURCE_TAG"
+          echo "target_tag=$TARGET_TAG"
+          echo "source_sha256=$SOURCE_SHA256"
+          echo "candidate_sha256=$sha"
+          echo "size_bytes=$size"
+          echo "files=$files"
+          cat data.zip.sha256
+          {
+            echo "### Candidate data.zip (dry-run unless publish=true)"
+            echo "- source_tag: \`$SOURCE_TAG\` (sha256 \`$SOURCE_SHA256\`)"
+            echo "- target_tag: \`$TARGET_TAG\`"
+            echo "- candidate sha256: \`$sha\`"
+            echo "- size: $size B"
+            echo "- files: $files"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload candidate artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: data-candidate
+          path: |
+            data.zip
+            data.zip.sha256
+          retention-days: 3
+          if-no-files-found: error
+
+  publish:
+    name: Publish candidate Release
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: data-candidate
+          path: /tmp/data-release
+
+      - name: Publish GitHub Release
+        env:
+          SOURCE_TAG: ${{ needs.verify.outputs.source_tag }}
+          TARGET_TAG: ${{ needs.verify.outputs.target_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TARGET_TAG" ]; then
+            echo "::error::пустой target_tag — публикация отменена"
+            exit 1
+          fi
+          if [ "$TARGET_TAG" = "data" ]; then
+            echo "::error::target_tag не может быть 'data' — Release 'data' защищён"
+            exit 1
+          fi
+          cd /tmp/data-release
+          test -s data.zip
+          test -s data.zip.sha256
+          sha=$(awk 'NF {print tolower($1); exit}' data.zip.sha256 | tr -d '\r')
+          actual=$(sha256sum data.zip | awk '{print $1}')
+          if [ "$sha" != "$actual" ]; then
+            echo "::error::sha256 артефакта не совпал: $sha != $actual"
+            exit 1
+          fi
+          if gh release view "$TARGET_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release '$TARGET_TAG' уже существует — перезапись запрещена"
+            exit 1
+          fi
+          size=$(stat -c %s data.zip)
+          files=$(unzip -Z1 data.zip | wc -l | tr -d ' ')
+          notes=$(printf 'sha256: %s\nsize: %s bytes\nfiles: %s\nsource=%s\n' \
+            "$sha" "$size" "$files" "$SOURCE_TAG")
+          gh release create "$TARGET_TAG" data.zip data.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$TARGET_TAG" --notes "$notes" --latest=false
+          echo "Опубликован candidate Release '$TARGET_TAG' (source=$SOURCE_TAG, sha256=$sha)"
+          gh release view "$TARGET_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isLatest,assets \
+            --jq '{tag: .tagName, latest: .isLatest, assets: [.assets[].name]}'

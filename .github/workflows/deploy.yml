@@ -15,6 +15,10 @@ on:
         description: "GitHub Release tag with the data.zip asset"
         required: false
         default: "data"
+      expected_sha256:
+        description: "Expected sha256 of data.zip (optional; empty = check data.zip.sha256 asset, else warn)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -40,14 +44,17 @@ jobs:
         env:
           DATA_REF: ${{ inputs.data_ref || 'data' }}
           DATA_TAG: ${{ inputs.data_tag || 'data' }}
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 || '' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          from_release=0
           mkdir -p /tmp/data
           if gh release view "$DATA_TAG" >/dev/null 2>&1; then
             echo "Release '$DATA_TAG' найден — берём ассет data.zip"
             gh release download "$DATA_TAG" --pattern data.zip \
               --dir /tmp/data --clobber || {
               echo "::error::не удалось скачать data.zip из Release '$DATA_TAG'"; exit 1; }
+            from_release=1
           else
             echo "::warning::Release '$DATA_TAG' нет — запасной путь: ветка '$DATA_REF'"
             git fetch origin "$DATA_REF" --depth=1
@@ -58,6 +65,30 @@ jobs:
             echo "::error::data.zip пустой — проверьте Release '$DATA_TAG' и ветку '$DATA_REF'"; exit 1; }
           ls -l /tmp/data/data.zip
           sha256sum /tmp/data/data.zip
+          actual_sha=$(sha256sum /tmp/data/data.zip | awk '{print $1}')
+          echo "data.zip sha256: $actual_sha"
+          expected=$(printf '%s' "$EXPECTED_SHA256" | tr -d '[:space:]' | tr 'A-F' 'a-f')
+          if [ -z "$expected" ] && [ "$from_release" = "1" ]; then
+            # Ассет data.zip.sha256 в Release может отсутствовать (старые
+            # снимки) — это предупреждение, а не ошибка. Формат: либо сам
+            # хеш, либо `<hash>  data.zip` — берём первую колонку.
+            if gh release download "$DATA_TAG" --pattern data.zip.sha256 \
+                --dir /tmp/data --clobber 2>/dev/null; then
+              expected=$(awk 'NF {print tolower($1); exit}' /tmp/data/data.zip.sha256 | tr -d '\r')
+            else
+              echo "::warning::в Release '$DATA_TAG' нет ассета data.zip.sha256 — sha256 не сверяется"
+            fi
+          fi
+          if [ -n "$expected" ]; then
+            if [ "$actual_sha" = "$expected" ]; then
+              echo "sha256 data.zip совпал: $actual_sha"
+            else
+              echo "::error::sha256 data.zip не совпал: ожидали $expected, получили $actual_sha"
+              exit 1
+            fi
+          else
+            echo "::warning::sha256 data.zip не сверен (нет expected_sha256 и ассета data.zip.sha256): $actual_sha"
+          fi
           mkdir -p web/public/data
           # -o: неинтерактивная перезапись. Без него unzip -q спрашивает
           # замену отслеживаемых файлов (например pedestrian-crashes.json.gz)
