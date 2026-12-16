@@ -15,6 +15,7 @@ import {
 } from "./report-model";
 import type { CompactReason, ReportFactor, SelectedBuilding } from "./report-model";
 import { shareUrlForBuilding } from "./share";
+import { methodologyHref } from "./cross-links";
 import { ShareFeedback, useShareAction } from "./share-ui";
 import methodology from "../config/methodology.json";
 import { formatBuildingYearValue, hasBuildingYear } from "./year";
@@ -592,6 +593,14 @@ export default function BuildingReport({
                 </div>
               )}
             </div>
+            <a
+              href={methodologyHref()}
+              data-testid="report-methodology-link"
+              className="mt-3 inline-block text-[12px] font-semibold underline decoration-dotted underline-offset-4"
+              style={{ color: LIME }}
+            >
+              Как считается индекс → Методика и источники
+            </a>
 
             <Section title="Вердикт" testId="report-verdict">
               <div className="text-base leading-snug" style={{ color: INK }}>

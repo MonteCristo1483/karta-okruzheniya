@@ -1950,8 +1950,8 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
       bNum: parkingNum(b),
       aMain: parkingNum(a) === null ? "—" : `${parkingNum(a)} из 10`,
       bMain: parkingNum(b) === null ? "—" : `${parkingNum(b)} из 10`,
-      aSub: "5 — норма 25 м²",
-      bSub: "5 — норма 25 м²",
+      aSub: "5 — ориентир 25 м²",
+      bSub: "5 — ориентир 25 м²",
       better: "high",
     },
     {

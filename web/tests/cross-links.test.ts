@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   mapHrefForBuilding,
+  methodologyHref,
   terminalHrefForBuilding,
 } from "../app/cross-links";
 
@@ -18,4 +19,8 @@ test("ссылка на инженерный разбор открывает т�
   assert.equal(terminalHrefForBuilding(56131648), "/karta-okruzheniya/?b=56131648");
   assert.equal(terminalHrefForBuilding(null), "/karta-okruzheniya/");
   assert.equal(terminalHrefForBuilding(undefined), "/karta-okruzheniya/");
+});
+
+test("ссылка на методику учитывает basePath", () => {
+  assert.equal(methodologyHref(), "/karta-okruzheniya/methodology/");
 });

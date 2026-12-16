@@ -16,7 +16,7 @@ import {
 import type { SelectedBuilding } from "./report-model";
 import { shareUrlForBuilding } from "./share";
 import { ShareFeedback, useShareAction } from "./share-ui";
-import { terminalHrefForBuilding } from "./cross-links";
+import { methodologyHref, terminalHrefForBuilding } from "./cross-links";
 import Spine from "./spine";
 import {
   formatBuildingYearLine,
@@ -550,6 +550,13 @@ export default function BuildingSheet({
                 Справочная информация по открытым данным, не является замером
                 или оценкой стоимости.
               </p>
+              <a
+                href={methodologyHref()}
+                data-testid="sheet-methodology-link"
+                className="mt-2 block text-center text-[11px] font-semibold text-ink/60 underline decoration-dotted underline-offset-4"
+              >
+                Как считается индекс → Методика и источники
+              </a>
             </div>
           </>
         )}

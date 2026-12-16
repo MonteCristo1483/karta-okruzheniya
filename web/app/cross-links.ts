@@ -15,3 +15,8 @@ export function terminalHrefForBuilding(id: number | null | undefined): string {
   if (id === null || id === undefined) return `${BASE_PATH}/`;
   return `${BASE_PATH}/?b=${id}`;
 }
+
+/** Методика и источники: объясняющий слой, доступен из отчёта и карточки. */
+export function methodologyHref(): string {
+  return `${BASE_PATH}/methodology/`;
+}
