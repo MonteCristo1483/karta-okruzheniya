@@ -4,7 +4,7 @@
     "role": "index",
     "path": "data/index.json.gz",
     "bytes": 2053079,
-    "sha256": "56593ac08b9bb6c92fb306cc4ea0e7d677322457f1f6fe32b5e33448a6904690"
+    "sha256": "69c8a259bfcc15ee3920111fb9cc6903fd6b01f2e9eb95ab44030d9293380f22"
   },
   "districts": [
     {
@@ -20,14 +20,14 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1250526/buildings.geojson",
-          "bytes": 1632023,
-          "sha256": "202930e6fe135146e1a17ca1a7bc895ffcad049c0013bcb4ff99047c30d23dfd"
+          "bytes": 1660094,
+          "sha256": "39bd1654a164db514bd155d6a4e023d8bcd4fa3ea0931eb8636027e4c86535b3"
         },
         {
           "role": "index",
           "path": "data/index.json.gz",
           "bytes": 2053079,
-          "sha256": "56593ac08b9bb6c92fb306cc4ea0e7d677322457f1f6fe32b5e33448a6904690"
+          "sha256": "69c8a259bfcc15ee3920111fb9cc6903fd6b01f2e9eb95ab44030d9293380f22"
         },
         {
           "role": "routes",
@@ -268,8 +268,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1250618/buildings.geojson",
-          "bytes": 961888,
-          "sha256": "b1a8a6dcf4450dc8d764ac26cab8727b5edb22193a73385476a5b0ed6857ed3c"
+          "bytes": 979251,
+          "sha256": "2ac4fe258f6b496e77075aa8276ecdc1e9f6a3a74354ba5a70d6cb7492845daf"
         },
         {
           "role": "routes",
@@ -510,8 +510,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1250619/buildings.geojson",
-          "bytes": 2210634,
-          "sha256": "8d37f7b33c429c7747de6767842a73cc57158ad97ed3ac89c2c78f14763ef262"
+          "bytes": 2246924,
+          "sha256": "1355a28ee76231456a258e4132e6f4fe0317dc8d0bbdcf7f5716b78a376fd2f6"
         },
         {
           "role": "routes",
@@ -752,8 +752,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1250724/buildings.geojson",
-          "bytes": 714174,
-          "sha256": "d5b03209a8f77bdc29772ac75c0c25bbeb2c2385372964c9d6990e6ac9441bf3"
+          "bytes": 726804,
+          "sha256": "f82797a4f9e164a301001f3319322de07d78c6c68b8febca62b7dca082dc4f25"
         },
         {
           "role": "routes",
@@ -994,8 +994,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1252407/buildings.geojson",
-          "bytes": 1475969,
-          "sha256": "5c09743410fe5307b6ef13cf5ffdfedafc3713c3ba732e45d41233273d4ec462"
+          "bytes": 1504572,
+          "sha256": "330c26ad8a56a5f33c01cb4c8e9183d02838cb8298bf6055671bffb482fb6f3f"
         },
         {
           "role": "routes",
@@ -1236,8 +1236,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1252424/buildings.geojson",
-          "bytes": 1380329,
-          "sha256": "97aab13ac8ac7a1710ea54c910826597355eb6b35edea549da023daa48bb0d7c"
+          "bytes": 1406892,
+          "sha256": "80e018e432b3aa7344ae1e82ee909f02b9d4048aac5097f9c620f474029a907c"
         },
         {
           "role": "routes",
@@ -1478,8 +1478,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1252448/buildings.geojson",
-          "bytes": 1259615,
-          "sha256": "5f9d4e9b322da349d8e239eac2595271c7e9a16b8998a78cf5303ce3d4c204f3"
+          "bytes": 1280067,
+          "sha256": "25c3d0389826f4bef132c8f79433cb2bc1551be2bcb58136a63d7419e5784550"
         },
         {
           "role": "routes",
@@ -1720,8 +1720,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1252465/buildings.geojson",
-          "bytes": 1723898,
-          "sha256": "e535e180511126462b12fdcf0933074e35a346bdbba8dd89f81c85cfc5b0617d"
+          "bytes": 1749571,
+          "sha256": "0aeb9144efa639a62433aea6f4257e2d859ff13876cfe65384b58768f13fd3d6"
         },
         {
           "role": "routes",
@@ -1962,8 +1962,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255563/buildings.geojson",
-          "bytes": 2100229,
-          "sha256": "6f72a21ffe485621145b88918fb2786883d6735d4c982280e00a7e021eed8dcc"
+          "bytes": 2130401,
+          "sha256": "c5f6abfd5c583712dd9d101da5b6c4ac937b4314c90144f5f4f670283c41ea89"
         },
         {
           "role": "routes",
@@ -2204,8 +2204,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255576/buildings.geojson",
-          "bytes": 4591176,
-          "sha256": "a3be730ac98fcfec99cbabeaff1884843b7a986547644ec421f1fcfa3aff28e8"
+          "bytes": 4659471,
+          "sha256": "7dcc355e938995c1ba55dac8c4a2bb9f9d618f354503dc0e95976e5fb595caaa"
         },
         {
           "role": "routes",
@@ -2446,8 +2446,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255577/buildings.geojson",
-          "bytes": 978875,
-          "sha256": "0ebc2d3ace208d2e22f2221ebfbef2f5cc4100807d9fa666f8db0031cfed343b"
+          "bytes": 994062,
+          "sha256": "ffbb42c9a4b441e6a923166b565dd2f7c8fadd5c60304d20732dc1ca252316f5"
         },
         {
           "role": "routes",
@@ -2688,8 +2688,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255602/buildings.geojson",
-          "bytes": 768391,
-          "sha256": "56c64667998efed681574126124d2251c1c9ba76fa70c3fa79685118939aa77b"
+          "bytes": 781617,
+          "sha256": "968e18b909778dcbd902fe91ee465c87b28b58d4a1e29978f333513d645f0c75"
         },
         {
           "role": "routes",
@@ -2930,8 +2930,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255680/buildings.geojson",
-          "bytes": 1118875,
-          "sha256": "688ff15b63061b600fbc93093f56c8c751bdd613de7e568684aa708a216f5494"
+          "bytes": 1137996,
+          "sha256": "9930a9d34c02049a2b73b2cfd7dce4ee7fc0ab41fa1b3540afcfe06b6ea93890"
         },
         {
           "role": "routes",
@@ -3172,8 +3172,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255704/buildings.geojson",
-          "bytes": 886208,
-          "sha256": "cfd4afc398e08de9c76276e7fe233b706ed61e28673f365ed01c194cc637a315"
+          "bytes": 901102,
+          "sha256": "1584e6d4fa01c056cf29dd3b051f196556a7214cfcda552e61a16cb98d8e6b16"
         },
         {
           "role": "routes",
@@ -3414,8 +3414,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255775/buildings.geojson",
-          "bytes": 699688,
-          "sha256": "58d8dd77068870ab47264d113d6f07b571c67e33eee19d140c00307525e169a4"
+          "bytes": 708321,
+          "sha256": "9075e648ca1b7b24044c4be3a40be76209241b6eea5d746439849a3111f92eab"
         },
         {
           "role": "routes",
@@ -3656,8 +3656,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255942/buildings.geojson",
-          "bytes": 2862498,
-          "sha256": "480ead49c78261ba5e60dfe957be7ce806768538dc9937aaf0cdd1d782616a58"
+          "bytes": 2910758,
+          "sha256": "c5b5c31b82351802ede0e6b5a4353c88e6853a624b22fc4541a8a3f3ad0fa35e"
         },
         {
           "role": "routes",
@@ -3898,8 +3898,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1255987/buildings.geojson",
-          "bytes": 4486937,
-          "sha256": "9e51f68e4828128f8562f6a446491d34968c11c57a7ac39300aabe606326701a"
+          "bytes": 4562855,
+          "sha256": "acee38a35aa3e8b99a30d1fafaf9417c2ebe870b3780430a7272f2ee11a7218d"
         },
         {
           "role": "routes",
@@ -4140,8 +4140,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1257218/buildings.geojson",
-          "bytes": 2025010,
-          "sha256": "aa20a928fba546f3ca449cf95b26cbf73959f0ed98e474cefc96fe2f05b8d0a1"
+          "bytes": 2062957,
+          "sha256": "9681f9b03b81f1dce52c1800265bfd5393e78b3c450709fc0791f0e9ef31d2dc"
         },
         {
           "role": "routes",
@@ -4382,8 +4382,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1257403/buildings.geojson",
-          "bytes": 5036525,
-          "sha256": "b511af635b3620691bad880a09dd4b3d4fcdeb39e377a93f0dba99868f8fde00"
+          "bytes": 5108772,
+          "sha256": "9720ea2dfa98ed6bc6bc15a2d8d1199cbc3d2c4205d819f6d1a82a35af6d6a0c"
         },
         {
           "role": "routes",
@@ -4624,8 +4624,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1257455/buildings.geojson",
-          "bytes": 940352,
-          "sha256": "8a12b615cbe4c5734de5561e41e866447facea05be4c279d6da87a55336be49c"
+          "bytes": 954506,
+          "sha256": "50981518cd477873e1f0cd433be4d1e0362f2d757f364444b6b86e5edc5bee6a"
         },
         {
           "role": "routes",
@@ -4866,8 +4866,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1257472/buildings.geojson",
-          "bytes": 3074658,
-          "sha256": "0cbd28e0dfb434f4f3e5047f5a5d3c43e3fd0ea10290934fc7c0e22ecfcac55b"
+          "bytes": 3123389,
+          "sha256": "f68098bfc29d29c1a8f10f4690a4af93384edde9d2ecaaafc7936a2399570521"
         },
         {
           "role": "routes",
@@ -5108,8 +5108,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1257484/buildings.geojson",
-          "bytes": 1534497,
-          "sha256": "84859ea93794c3eed872b535977cf9b267a0b42367761e0c4542ffe0a33dd9f9"
+          "bytes": 1559615,
+          "sha256": "c603b6a6bdc1c0a93efb7da9abcb1131628d1d4bc9de0fbdf2400a7aa54f7595"
         },
         {
           "role": "buildings_pmtiles",
@@ -5368,8 +5368,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1257786/buildings.geojson",
-          "bytes": 4838764,
-          "sha256": "3b4f1c5b04ebf32bb971f9e0c30f7f750e3fca47e106d5fa013ae1d45ae4e934"
+          "bytes": 4923831,
+          "sha256": "75277e7ced350adbdde1d72ad7343f3c059fa72a6af52770393716a994f42d2c"
         },
         {
           "role": "buildings_pmtiles",
@@ -5628,8 +5628,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1275551/buildings.geojson",
-          "bytes": 5194758,
-          "sha256": "c21eea07bb0333d5788cbfd3514773f88172c8db935bfa5d68383e548f4de101"
+          "bytes": 5283902,
+          "sha256": "778920caf83746133b083821b365346b8c21b20550e54c1a61ea0e2837dc6661"
         },
         {
           "role": "buildings_pmtiles",
@@ -5888,8 +5888,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1275608/buildings.geojson",
-          "bytes": 3992691,
-          "sha256": "320312998a23d32e6bc68036c18ee123b53349ae770e18ad66140079502cf246"
+          "bytes": 4055902,
+          "sha256": "877dec138c2c619bf29972086975e05fc27416c61d8860478ab8d08c395f8420"
         },
         {
           "role": "routes",
@@ -6130,8 +6130,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1275627/buildings.geojson",
-          "bytes": 2028772,
-          "sha256": "7c96363c4cf30105577c3fceaf572066385d6e9a55c768459511906a51e88a3e"
+          "bytes": 2060890,
+          "sha256": "e881263d941f42013b755f4762dbb5e99047654c415ff054a0083c1cd2fed110"
         },
         {
           "role": "routes",
@@ -6372,8 +6372,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1278046/buildings.geojson",
-          "bytes": 2435366,
-          "sha256": "80040cd9ec2f7bfe44e766932ffc8e6f245ec37304a4e20c0491a8c0d4d447a1"
+          "bytes": 2469693,
+          "sha256": "790fa0812ed3746aa4691ab1461183a25736d9cd641448d2e4d5e81018b1db20"
         },
         {
           "role": "routes",
@@ -6614,8 +6614,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1278064/buildings.geojson",
-          "bytes": 3163125,
-          "sha256": "e9a3c20647e06579a77075ea77a1b174621c592a854f375990bfb25224f783b2"
+          "bytes": 3206330,
+          "sha256": "4bff878933e2a8b3530467046f5584604a454efa7bd7867636560d0e5d23e01b"
         },
         {
           "role": "routes",
@@ -6856,8 +6856,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1278096/buildings.geojson",
-          "bytes": 1107869,
-          "sha256": "9b800d37e37d079d208d869593a4130f4bc1aef49459c3836f4f1db2a82abf6b"
+          "bytes": 1128312,
+          "sha256": "aa55fc3ab6711610adcf4719e431b8538de08b9ba53a4f3a97ef0761f2f19e76"
         },
         {
           "role": "routes",
@@ -7098,8 +7098,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1281209/buildings.geojson",
-          "bytes": 3033415,
-          "sha256": "25df67d24638084dec0eb9e921fa62331ce02647d1d3e0ff76d563cb77271843"
+          "bytes": 3085200,
+          "sha256": "63f53c62ca11120d03673180703db3acb2fbb9d1a4a996094c1da465b71524c6"
         },
         {
           "role": "routes",
@@ -7340,8 +7340,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1281220/buildings.geojson",
-          "bytes": 1873567,
-          "sha256": "7192dc86749b64364298af8a23a128001a9811df83147c45efc874b0abaa5d0e"
+          "bytes": 1901853,
+          "sha256": "6e474ec705ce9bcb2b859ba5a19841ce9c382a0a05cea8a0a793c3735782a276"
         },
         {
           "role": "routes",
@@ -7582,8 +7582,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1281263/buildings.geojson",
-          "bytes": 1361258,
-          "sha256": "40c3169836c4362dc16c38921c136e00fa2871ce7e0a111dc3437b61293c3235"
+          "bytes": 1385931,
+          "sha256": "91286a9cfa0f420162eade01ea9d0b755c70a10f1edd72931a2ceceeaaadd096"
         },
         {
           "role": "routes",
@@ -7824,8 +7824,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1281648/buildings.geojson",
-          "bytes": 1027218,
-          "sha256": "e72193428e4458cc63f06540e7bf3e7efb45c6a79c907c4925bd267609cbbba1"
+          "bytes": 1042746,
+          "sha256": "fc32aaba6ad1c45f3beda6923373edd805bcb972a8eea82f8e47bd05d28319f5"
         },
         {
           "role": "routes",
@@ -8066,8 +8066,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1281702/buildings.geojson",
-          "bytes": 844800,
-          "sha256": "70a60e60cfc9ef06ee23d07bc165f49cfbb11d8bc824f2352f4c5a2d9c0d7a79"
+          "bytes": 859368,
+          "sha256": "22b204bfea36068060ad096e55095d8a675300af5c7a0b01a599173325fc72a8"
         },
         {
           "role": "routes",
@@ -8308,8 +8308,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1292211/buildings.geojson",
-          "bytes": 927881,
-          "sha256": "37ff3141c92cc163f0ab677cbfbd6849fa2c324d7cb3d3bf1423ab2887236596"
+          "bytes": 943824,
+          "sha256": "e16a39b6f15ba2b05da385f402fbb5fac23520f16d918534751fdf26c5cbdbb6"
         },
         {
           "role": "routes",
@@ -8550,8 +8550,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1292286/buildings.geojson",
-          "bytes": 1472948,
-          "sha256": "62d75407862c4e4100b04535c14b6aa9567cdcfc03e4391644ed612d434f5556"
+          "bytes": 1497626,
+          "sha256": "21a077becf9befc0d627920c8bd8dbad1a11d1f33271d30749976c84890a0d76"
         },
         {
           "role": "routes",
@@ -8792,8 +8792,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1292499/buildings.geojson",
-          "bytes": 1158843,
-          "sha256": "f7dde4f63bd7708d0190d08d006833df7e19bc40d0e24c351b620b590147df32"
+          "bytes": 1178537,
+          "sha256": "c9c0c412efca4bafc7cb3880b556e8b075bad93689cbe078f281646f8951ccc0"
         },
         {
           "role": "routes",
@@ -9034,8 +9034,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1292679/buildings.geojson",
-          "bytes": 799630,
-          "sha256": "99c9ca0e1df059c287b289ccde6bd0c15a980ad56c528022129a6ce6acdf796c"
+          "bytes": 813191,
+          "sha256": "1d2042dc6056b25ba344706e103b901d774a2c84c874f479eb699ba52ef176fc"
         },
         {
           "role": "routes",
@@ -9276,8 +9276,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1292731/buildings.geojson",
-          "bytes": 1247780,
-          "sha256": "bfb134779a953dee55e68e3580d1293611d170371794aac51326cc74ee91d40e"
+          "bytes": 1268384,
+          "sha256": "97cd5b3433827f99b37e05295504b14cd37e8f6e9e733cbee8bf73eb9c7423a0"
         },
         {
           "role": "routes",
@@ -9518,8 +9518,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1292749/buildings.geojson",
-          "bytes": 2619814,
-          "sha256": "1ba4fa784257786da2496290768dcd98cdc0aa877db48626bd92152813357a95"
+          "bytes": 2664173,
+          "sha256": "72feeb4bf367013891a93daba994611ac83dfd4ae1fca9ef5e91ced3d4498cf2"
         },
         {
           "role": "routes",
@@ -9760,8 +9760,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1298976/buildings.geojson",
-          "bytes": 1456296,
-          "sha256": "ca1e25d8fb12ed17c8bc76d8049cd20079b0642152838bf192f9e64bc67ee5ba"
+          "bytes": 1478785,
+          "sha256": "1d61a704a040e3874be51632a21e354528c450caf1f53e07db60125fd075677c"
         },
         {
           "role": "routes",
@@ -10002,8 +10002,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1299013/buildings.geojson",
-          "bytes": 3578710,
-          "sha256": "eb30ccc1823cc15a9daa169dbcfeafe123e45279f68615b96ee62b5adde58ab1"
+          "bytes": 3627720,
+          "sha256": "793d78ed18fad8482575dad34d3cacd518423f249c8c3311fe1d36324213ac8e"
         },
         {
           "role": "routes",
@@ -10244,8 +10244,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1299031/buildings.geojson",
-          "bytes": 2919876,
-          "sha256": "1d8fd68a8804c0c8e0dce29c5d887e689a2912fe721345a94709eb512d92a1db"
+          "bytes": 2965146,
+          "sha256": "217c4bb97dfb5ee890c6a58187ed6f07f4f232b47bb2c73d4a2c4f56a806faf2"
         },
         {
           "role": "routes",
@@ -10486,8 +10486,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1299106/buildings.geojson",
-          "bytes": 1876368,
-          "sha256": "bc69ed0d89b7373ffcbdcc83be5956c642b4a4ff018a8b94dbe5af651f909591"
+          "bytes": 1910032,
+          "sha256": "106a8d00fbb812a55dc2860a7d22d9c1b0da8c9268f46c984df1f1e43dcacf37"
         },
         {
           "role": "routes",
@@ -10728,8 +10728,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1319060/buildings.geojson",
-          "bytes": 1826266,
-          "sha256": "54882354881eca7f4afdb9a5f33aecdf4c139a6e1c6a2e11733a94b377e29ecf"
+          "bytes": 1857270,
+          "sha256": "557e3a07bea480c84d04c29488fd1ed346f4ec83671985e66689b00e1c772018"
         },
         {
           "role": "routes",
@@ -10970,8 +10970,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1319078/buildings.geojson",
-          "bytes": 882364,
-          "sha256": "14f12b5c6c2fdfc4c2472b891d0ddc9f938dc560e0296e175d5fa4bd32a62d64"
+          "bytes": 900911,
+          "sha256": "e0e003571a84ec758dafd71f2be43b450a42334161da15d222f109a78045c4af"
         },
         {
           "role": "routes",
@@ -11212,8 +11212,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1319142/buildings.geojson",
-          "bytes": 1708041,
-          "sha256": "2f3da41fd66fc903a7aaa55b58bff1ace670efe68fe323c48b08727abecc98db"
+          "bytes": 1742206,
+          "sha256": "f18be31f15f2e77a03ef9bc356df964758afa145ec732ec770ff35eaf8f4edeb"
         },
         {
           "role": "routes",
@@ -11454,8 +11454,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1319245/buildings.geojson",
-          "bytes": 1904794,
-          "sha256": "84e58d280cc6e4286b2d3faa4501dbbea6cad74477dff464cbf954cf017922ea"
+          "bytes": 1938453,
+          "sha256": "c8bf4d3c8bb1f4f5b2a016402fe8172803aeaf340ce16f5832c4a36e431bf223"
         },
         {
           "role": "routes",
@@ -11696,8 +11696,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1319263/buildings.geojson",
-          "bytes": 1090639,
-          "sha256": "a06a0c1911326846bcf7679783bb1b3537d68f983d56cae8c58806b458e53410"
+          "bytes": 1111725,
+          "sha256": "755feacb9529f70ba02b63f10badd96c2924cefa5228ab8756816e84f28bc1f5"
         },
         {
           "role": "routes",
@@ -11938,8 +11938,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1320371/buildings.geojson",
-          "bytes": 2832863,
-          "sha256": "07d45b37274ecfae56f4a0c97008b33398d61ce283a7e1ac7b4db3d2241a2d51"
+          "bytes": 2874960,
+          "sha256": "f14353f4b8ef778b371f1a8bb04502ab64d466bf1668edda80695dd5d2d29fbd"
         },
         {
           "role": "routes",
@@ -12180,8 +12180,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1320424/buildings.geojson",
-          "bytes": 729172,
-          "sha256": "dd2be1d6efa862403259f724debd9f7e272496d716228530d34ad588d2995ef0"
+          "bytes": 738371,
+          "sha256": "c6c3cee8c6134992197489514f6404b500f45fbc537ee24428eac71e0c36edea"
         },
         {
           "role": "routes",
@@ -12422,8 +12422,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1320510/buildings.geojson",
-          "bytes": 1527566,
-          "sha256": "e1ed6d44ae9ae3c1a9db5bfbc79470e2e5de3dbc9f516dbd71abd349a88e0498"
+          "bytes": 1543934,
+          "sha256": "049824148855c11e87c9e0239513b8ab1267c5a586c7cca1ac1bd92cd20fa492"
         },
         {
           "role": "routes",
@@ -12664,8 +12664,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1320566/buildings.geojson",
-          "bytes": 843916,
-          "sha256": "8228fddf01a9205785409e0a5af93eccd7e719d47de8b678109193d32f0316f1"
+          "bytes": 854923,
+          "sha256": "cf24154b57d12e13279a86917b840c15595c36c25e1838017af2c83c4c2c0d51"
         },
         {
           "role": "routes",
@@ -12906,8 +12906,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1320570/buildings.geojson",
-          "bytes": 847888,
-          "sha256": "58220081873d040c4ea4ce49085d91bb00c044c9aa5c7b6361e4440061ee5865"
+          "bytes": 859677,
+          "sha256": "f52082dae8606f947b2e34fca78cbe735bf406d19ecac23acc41f34237579a4b"
         },
         {
           "role": "routes",
@@ -13148,8 +13148,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1693596/buildings.geojson",
-          "bytes": 19496927,
-          "sha256": "b4904f5405f23bcc3182971d0e6c46429dd048ceb2a0133bad6e1f05e516ce6e"
+          "bytes": 19742125,
+          "sha256": "0a5082fcc0d63aaaead91fd994ea5e8461fc78ea2c58be8c55bff16ea437fe2c"
         },
         {
           "role": "routes",
@@ -13390,8 +13390,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1703093/buildings.geojson",
-          "bytes": 23854544,
-          "sha256": "3d460212fb33c347ecb5a217b7975cdd6a35e7dfd46ee2bb1757f628737f1414"
+          "bytes": 24269023,
+          "sha256": "628d252d47e5c9c2556b199f97079e4f0e1b003c598f5bf8b7c7394f6d14d267"
         },
         {
           "role": "routes",
@@ -13632,8 +13632,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/1703095/buildings.geojson",
-          "bytes": 31186467,
-          "sha256": "8d9b0b6d4d5e96e30f690b9b37a600e1bab4c30a044810a60e246f2db040ddc7"
+          "bytes": 31544024,
+          "sha256": "652202685a31ffec71399fc64237bf75ea71419a8291c1705251e6959ca7bdc5"
         },
         {
           "role": "routes",
@@ -13874,8 +13874,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/2092922/buildings.geojson",
-          "bytes": 14808375,
-          "sha256": "b17b1c0f97d4e5f0f49df07983d9ae7586b6f8025e7ee0f165fb47e1ead48313"
+          "bytes": 15112258,
+          "sha256": "444479f8a2a478f0727a3977123364949f6bea45acfde201777898dc23f0011a"
         },
         {
           "role": "routes",
@@ -14116,8 +14116,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/2092925/buildings.geojson",
-          "bytes": 17897611,
-          "sha256": "658903b87791f379efc8c48054890e5f6c4c2bd8167fbdfdc58a163923181927"
+          "bytes": 18198518,
+          "sha256": "f3f14e53c7247a1c41a0cbaa1e99f3a7c6854db6e6228f6ae1a44f49d697cb85"
         },
         {
           "role": "routes",
@@ -14358,8 +14358,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/2162195/buildings.geojson",
-          "bytes": 5868142,
-          "sha256": "0889405118ecfcc0d2bb757522f3d13f9c05db7f448a2cf9fbaedaaa13784bda"
+          "bytes": 5968263,
+          "sha256": "fce39c1a8e0c3a3a8a9c289aedde9249b72e3b1722a25f923e3f65892fa757ca"
         },
         {
           "role": "routes",
@@ -14600,8 +14600,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/226927/buildings.geojson",
-          "bytes": 3254838,
-          "sha256": "96fac05a547fa98cb5b15f9c19ef229d0d567718be2d18c3465e3057671de600"
+          "bytes": 3307395,
+          "sha256": "1bfdedb111f2de93190df7d3f7d6a0f07a53a9da4c64186f0f47650b480e0da4"
         },
         {
           "role": "routes",
@@ -14842,8 +14842,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/240229/buildings.geojson",
-          "bytes": 1477192,
-          "sha256": "74ad4e148c61e5fe606751e0c840b44e8e68a392ebec8cfc655cfbebcf0b7c1e"
+          "bytes": 1503856,
+          "sha256": "7c74f9a0f8b684fadd5ea55e46b992471b372ba88458471f39959926053b5bf3"
         },
         {
           "role": "routes",
@@ -15084,8 +15084,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/364001/buildings.geojson",
-          "bytes": 2249501,
-          "sha256": "dfe4d0db05382f7f74b0fa86ee6d7666e16da07641be93307b1cbd6aaf121f4e"
+          "bytes": 2290463,
+          "sha256": "47d35f8e587b47e77874d38eda893df6977bccd8f24818050f154dc15401ebf1"
         },
         {
           "role": "routes",
@@ -15326,8 +15326,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/364551/buildings.geojson",
-          "bytes": 1708144,
-          "sha256": "7702d6edc26a0f79d0a0033828dc78f298cc086c548256cc4e50e9e8ed96d277"
+          "bytes": 1743489,
+          "sha256": "4f999ba4d13d1705260dc442dfc54e3dc6cf18c8023eb8750b570fa57fc7b5a1"
         },
         {
           "role": "routes",
@@ -15568,8 +15568,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/380704/buildings.geojson",
-          "bytes": 25517229,
-          "sha256": "9502c3f3ad849543b9931bc7de9ed65d14e83f01fc0d885e021ef3bcc81b7574"
+          "bytes": 25916664,
+          "sha256": "0171534fbc1b74ba6c6d5e48b40978e402263390a7f7554f65d0fe233369e638"
         },
         {
           "role": "routes",
@@ -15810,8 +15810,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/380705/buildings.geojson",
-          "bytes": 32387616,
-          "sha256": "5c63d71ec1b8f770248d9eb2ff781a1abcc5f87a7f90b91afceba589b4ff5a28"
+          "bytes": 32911983,
+          "sha256": "f2a41ee1d62a9ff26b5d059e2e72cd319490b714880b1839d67f82fa911a20ea"
         },
         {
           "role": "routes",
@@ -16052,8 +16052,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/380708/buildings.geojson",
-          "bytes": 36776927,
-          "sha256": "95d9a199b810eca5f64eaf87afeda7d68bcd3ae560d5ee14110d2db691e7f7b9"
+          "bytes": 37469394,
+          "sha256": "c0981182d9e9c157b0590e8e5d4723a17b23aa0d3d27b0a875292ef66de289d5"
         },
         {
           "role": "routes",
@@ -16294,8 +16294,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/428431/buildings.geojson",
-          "bytes": 4095229,
-          "sha256": "bc5c6bcb4aeda58437fee6ad1d9b5fa50b38632831e15dd3ea9add84577647f2"
+          "bytes": 4155166,
+          "sha256": "2c4668c07dea702b9976d6f842e963e3d8b8bf52ea1d174839e062103464cd36"
         },
         {
           "role": "routes",
@@ -16536,8 +16536,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/431464/buildings.geojson",
-          "bytes": 3024866,
-          "sha256": "f4d0c87f3785be5fffbaded9320a2c1b5d55712ce97fc02484b543c34e19b621"
+          "bytes": 3069522,
+          "sha256": "d7442ae3195d7bedd74527b551a6330d7bd6f0980d27b334091213fa85b21a76"
         },
         {
           "role": "routes",
@@ -16778,8 +16778,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/434560/buildings.geojson",
-          "bytes": 2137503,
-          "sha256": "1083e24453bd8dc81f695c9bee07e6448192778477f8aa1dc32b59d31cbdbc15"
+          "bytes": 2172609,
+          "sha256": "3ac7c954e597dd77ac4485b3f5b101bf5906bec430c60797d31c72927632330e"
         },
         {
           "role": "routes",
@@ -17020,8 +17020,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/442733/buildings.geojson",
-          "bytes": 2220520,
-          "sha256": "2c0e806e190699fd8c484e31cebaa14d0ec71328bbd03f710c42377f8e6c9d71"
+          "bytes": 2264321,
+          "sha256": "e7039e2ac1066b751fd1edef9c7ca43308545f6a9171708013d0ca9b2fbfad9a"
         },
         {
           "role": "routes",
@@ -17262,8 +17262,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/442741/buildings.geojson",
-          "bytes": 2075288,
-          "sha256": "cf37cc6d6fb08ef532e59175c710efbff66bf733a2d6ef6166d7be3faa5db3a8"
+          "bytes": 2108711,
+          "sha256": "980629deb1a8105177fd8c200a4180cd3f8d323d357ea42bcd0eebb171407b71"
         },
         {
           "role": "routes",
@@ -17504,8 +17504,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/444812/buildings.geojson",
-          "bytes": 1716642,
-          "sha256": "34be7117423168f3b75afa05d0d5bb3b1032de23047c1e3a4f90f8d8194d8dc2"
+          "bytes": 1745051,
+          "sha256": "1bcd32dec4c817588322697b6de837c232fcb67ff9cfa7838f2f3605851b9371"
         },
         {
           "role": "routes",
@@ -17746,8 +17746,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/444908/buildings.geojson",
-          "bytes": 1895438,
-          "sha256": "240c1422770d75918313e2edc3ed6542af0532b05aecd6f7e5313259e2114f27"
+          "bytes": 1925786,
+          "sha256": "d6000ae960103a772a1730f6511b4f298a732e1ce1b3d6cfeaa87f04c829fb08"
         },
         {
           "role": "routes",
@@ -17988,8 +17988,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445273/buildings.geojson",
-          "bytes": 929868,
-          "sha256": "1ac644409341a242c024830dd7d1a8917f630f00b7503b5ef3aff9d457cdd24f"
+          "bytes": 946794,
+          "sha256": "6205dfbb0ac896a61d7469bdaffc7f3c7833ce208ce2d6cc3dd8ff51f4fd69da"
         },
         {
           "role": "routes",
@@ -18230,8 +18230,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445274/buildings.geojson",
-          "bytes": 1192104,
-          "sha256": "b6842b06ded6c37a880d02a23a50a7077de53f8d581a7ba0f55ababa3d08de95"
+          "bytes": 1212523,
+          "sha256": "10272a1ae0d2998bd2cc6f468d058752205e6fd9597c5977eb429dfe4ebc6608"
         },
         {
           "role": "routes",
@@ -18472,8 +18472,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445275/buildings.geojson",
-          "bytes": 1475796,
-          "sha256": "580e7eb24f989d4902d0d2a5f520f6ba509822a14418641f866cd33fa8a5fda6"
+          "bytes": 1501678,
+          "sha256": "f4cee51b1225d00418d512c8854449cb6ca41abef306a257fa9ec17f6260e80b"
         },
         {
           "role": "routes",
@@ -18714,8 +18714,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445276/buildings.geojson",
-          "bytes": 1772414,
-          "sha256": "064202b652022ec34132dd0ee568cb43f98f7fc0fcd76c482c6c63c632ad29df"
+          "bytes": 1802718,
+          "sha256": "4a27954bf3d43e9dc3311355bfe6ab36860e9d2fdcc0766c2c9e1905f93fd3e4"
         },
         {
           "role": "routes",
@@ -18956,8 +18956,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445277/buildings.geojson",
-          "bytes": 1783410,
-          "sha256": "39c776d01244a17581952c132aec0aba7a71c8d8155d99c1308c2e901a68cf1a"
+          "bytes": 1813659,
+          "sha256": "8fc2dac88cfb7a4211aa8b9d99aceea4cd0f67403ffb2b4b6ec7554fe50f1e48"
         },
         {
           "role": "routes",
@@ -19198,8 +19198,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445278/buildings.geojson",
-          "bytes": 1514687,
-          "sha256": "4f26092077fdaa7f4a9578366eeb7aeabc248030585fdfc22e7f2dee3db6de7d"
+          "bytes": 1541675,
+          "sha256": "fb5a73c37cc5db3730b677315c44d7d64b1057723ab8be5efac38774c2fd0506"
         },
         {
           "role": "routes",
@@ -19440,8 +19440,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445279/buildings.geojson",
-          "bytes": 1338756,
-          "sha256": "f860590f07ae0e9ef207963e2864907f76d9a4ec3875297fdebbcc6592664d33"
+          "bytes": 1364416,
+          "sha256": "30e8595d42274f1e0cad2d0f36a7de7f5b51442e4ba31ef36fe30703cf1fc8c3"
         },
         {
           "role": "routes",
@@ -19682,8 +19682,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445280/buildings.geojson",
-          "bytes": 1504285,
-          "sha256": "86d4d43d8bd4d5d6b4e92466fc2c99a99635422ede3c41380b2a4b54c8d2fceb"
+          "bytes": 1528222,
+          "sha256": "a5025dfedec3df3af1bc5044902a1f5ada57eaf8c278e1c10223d777210a23c1"
         },
         {
           "role": "routes",
@@ -19924,8 +19924,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445281/buildings.geojson",
-          "bytes": 1158832,
-          "sha256": "8f36c1bf5fea540547c8ef370444c2d2d16e747bd8d697807dbc07cead5c512d"
+          "bytes": 1181697,
+          "sha256": "76166cea612cfb3db88e326e9a6b13c9dc57db167f36b7a02d9c7be5299d0edb"
         },
         {
           "role": "routes",
@@ -20166,8 +20166,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445282/buildings.geojson",
-          "bytes": 1909957,
-          "sha256": "3a422e63d09fdae98aa3b79571bc2cea999f757cb003699ad2e643a29a44b7d7"
+          "bytes": 1946094,
+          "sha256": "1ea5670244a3baada7fd9cdb5a8dd4afde66f88758005f50ef91714f454f937b"
         },
         {
           "role": "routes",
@@ -20408,8 +20408,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445283/buildings.geojson",
-          "bytes": 2940224,
-          "sha256": "fd5e1ce65e041c8ee3526d1886d775cfb7170a0707c39a1919aca709152a1970"
+          "bytes": 2989815,
+          "sha256": "5b3cfc192a0a267b29b6836ac454d71c930a2893d8d5ef23a1dda17b15ab195f"
         },
         {
           "role": "routes",
@@ -20650,8 +20650,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445284/buildings.geojson",
-          "bytes": 2483373,
-          "sha256": "7e44b944080ffaafbec5cd2253a82e353e6c8ce9b9e52cd2582ec55aaa61a042"
+          "bytes": 2519692,
+          "sha256": "fb70f9e22e307c72ee5f40c142437c4b35d8833c7f625084db83b925c2d88deb"
         },
         {
           "role": "routes",
@@ -20892,8 +20892,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445285/buildings.geojson",
-          "bytes": 720967,
-          "sha256": "0569c643012bf7f4ee5943b443c4b02661d2307ba808e4d96fccb90b57128c16"
+          "bytes": 735567,
+          "sha256": "c244012b20e9cb0b2117d9074537842a1f4189f74453e4cd65223076330a4b78"
         },
         {
           "role": "routes",
@@ -21134,8 +21134,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445297/buildings.geojson",
-          "bytes": 2183365,
-          "sha256": "a755e23f95235b5489d38ec11f14c50f36a18a76ca6ba755362a414212913a90"
+          "bytes": 2221756,
+          "sha256": "61b528c65e19b240e5e981205fee31a932ff03ff104004fb7c69c23f82e31d3e"
         },
         {
           "role": "routes",
@@ -21376,8 +21376,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445298/buildings.geojson",
-          "bytes": 1279641,
-          "sha256": "48ca4b06983a8fc012c016840223330a43b3991500bc754f6247d8b2015f8486"
+          "bytes": 1302997,
+          "sha256": "7b41f69ac640ba15798a199c4b4d25afd2ac498e2f1417353bc9848afd11c375"
         },
         {
           "role": "routes",
@@ -21618,8 +21618,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/445299/buildings.geojson",
-          "bytes": 2237376,
-          "sha256": "cabffbec7e3d81e0e285fa5f48ba853b0f7c5b95c6cc2bf4249f988a915dea76"
+          "bytes": 2274507,
+          "sha256": "6c2f0ff1cfb6d446f8c9d8d80efb45bdf53ac6ad185cf9f986f3e4e7d5e8e17f"
         },
         {
           "role": "routes",
@@ -21860,8 +21860,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446078/buildings.geojson",
-          "bytes": 1495824,
-          "sha256": "1105e15535c988e102bed3c67d4f0af52d00a0349ba44814fc6532ddfd594eb4"
+          "bytes": 1521114,
+          "sha256": "cb9ad7295099ce3164f824218829311a4463f779bda9073c7d47d25933b50f68"
         },
         {
           "role": "routes",
@@ -22102,8 +22102,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446079/buildings.geojson",
-          "bytes": 1815531,
-          "sha256": "27de729a56dc8a19a6a1a60e8744f2fbd15f5dfcb654e14a446b64aab5ec4269"
+          "bytes": 1852100,
+          "sha256": "bcfc40135dd9d46ec6578f4bac2ebc36bd4b07687be774f117142e70fa1bac20"
         },
         {
           "role": "routes",
@@ -22344,8 +22344,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446080/buildings.geojson",
-          "bytes": 1630740,
-          "sha256": "5b35525450b8691bb908ab2089dc54358a3ed53815f0a522c7cc778caf2ce205"
+          "bytes": 1664998,
+          "sha256": "731fc84ba97f896600d79540a3165b58965e381b62e630638b4367e205bc416d"
         },
         {
           "role": "routes",
@@ -22586,8 +22586,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446081/buildings.geojson",
-          "bytes": 1993181,
-          "sha256": "16e3f1b15598fadfbbb082b9a21a38a7cc0c5c1d2dc12dbcd850a57fdf89426a"
+          "bytes": 2028407,
+          "sha256": "89924045dbcaa728c4798e6b62dd2c0ad04de512719621fc3acc70e0326d94b6"
         },
         {
           "role": "routes",
@@ -22828,8 +22828,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446082/buildings.geojson",
-          "bytes": 756158,
-          "sha256": "9c44ba276d65295143490a19c87d577c809c895a4a4b2d62cf10310385867e19"
+          "bytes": 771064,
+          "sha256": "e7f01aee0f6b50b206b3e14884e729492f1448ad70351242e8774ab54ebd6a72"
         },
         {
           "role": "routes",
@@ -23070,8 +23070,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446083/buildings.geojson",
-          "bytes": 650509,
-          "sha256": "7d902bb2702cfc4e973d8696a85e39800e5661eb0ce171814a91ff66237a4ee9"
+          "bytes": 664445,
+          "sha256": "b1cda5082d4688fc32dcdd8887033dbbcfe06dfafbfd427761b0a3c8fab41b93"
         },
         {
           "role": "routes",
@@ -23312,8 +23312,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446084/buildings.geojson",
-          "bytes": 1715928,
-          "sha256": "5b0b4f6471cfd5b780075f935f7be8276009c9a2bf53be7e51469050979077b3"
+          "bytes": 1748340,
+          "sha256": "aadda8bf3d3546e23af53cd0e487189fa74859c044a0abee21766adda564d842"
         },
         {
           "role": "routes",
@@ -23554,8 +23554,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446085/buildings.geojson",
-          "bytes": 1091066,
-          "sha256": "0ea436faecad5a4608188d5b84326a5d365aaf334ae164b034447790d9d8d207"
+          "bytes": 1113528,
+          "sha256": "f115fd63cb4cb8ad75c6e352a734bd573b8d80aa3f6fe65a683b359b8c5cd53f"
         },
         {
           "role": "routes",
@@ -23796,8 +23796,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446086/buildings.geojson",
-          "bytes": 1200734,
-          "sha256": "5a079ca7033e65bd7b33ba7ea3cf92d20b6c7ca28718c667a578ba00b2536eb1"
+          "bytes": 1223241,
+          "sha256": "8920a714357e9a3c862caf2f13fc26c3978ce6c27d3f97a5bb7d4d7edae01731"
         },
         {
           "role": "routes",
@@ -24038,8 +24038,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446087/buildings.geojson",
-          "bytes": 765504,
-          "sha256": "c86d54edc74495d8720db95135253e1850e534af062ee238e78923a88a736759"
+          "bytes": 779495,
+          "sha256": "6e672807c13021e17aac5c41f9ef4a8ca38c5ba25bb3463e2250e5b407ce0395"
         },
         {
           "role": "routes",
@@ -24280,8 +24280,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446111/buildings.geojson",
-          "bytes": 1416560,
-          "sha256": "821a712e646275d86792a0bd684387b38acc7c22ffb0801493f29baee18f63f4"
+          "bytes": 1441219,
+          "sha256": "a6eb0926d690aabc788ec01a807669712f2c68027f9b3c9c87dddfd4c2ab18c4"
         },
         {
           "role": "routes",
@@ -24522,8 +24522,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446112/buildings.geojson",
-          "bytes": 1520583,
-          "sha256": "f7630a976f25e57e70324a665b05f08e94c9a5caaa4cc726e753aeedcafe927f"
+          "bytes": 1547133,
+          "sha256": "11a5d3f9e333dc1151de1aebcd6aaec982a655939c0b8fc6238c82f04d20b602"
         },
         {
           "role": "routes",
@@ -24764,8 +24764,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446114/buildings.geojson",
-          "bytes": 1640646,
-          "sha256": "566bd6217d4700f24d0adeb20d9b4e306016e6094ace86a819228de9666df593"
+          "bytes": 1667391,
+          "sha256": "d07f5a5ee4db4f4ffcf7a6c86639f42fe9889e7a3f72f94e8d8e8fe8ec94c45a"
         },
         {
           "role": "routes",
@@ -25006,8 +25006,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446115/buildings.geojson",
-          "bytes": 2682426,
-          "sha256": "745c3458919907540084a638226af400e94a9fd441a1abde91dc02d87c21e770"
+          "bytes": 2725831,
+          "sha256": "8ad366d5fad703e7abc6b1ae6f0914ce170ba931622006ef61f7c84c7468c385"
         },
         {
           "role": "routes",
@@ -25248,8 +25248,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446116/buildings.geojson",
-          "bytes": 4576225,
-          "sha256": "f7ad57cc9258ccf0dccf312575528ef23c8d0340354f1af690e4977a495a4edd"
+          "bytes": 4662119,
+          "sha256": "6655afeea388a1dcb8d1e9ff65e2e7d36f9a9b698bd16b16e4b2dbf6752db269"
         },
         {
           "role": "routes",
@@ -25490,8 +25490,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446117/buildings.geojson",
-          "bytes": 1785923,
-          "sha256": "72824e710e1c5d28cdd73e34e6b8e8e0323e98912251d09559b41437047c1be0"
+          "bytes": 1818226,
+          "sha256": "76ec8200feb69f3439ea1c1986e2e8bf877b597d8a8c726455825538c54fa458"
         },
         {
           "role": "routes",
@@ -25732,8 +25732,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446271/buildings.geojson",
-          "bytes": 1470795,
-          "sha256": "7bfceba397fd8e64a47f170c9637a25c9186c8c6b890ebee6cc09f720fc9fac4"
+          "bytes": 1498819,
+          "sha256": "402920cec00cfe7c42aca35318f6eaa8b9933ced98ec2616fa7f387ee8fcec5b"
         },
         {
           "role": "routes",
@@ -25974,8 +25974,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/446272/buildings.geojson",
-          "bytes": 999535,
-          "sha256": "6cdb6430c7e13b2979881ad7fe3a5c160c469d62f2d4ddd07680432280df5996"
+          "bytes": 1018488,
+          "sha256": "f87d0f140d872d9e0aeb884e73fdc351f7448ea535750a1832344c7f577aea52"
         },
         {
           "role": "routes",
@@ -26216,8 +26216,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455184/buildings.geojson",
-          "bytes": 1490353,
-          "sha256": "1554a94f7b2ec07c0b8c85f394e828616419db6fbc3ca2e337ec03653a04b39c"
+          "bytes": 1514152,
+          "sha256": "07f0817167404624f091ddb8ce5a6048093be48fd09c2adfcdf487d450671f6a"
         },
         {
           "role": "routes",
@@ -26458,8 +26458,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455203/buildings.geojson",
-          "bytes": 2303650,
-          "sha256": "05fd82217c63d94b402ca3aae34a4270f16d722b758861a49b72972f28ed8908"
+          "bytes": 2349569,
+          "sha256": "f96c33b386bea23f27a05f707ce0447569479ef0f08521640b956117ae78d66b"
         },
         {
           "role": "routes",
@@ -26700,8 +26700,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455208/buildings.geojson",
-          "bytes": 759462,
-          "sha256": "8a6cf95c1fbb6e5def3ad839a14824db14870b01fc9608da421bb612472156b5"
+          "bytes": 775292,
+          "sha256": "11291909680bb7a75ba82988c9a393db9b9b9598b7ec6c31c22433e36ad823e3"
         },
         {
           "role": "routes",
@@ -26942,8 +26942,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455222/buildings.geojson",
-          "bytes": 1866332,
-          "sha256": "e7fde653e563e2fa924209b19019991f39c9fd447be39f7c8ff7035c4fb8dd6c"
+          "bytes": 1901384,
+          "sha256": "84b74ed5dad2b2f9210f921cf0f1e56df6e2221af6e2d60a395644bb0d89d9ea"
         },
         {
           "role": "routes",
@@ -27184,8 +27184,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455451/buildings.geojson",
-          "bytes": 3143935,
-          "sha256": "13c10f5b40044ca90b9d982e48c8fde9cde8dfd5ca98d470a8a48e53810e27cb"
+          "bytes": 3194157,
+          "sha256": "825aee6c5264513d94ec4cb9babb90979c72c667b27d7bcf93778a050753d1bc"
         },
         {
           "role": "routes",
@@ -27426,8 +27426,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455460/buildings.geojson",
-          "bytes": 1135619,
-          "sha256": "94c5d131425bbe4b4c1510cf26fc466673078359e4da5f741c879879fbf25143"
+          "bytes": 1156532,
+          "sha256": "47b90bd27226fc5beab533a6eafaba2e84b5ef4bb1cdd4c63663ad2a13e2a1a1"
         },
         {
           "role": "routes",
@@ -27668,8 +27668,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455528/buildings.geojson",
-          "bytes": 1385370,
-          "sha256": "d1db000950712baf2077d256a64af17c3ad0c1badd8b7ab920b969e40a5fee4f"
+          "bytes": 1411598,
+          "sha256": "a7be100528c238211aa60cee64d0f46f813d555940e6f59e75954ec23d943c1e"
         },
         {
           "role": "routes",
@@ -27910,8 +27910,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/455539/buildings.geojson",
-          "bytes": 890577,
-          "sha256": "d503a215ac5775dd93360758ed0a26faeca738bb2a547ec0a90afcd941ccbbb9"
+          "bytes": 905722,
+          "sha256": "7d3d4159b5f6c4cd041cf0063a8360fb8079db097d68e7bef6ff9195eff0eb0f"
         },
         {
           "role": "routes",
@@ -28152,8 +28152,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/456807/buildings.geojson",
-          "bytes": 1056876,
-          "sha256": "c948021cc3171f2b9e9ae38cf4667c824e6c78a1579b03e047e2d9a2f6540914"
+          "bytes": 1078237,
+          "sha256": "2f5474d8565cf2f711c7de87142c49da412df17cdad8e986d066117038380228"
         },
         {
           "role": "routes",
@@ -28394,8 +28394,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/531264/buildings.geojson",
-          "bytes": 810730,
-          "sha256": "32c9aa54b8d6d491f4c98cd9903854d7fc5f5e2dcb2004858cf110734728c768"
+          "bytes": 827421,
+          "sha256": "58f36a754d24bd4c5abde32d280bf2046edda747a39e7b472a05e539928263f9"
         },
         {
           "role": "routes",
@@ -28636,8 +28636,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/531287/buildings.geojson",
-          "bytes": 549695,
-          "sha256": "7896a7f41a8ee75e0e0ebee12ac5c54238c5997947b2b587c5f18558ac265eb9"
+          "bytes": 560534,
+          "sha256": "e30a76ce2bd27967b291daea5f9b6e0262a7e076264e27d90c72ebcb005b50b9"
         },
         {
           "role": "routes",
@@ -28878,8 +28878,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/535655/buildings.geojson",
-          "bytes": 1596230,
-          "sha256": "d51fbbe9215f41be7edecb4f7c2bdc9cdb5b1245a8040f869f9fa05201d87d06"
+          "bytes": 1622112,
+          "sha256": "366e9742cf056d228e9ff9005520ccc818099a3097f9f8e4cd5234c64bf74d18"
         },
         {
           "role": "routes",
@@ -29120,8 +29120,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/535662/buildings.geojson",
-          "bytes": 1500335,
-          "sha256": "5e9a498a7b3cbfead8ee7f3b085ef4eb5689a1d72c8ba7f52a7c1f7bc63b4df3"
+          "bytes": 1526668,
+          "sha256": "925dbfed6b27f99535b8747b6f54e027b60e148c7caf2f606b5739db4316f9fc"
         },
         {
           "role": "routes",
@@ -29362,8 +29362,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/535680/buildings.geojson",
-          "bytes": 789373,
-          "sha256": "5a3223bedb9fd76e0b6673982874beb0e339da7ea0ac167eac4d02e973331a78"
+          "bytes": 802993,
+          "sha256": "bac9b804e4afff5b98f535f95d689c26262b9447794d84305ae038a75452dbf1"
         },
         {
           "role": "routes",
@@ -29604,8 +29604,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/548619/buildings.geojson",
-          "bytes": 2742111,
-          "sha256": "4534e80b83b4e6721e252232110c6cf48986c0c68d12dfbba6cb79791056e08e"
+          "bytes": 2788741,
+          "sha256": "8ec4df9320c8d1bbed96d447741f8bf92270efd11d63eab7cb9c3b866a9cf8f8"
         },
         {
           "role": "routes",
@@ -29846,8 +29846,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/574667/buildings.geojson",
-          "bytes": 1427922,
-          "sha256": "2dc8e6849c3638be7b0654e95273e5ad5425af33a93e7334a72b4f85af5e520c"
+          "bytes": 1451593,
+          "sha256": "6384ff32653f759234e9365b29ae707f9152f96bdf908c4e0d6c25402f205612"
         },
         {
           "role": "routes",
@@ -30088,8 +30088,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/950639/buildings.geojson",
-          "bytes": 1477041,
-          "sha256": "10ac234fd4df44540f5bd0a10032bf38e976ad820c91df2dbe40fdf583214bba"
+          "bytes": 1501126,
+          "sha256": "9d776d9783a1703532f78a35b95c16e378658587193d50a37002e8fdce6df168"
         },
         {
           "role": "routes",
@@ -30330,8 +30330,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/950641/buildings.geojson",
-          "bytes": 1569452,
-          "sha256": "38501df5e774f20819d7a11323a1a027590979931106feb99f9c91f407556c14"
+          "bytes": 1600960,
+          "sha256": "b37a2d2addffc92c7227f4e82429621314074f8c7d87ea3d78b372371ec447e8"
         },
         {
           "role": "routes",
@@ -30572,8 +30572,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/950658/buildings.geojson",
-          "bytes": 1045377,
-          "sha256": "3fe5f1292f9cfef6d722964f53b660e57f16f7430d2bda6b68093abd710311c6"
+          "bytes": 1065766,
+          "sha256": "6f5606d61fd1a45e496d5d91268730170a2b3b9463068a1ff6bd01495217cb61"
         },
         {
           "role": "routes",
@@ -30814,8 +30814,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/950664/buildings.geojson",
-          "bytes": 1491764,
-          "sha256": "424e15bb86b4173a18150f699f4e5a068ed6a55f659d5b8b2c3b67dd1b9e6244"
+          "bytes": 1516314,
+          "sha256": "ea4498b3f5407f4add3a6875f542abd065978bb3b665b3952f2ae557862cd5be"
         },
         {
           "role": "routes",
@@ -31056,8 +31056,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/951305/buildings.geojson",
-          "bytes": 961820,
-          "sha256": "34cb415a9fed55f6725cd2fb5aed6377ca0aaa0ad7900f7232e17b069aeb6b23"
+          "bytes": 980179,
+          "sha256": "06577fb630a0ff22d94e8580acdee1b027bc4a17dd6e7b612fe08d2430974a80"
         },
         {
           "role": "routes",
@@ -31298,8 +31298,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/951334/buildings.geojson",
-          "bytes": 1277222,
-          "sha256": "3d0b649fce2f6ac4375db53d8d2cdfad757d63e7b6990db4dfb66fa5a3757c8a"
+          "bytes": 1302466,
+          "sha256": "0f681a40e3cea15f38457acf86e5974c9f725cecd4c9f9f7e57127a5b2ea2a87"
         },
         {
           "role": "routes",
@@ -31540,8 +31540,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/951336/buildings.geojson",
-          "bytes": 960722,
-          "sha256": "d0587a0a3cdb629e37c8c5da24d0f9a2a24dc052ee5f35e732cfb4bba86e2ccf"
+          "bytes": 976474,
+          "sha256": "73fe5e5fa4c9604171a97c507c857efd84f68d5253149622f766c992076fd5c8"
         },
         {
           "role": "routes",
@@ -31782,8 +31782,8 @@
         {
           "role": "buildings_geojson",
           "path": "data/districts/952191/buildings.geojson",
-          "bytes": 1415917,
-          "sha256": "f86bc9243add92b8f857d1031589108223eb9d99d72d5c7f1fbed5e5d168b815"
+          "bytes": 1441876,
+          "sha256": "f0dfa0dd710a7f59ac7e5f57b65f249314165c0f6d4e91244aafb034c4d5a365"
         },
         {
           "role": "routes",

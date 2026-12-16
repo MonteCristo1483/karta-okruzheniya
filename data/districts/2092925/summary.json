@@ -8,7 +8,7 @@
   "poi": 49,
   "redzones": 358,
   "geojson_bytes": {
-    "buildings": 17897611,
+    "buildings": 18198518,
     "poi": 7458,
     "redzones": 106683,
     "district": 15239
@@ -16,5 +16,5 @@
   "index_rows": 6583,
   "index_bytes": 633248,
   "tiles": null,
-  "seconds": 5.3
+  "seconds": 1.2
 }
