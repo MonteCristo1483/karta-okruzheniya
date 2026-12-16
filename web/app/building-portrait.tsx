@@ -12,7 +12,12 @@
 // будет hydration mismatch.
 import type { ReactNode } from "react";
 import type { Silhouette } from "./report-model";
-import { formatBuildingYearShort, type YearSource } from "./year";
+import {
+  formatBuildingYearShort,
+  formatYearSourceLabel,
+  hasBuildingYear,
+  type YearSource,
+} from "./year";
 
 const VIEW = 640;
 const PAD = 26;
@@ -431,7 +436,7 @@ function RectPortrait({
   const meta = `${safeFloors} ${floorsWord(safeFloors)} · ${formatBuildingYearShort(
     year,
     yearSource,
-  )}`;
+  )}${hasBuildingYear(year) ? ` · ${formatYearSourceLabel(yearSource)}` : ""}`;
   const ariaLabel = `${addrShort}, изометрический портрет: ${safeFloors} ${floorsWord(
     safeFloors,
   )}, ${Math.round(meters)} м${
@@ -1028,7 +1033,7 @@ function FootprintPortrait({
   const meta = `${safeFloors} ${floorsWord(safeFloors)} · ${formatBuildingYearShort(
     year,
     yearSource,
-  )}`;
+  )}${hasBuildingYear(year) ? ` · ${formatYearSourceLabel(yearSource)}` : ""}`;
   const ariaLabel = `${addrShort}, изометрический портрет по контуру с карты: ${safeFloors} ${floorsWord(
     safeFloors,
   )}, ${Math.round(H)} м${unknown ? ", высота оценочная" : ""}, площадь контура ${Math.round(
