@@ -1,18 +1,18 @@
 name: Autopilot
 
-# Полный цикл по push рабочей ветки:
+# Полный цикл по push релизной ветки release/**:
 #   тесты -> PR (если его нет) -> squash-merge -> Deploy.
 # Всё в одном workflow: workflow_run не срабатывает после workflow_dispatch,
 # а PR, созданный GITHUB_TOKEN, GitHub помечает action_required.
-# Ветки main/gh-pages/data и dependabot не трогаем.
+# Заморозка беты (2026-12-16): main — прод/бета, работа за спиной идёт в
+# dev/fix/feat ветках без автопопадания в прод; в main ведёт только push
+# release/** (релиз/хотфикс). workflow_dispatch убран намеренно: ручной запуск
+# с произвольной ветки сливал бы её в main без явного выбора.
 
 on:
   push:
-    branches-ignore:
-      - main
-      - gh-pages
-      - data
-      - "dependabot/**"
+    branches:
+      - "release/**"
 
 permissions:
   contents: write
