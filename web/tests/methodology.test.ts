@@ -164,3 +164,14 @@ test("Отчёт и карточка содержат ссылку на мето
   assert.match(sheet, /data-testid="sheet-methodology-link"/);
   assert.match(sheet, /methodologyHref\(\)/);
 });
+
+test("Паспорт терминала: «Почему такой балл» раскрывается и ведёт к методике", () => {
+  const terminal = readFileSync(resolve(process.cwd(), "app/check/terminal.tsx"), "utf8");
+  assert.match(terminal, /data-testid="passport-why-score"/);
+  assert.match(terminal, /data-testid="passport-methodology-link"/);
+  assert.match(terminal, /Почему такой балл/);
+  assert.match(terminal, /methodologyHref\(\)/);
+  assert.match(terminal, /Методика и источники/);
+  assert.match(terminal, /buildReportModel\(dossier\.building\)/);
+  assert.match(terminal, /formatReason\(reason\)/);
+});

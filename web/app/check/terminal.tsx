@@ -17,10 +17,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import BuildingPortrait from "../building-portrait";
 import BuildingReport from "../building-report";
-import { mapHrefForBuilding } from "../cross-links";
+import { mapHrefForBuilding, methodologyHref } from "../cross-links";
 import {
   VERDICT_HIGH,
   VERDICT_MID,
+  buildReportModel,
+  formatReason,
+  reasonHasValue,
   silhouetteOf,
   v2Verdict,
 } from "../report-model";
@@ -460,6 +463,116 @@ function FactorScale({ value, tone }: { value: number | null; tone: string }) {
         </span>
         <span>10</span>
       </div>
+    </div>
+  );
+}
+
+// Компактное объяснение балла в паспорте дома: те же reasons из
+// report-model, что в отчёте и на странице методики. Ничего не пересчитываем
+// и не дублируем большую таблицу — свёрнуто по умолчанию.
+function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
+  const model = useMemo(() => buildReportModel(dossier.building), [dossier.building]);
+  const info = model.compactInfo;
+  const reasons = info?.reasons ?? [];
+  return (
+    <div className="mt-4 max-w-[560px]">
+      <details
+        data-testid="passport-why-score"
+        className="border"
+        style={{ borderColor: HAIR, background: PAPER }}
+      >
+        <summary className="cursor-pointer px-3 py-2.5 text-[12px] font-semibold leading-snug" style={{ fontFamily: MONO, color: INK }}>
+          Почему такой балл{" "}
+          <span className="text-[11px] font-normal" style={{ color: MUTE }}>
+            · {reasons.length || 7} факторов, вес и значение
+          </span>
+        </summary>
+        <div className="border-t px-3 pb-3 pt-2.5" style={{ borderColor: HAIR }}>
+          <p className="text-[11px] leading-relaxed" style={{ color: SOFT_INK }}>
+            Вес — доля влияния фактора в индексе, значение 0–1 — сторона
+            фактора по открытым данным. Для шума, промзон и плотности меньше —
+            лучше.
+          </p>
+          {reasons.length > 0 ? (
+            <ul className="mt-2">
+              {reasons.map((reason) => {
+                const value = reasonHasValue(reason) ? (reason.value as number) : null;
+                const tone =
+                  value === null
+                    ? "#A9A69D"
+                    : reason.tone === "bad"
+                      ? RED
+                      : reason.tone === "good"
+                        ? INK
+                        : SOFT_INK;
+                return (
+                  <li
+                    key={reason.key}
+                    className="border-b py-2.5"
+                    style={{ borderColor: HAIR }}
+                    data-testid={`why-reason-${reason.key}`}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 text-[13px] font-semibold leading-snug">
+                        {reason.label}
+                      </span>
+                      <span
+                        className="shrink-0 text-[11px]"
+                        style={{ fontFamily: MONO, color: MUTE }}
+                      >
+                        вес {reason.weight}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[12px] leading-snug" style={{ color: SOFT_INK }}>
+                      {formatReason(reason)}
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <div className="h-1.5 min-w-0 flex-1" style={{ background: HAIR }} aria-hidden>
+                        <div
+                          className="h-full"
+                          style={{
+                            width: `${value === null ? 0 : Math.round(Math.max(0, Math.min(1, value)) * 100)}%`,
+                            background: tone,
+                          }}
+                        />
+                      </div>
+                      <span
+                        className="w-9 shrink-0 text-right text-[11px] font-semibold"
+                        style={{ fontFamily: MONO, color: tone }}
+                      >
+                        {value === null ? "—" : value.toFixed(2)}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-2 text-[12px] leading-snug" style={{ color: MUTE }}>
+              Нет разбивки по факторам: для дома не загружены значения.
+            </p>
+          )}
+          <div
+            className="mt-2.5 text-[11px] leading-relaxed"
+            style={{ fontFamily: MONO, color: MUTE }}
+          >
+            {reasons.length || 7} факторов · сумма весов {info?.weightTotal ?? 100} ·
+            источник: {info?.source ?? "config/scoring.json"}
+          </div>
+        </div>
+      </details>
+      <p className="mt-2 text-[11px] leading-relaxed" style={{ color: SOFT_INK }}>
+        Это оценка по открытым данным (OSM, data.mos.ru, ГИС ЖКХ), не является
+        замером или оценкой стоимости.{" "}
+        <a
+          href={methodologyHref()}
+          data-testid="passport-methodology-link"
+          className="font-semibold underline decoration-dotted underline-offset-4"
+          style={{ color: INK }}
+        >
+          Методика и источники →
+        </a>
+      </p>
     </div>
   );
 }
@@ -1341,6 +1454,7 @@ function HeroPassport({
                 />
               </div>
             </div>
+            <WhyScoreBlock dossier={dossier} />
           </div>
 
           <div className="min-w-0">
