@@ -97,6 +97,13 @@ class CompactBreakdownTest(unittest.TestCase):
         self.assertIn('"$zoom",14', build_tiles.TILE_FILTER)
         self.assertNotIn('"$zoom",13]]', build_tiles.TILE_FILTER)
 
+    def test_tile_attrs_include_year_source(self) -> None:
+        self.assertIn("year_source", build_tiles.TILE_ATTRS)
+        self.assertEqual(
+            build_tiles.TILE_ATTRS,
+            ("id", "index", "height", "address", "year", "year_source"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

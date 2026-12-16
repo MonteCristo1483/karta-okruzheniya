@@ -43,7 +43,7 @@ LAYER = "buildings"
 
 # Attributes written to tiles. breakdown is an object in geojson; MVT has no
 # objects, so it travels as a JSON string.
-TILE_ATTRS = ("id", "index", "height", "address", "year")
+TILE_ATTRS = ("id", "index", "height", "address", "year", "year_source")
 
 # Compact v2 breakdown for tiles (docs/METHODOLOGY-V2.md):
 #   {v: 2, i: 7.8, f: [transport, industry, access, green, home, density, wind],
@@ -538,6 +538,7 @@ def verify(pmtiles: Path, features: list[dict],
             "height": src.get("height"),
             "address": src.get("address"),
             "year": src.get("year"),
+            "year_source": src.get("year_source"),
             "diffs": diffs,
         })
     return rows, {"ok": ok and len(tiled) > 0, "features_in_tiles": len(tiled)}
@@ -698,7 +699,8 @@ def main() -> int:
         for row in verification["buildings"]:
             mark = "ok  " if row["ok"] else "FAIL"
             print(f"  {mark} {row['id']}  index={row['index']} height={row['height']} "
-                  f"year={row['year']} address={row['address']!r}")
+                  f"year={row['year']} year_source={row['year_source']} "
+                  f"address={row['address']!r}")
             for diff in row["diffs"]:
                 print(f"         {diff}")
 
