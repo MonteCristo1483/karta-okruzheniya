@@ -448,7 +448,10 @@ export default function BuildingSheet({
                     data-testid="sheet-year"
                     className="mt-1 font-mono text-[11px] leading-relaxed text-ink/60"
                   >
-                    {formatBuildingYearLine(building.year)}
+                    {formatBuildingYearLine(
+                      building.year,
+                      building.yearSource,
+                    )}
                     {hasBuildingYear(building.year) && (
                       <span
                         className="ml-1 text-[10px] text-ink/40"

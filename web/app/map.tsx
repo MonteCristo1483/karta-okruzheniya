@@ -30,6 +30,7 @@ import type { Theme } from "./theme";
 import { assetUrl } from "./asset-base";
 import { DEFAULT_COLOR_STOPS } from "./color-stops";
 import type { ColorStops } from "./color-stops";
+import { normalizeYearSource, type YearSource } from "./year";
 import methodology from "../config/methodology.json";
 
 // Пути относительные — статический экспорт живёт в подпапке
@@ -2400,6 +2401,7 @@ type BuildingProps = {
   index?: number;
   address?: string;
   year?: number | null;
+  year_source?: string | null;
   is_home?: boolean | number | string;
   height?: number | string | null;
   district?: string | null;
@@ -2429,6 +2431,7 @@ type BuildingMeta = {
   address: string | null;
   index: number | null;
   year: number | null;
+  yearSource: YearSource;
   isHome?: boolean;
   district?: string | null;
 };
@@ -3136,6 +3139,7 @@ export default function Map() {
               address: index.addr[i] ?? null,
               index: null,
               year: null,
+              yearSource: null,
               isHome: true,
             };
             metaById[id] = meta;
@@ -6055,6 +6059,7 @@ export default function Map() {
           const parsed = Number(value);
           return Number.isFinite(parsed) ? parsed : null;
         };
+        const propertyYear = numeric(properties.year);
         const meta: BuildingMeta = {
           ...existingMeta,
           id,
@@ -6064,7 +6069,11 @@ export default function Map() {
               ? properties.address
               : existingMeta?.address ?? null,
           index: numeric(properties.index) ?? existingMeta?.index ?? null,
-          year: numeric(properties.year) ?? existingMeta?.year ?? null,
+          year: propertyYear ?? existingMeta?.year ?? null,
+          yearSource:
+            propertyYear !== null
+              ? normalizeYearSource(properties.year_source)
+              : existingMeta?.yearSource ?? null,
           isHome: true,
         };
         metaById[id] = meta;
@@ -6119,6 +6128,7 @@ export default function Map() {
           index: meta.index ?? null,
           address: meta.address,
           year: meta.year ?? null,
+          yearSource: meta.yearSource,
           breakdown,
           height,
           isHome: true,

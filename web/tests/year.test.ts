@@ -3,8 +3,11 @@ import test from "node:test";
 import {
   formatBuildingYearLabel,
   formatBuildingYearLine,
+  formatBuildingYearShort,
   formatBuildingYearValue,
   hasBuildingYear,
+  isOperationYearFallback,
+  normalizeYearSource,
 } from "../app/year";
 
 test("год постройки: отсутствие данных — явная подпись, а не пустое место", () => {
@@ -21,4 +24,48 @@ test("год постройки: известный год выводится к
   assert.equal(formatBuildingYearValue(1970), "1970");
   assert.equal(formatBuildingYearLine(1970), "Год постройки — 1970");
   assert.equal(formatBuildingYearLabel(1970), "1970 год");
+  assert.equal(formatBuildingYearShort(1970), "1970");
+});
+
+test("год постройки: пустой или неизвестный источник — поведение как раньше", () => {
+  for (const source of [null, undefined, "", "other", "unknown"]) {
+    assert.equal(normalizeYearSource(source), null);
+    assert.equal(isOperationYearFallback(1970, source), false);
+    assert.equal(formatBuildingYearValue(1970, source), "1970");
+    assert.equal(formatBuildingYearLine(1970, source), "Год постройки — 1970");
+    assert.equal(formatBuildingYearLabel(1970, source), "1970 год");
+  }
+  assert.equal(
+    formatBuildingYearLine(1970, "gis_building_year"),
+    "Год постройки — 1970",
+  );
+  assert.equal(
+    formatBuildingYearValue(1970, "gis_building_year"),
+    "1970",
+  );
+  assert.equal(
+    formatBuildingYearLabel(1970, "gis_building_year"),
+    "1970 год",
+  );
+});
+
+test("operation_year fallback: не выдаётся за год постройки", () => {
+  assert.equal(normalizeYearSource("gis_operation_year"), "gis_operation_year");
+  assert.equal(isOperationYearFallback(1996, "gis_operation_year"), true);
+  assert.equal(isOperationYearFallback(null, "gis_operation_year"), false);
+  assert.equal(formatBuildingYearValue(1996, "gis_operation_year"), "нет данных");
+  assert.equal(
+    formatBuildingYearLine(1996, "gis_operation_year"),
+    "Год постройки — нет данных · В эксплуатации с 1996",
+  );
+  assert.equal(
+    formatBuildingYearLabel(1996, "gis_operation_year"),
+    "Год постройки — нет данных · В эксплуатации с 1996",
+  );
+  assert.equal(
+    formatBuildingYearShort(1996, "gis_operation_year"),
+    "в эксплуатации с 1996",
+  );
+  // Числовая логика скоринга не меняется: год остаётся числом.
+  assert.equal(hasBuildingYear(1996), true);
 });

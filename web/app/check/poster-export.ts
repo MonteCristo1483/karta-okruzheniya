@@ -10,6 +10,10 @@
 
 import type { BuildingDossier, DossierFactor } from "./data-loader";
 import type { FacadeDir, FacadeSector, SyntheticIndices } from "./synthetic";
+import {
+  formatBuildingYearLine,
+  isOperationYearFallback,
+} from "../year";
 
 const W = 1080;
 const H = 1350;
@@ -662,9 +666,10 @@ function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
   const floors = dossier.synthetic?.solar.buildingFloors ?? null;
   const meta = [
     dossier.districtName.toUpperCase(),
-    building.year && building.year > 0
-      ? building.year
-      : "ГОД ПОСТРОЙКИ — НЕТ ДАННЫХ",
+    isOperationYearFallback(building.year, building.yearSource) ||
+    !(building.year && building.year > 0)
+      ? formatBuildingYearLine(building.year, building.yearSource).toUpperCase()
+      : building.year,
     floors ? `${floors} ${floorsWord(floors).toUpperCase()}` : null,
   ]
     .filter(Boolean)

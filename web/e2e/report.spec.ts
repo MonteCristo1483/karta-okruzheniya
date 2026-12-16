@@ -193,3 +193,31 @@ test("Год постройки: дом с годом по-прежнему по
   await expect(report.getByTestId("report-year")).toHaveText("1974");
 });
 
+test("Год постройки: operation_year fallback honest — шторка и отчёт показывают ввод в эксплуатацию, а не год постройки", async ({
+  page,
+}) => {
+  // Новокосинская улица, 10 к2 с1: year_source = gis_operation_year (1996).
+  const OPERATION_ID = 86811774;
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto(`map/?building=${OPERATION_ID}`);
+  const sheet = page.locator("#building-sheet");
+  await expect(sheet).toHaveAttribute("data-sheet", "open", { timeout: 15_000 });
+  const sheetYear = sheet.getByTestId("sheet-year");
+  await expect(sheetYear).toContainText("Год постройки — нет данных");
+  await expect(sheetYear).toContainText("В эксплуатации с 1996");
+  await expect(sheetYear).toContainText("ГИС ЖКХ");
+
+  await page.getByRole("button", { name: "Полная информация" }).click();
+  const report = reportDialog(page);
+  await expect(report).toBeVisible();
+  await expect(report.getByTestId("report-year")).toHaveText("нет данных");
+  await expect(report.getByTestId("report-operation-year")).toHaveText("1996");
+  await expect(report).not.toContainText("Год постройки — 1996");
+  expect(errors).toEqual([]);
+});
+

@@ -1281,7 +1281,7 @@ function HeroPassport({
             </h1>
             <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
               {dossier.districtName} ·{" "}
-              {formatBuildingYearLabel(building.year)} ·{" "}
+              {formatBuildingYearLabel(building.year, building.yearSource)} ·{" "}
               {stepperFloors} {floorsWord(stepperFloors)} ·{" "}
               {solar
                 ? typeof building.height === "number" && building.height >= 3
@@ -1331,6 +1331,7 @@ function HeroPassport({
                       : silhouette.heightSource
                   }
                   year={building.year}
+                  yearSource={building.yearSource}
                   address={building.address}
                   footprint={building.footprint ?? null}
                 />
@@ -1772,7 +1773,11 @@ function VsSlot({
             {dossier.building.address ?? `Дом ${dossier.building.id}`}
           </div>
           <div className="mt-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-            {dossier.districtName} · {formatBuildingYearLabel(dossier.building.year)}
+            {dossier.districtName} ·{" "}
+            {formatBuildingYearLabel(
+              dossier.building.year,
+              dossier.building.yearSource,
+            )}
           </div>
           <div className="mt-3 flex items-center gap-2">
             <span
@@ -2063,7 +2068,12 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
             {title}
           </h3>
           <div className="mt-2 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            {leader.districtName} · {formatBuildingYearLabel(leader.building.year)} · оценка{" "}
+            {leader.districtName} ·{" "}
+            {formatBuildingYearLabel(
+              leader.building.year,
+              leader.building.yearSource,
+            )}{" "}
+            · оценка{" "}
             {fmtIndex(leader.building.index)}
           </div>
         </div>

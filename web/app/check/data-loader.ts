@@ -22,6 +22,11 @@ import type {
   SelectedBuilding,
 } from "../report-model";
 import {
+  isOperationYearFallback,
+  normalizeYearSource,
+  type YearSource,
+} from "../year";
+import {
   activeNoiseM,
   computeSynthetic,
   isNoiseClose,
@@ -163,6 +168,7 @@ export type RawBuildingFeature = {
     index?: number | null;
     address?: string | null;
     year?: number | null;
+    year_source?: string | null;
     height?: number | null;
     is_home?: boolean | number | string;
     breakdown?: unknown;
@@ -765,11 +771,16 @@ function buildDossier(
   const rawHeight = numeric(feature.properties.height);
   const height = rawHeight !== null && rawHeight > 0 ? rawHeight : null;
   const { percentile, homes } = overallPercentileOf(rows, index);
+  const featureYear = numeric(feature.properties.year);
+  const featureYearSource: YearSource = normalizeYearSource(
+    feature.properties.year_source,
+  );
   const building: SelectedBuilding = {
     id,
     index,
     address: feature.properties.address ?? row[3] ?? null,
-    year: numeric(feature.properties.year) ?? numeric(row[5]),
+    year: featureYear ?? numeric(row[5]),
+    yearSource: featureYear !== null ? featureYearSource : null,
     breakdown,
     percentiles: percentilesFromRow(row),
     height,
@@ -1172,9 +1183,17 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
   const solarPart = solar
     ? `${solar.buildingFloors} ${floorsWordRu(solar.buildingFloors)} (${Math.round(solar.heightM)} м)`
     : "";
-  const homeFact = dossier.building.year
-    ? `Дом ${dossier.building.year} года${solarPart ? `, ${solarPart}` : ""}.`
-    : `Год постройки — нет данных${solarPart ? `, ${solarPart}` : ""}.`;
+  const buildingYear = dossier.building.year;
+  const homeFact = isOperationYearFallback(
+    buildingYear,
+    dossier.building.yearSource,
+  )
+    ? `Год постройки — нет данных, в эксплуатации с ${buildingYear}${
+        solarPart ? `, ${solarPart}` : ""
+      }.`
+    : buildingYear
+      ? `Дом ${buildingYear} года${solarPart ? `, ${solarPart}` : ""}.`
+      : `Год постройки — нет данных${solarPart ? `, ${solarPart}` : ""}.`;
 
   return [
     {
