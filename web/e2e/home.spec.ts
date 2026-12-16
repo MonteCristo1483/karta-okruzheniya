@@ -119,6 +119,63 @@ test("Главная: ?b=1180386050 — карточка парковки чес
   expect(errors).toEqual([]);
 });
 
+test("Главная: ?b=1180386050 — «Почему такой балл» раскрывается и ведёт к методике", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("?b=1180386050");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+    timeout: 20_000,
+  });
+
+  const why = page.getByTestId("passport-why-score");
+  await expect(why).toBeVisible();
+  // Свёрнут по умолчанию — паспорт не перегружен.
+  expect(await why.evaluate((el) => el.hasAttribute("open"))).toBe(false);
+
+  const summary = why.locator("summary");
+  await expect(summary).toContainText("Почему такой балл");
+  await summary.click();
+  expect(await why.evaluate((el) => el.hasAttribute("open"))).toBe(true);
+
+  for (const label of [
+    "Транспорт",
+    "Промышленность",
+    "Доступность",
+    "Зелень",
+    "Дом",
+    "Плотность",
+    "Ветер",
+  ]) {
+    await expect(why).toContainText(label);
+  }
+  const whyText = await why.innerText();
+  expect(whyText).toMatch(/вес\s+\d/);
+  expect(whyText).toContain("config/scoring.json");
+
+  const link = page.getByTestId("passport-methodology-link");
+  await expect(link).toBeVisible();
+  await expect(link).toContainText("Методика и источники");
+  await expect(link).toHaveAttribute("href", /\/methodology\/$/);
+
+  const disclaimer = (await page.locator("body").innerText()).includes(
+    "не является замером или оценкой стоимости",
+  );
+  expect(disclaimer).toBe(true);
+
+  await link.click();
+  await expect(page).toHaveURL(/\/methodology\/$/);
+  await expect(
+    page.getByRole("heading", { name: "Методика и источники" }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("Главная: терминология SPEC и дисклеймер видны на desktop и mobile", async ({
   page,
 }) => {
@@ -450,6 +507,14 @@ test("Главная: микротекст HTML не меньше 11px и нет
         const expanded = await scan();
         expect(expanded.small, `маленький текст в измерениях ${viewport.width}px`).toEqual([]);
         expect(expanded.overflow, `горизонтальный скролл в измерениях ${viewport.width}px`).toBeLessThanOrEqual(1);
+
+        // «Почему такой балл» тоже без мелкого текста и скролла в раскрытом виде.
+        const why = page.getByTestId("passport-why-score");
+        await expect(why).toBeVisible();
+        await why.locator("summary").click();
+        const whyScan = await scan();
+        expect(whyScan.small, `маленький текст в «Почему такой балл» ${viewport.width}px`).toEqual([]);
+        expect(whyScan.overflow, `горизонтальный скролл в «Почему такой балл» ${viewport.width}px`).toBeLessThanOrEqual(1);
       }
     }
   }
