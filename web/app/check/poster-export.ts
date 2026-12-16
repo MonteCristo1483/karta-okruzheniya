@@ -12,6 +12,8 @@ import type { BuildingDossier, DossierFactor } from "./data-loader";
 import type { FacadeDir, FacadeSector, SyntheticIndices } from "./synthetic";
 import {
   formatBuildingYearLine,
+  formatYearSourceLabel,
+  hasBuildingYear,
   isOperationYearFallback,
 } from "../year";
 
@@ -664,12 +666,17 @@ function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
   const metaY = baseline - 58 + 36;
 
   const floors = dossier.synthetic?.solar.buildingFloors ?? null;
+  const yearBase =
+    isOperationYearFallback(building.year, building.yearSource) ||
+    !hasBuildingYear(building.year)
+      ? formatBuildingYearLine(building.year, building.yearSource).toUpperCase()
+      : String(building.year);
+  const yearItem = hasBuildingYear(building.year)
+    ? `${yearBase} · ${formatYearSourceLabel(building.yearSource)}`.toUpperCase()
+    : yearBase;
   const meta = [
     dossier.districtName.toUpperCase(),
-    isOperationYearFallback(building.year, building.yearSource) ||
-    !(building.year && building.year > 0)
-      ? formatBuildingYearLine(building.year, building.yearSource).toUpperCase()
-      : building.year,
+    yearItem,
     floors ? `${floors} ${floorsWord(floors).toUpperCase()}` : null,
   ]
     .filter(Boolean)

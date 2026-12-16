@@ -47,7 +47,7 @@ import type {
   SearchEntry,
 } from "./data-loader";
 import { DISCLAIMER_TEXT, ENVIRONMENT_INDEX_TERM } from "./terminology";
-import { formatBuildingYearLabel } from "../year";
+import { formatBuildingYearLabelWithSource } from "../year";
 import {
   CourtyardMatrixSVG,
   HeroTopoArtSVG,
@@ -1281,7 +1281,11 @@ function HeroPassport({
             </h1>
             <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
               {dossier.districtName} ·{" "}
-              {formatBuildingYearLabel(building.year, building.yearSource)} ·{" "}
+              {formatBuildingYearLabelWithSource(
+                building.year,
+                building.yearSource,
+              )}{" "}
+              ·{" "}
               {stepperFloors} {floorsWord(stepperFloors)} ·{" "}
               {solar
                 ? typeof building.height === "number" && building.height >= 3
@@ -1774,7 +1778,7 @@ function VsSlot({
           </div>
           <div className="mt-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
             {dossier.districtName} ·{" "}
-            {formatBuildingYearLabel(
+            {formatBuildingYearLabelWithSource(
               dossier.building.year,
               dossier.building.yearSource,
             )}
@@ -2069,7 +2073,7 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
           </h3>
           <div className="mt-2 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
             {leader.districtName} ·{" "}
-            {formatBuildingYearLabel(
+            {formatBuildingYearLabelWithSource(
               leader.building.year,
               leader.building.yearSource,
             )}{" "}

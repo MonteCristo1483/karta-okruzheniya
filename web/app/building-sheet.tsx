@@ -20,6 +20,8 @@ import { methodologyHref, terminalHrefForBuilding } from "./cross-links";
 import Spine from "./spine";
 import {
   formatBuildingYearLine,
+  formatYearSourceLabel,
+  formatYearSourceTitle,
   hasBuildingYear,
 } from "./year";
 import methodology from "../config/methodology.json";
@@ -455,9 +457,9 @@ export default function BuildingSheet({
                     {hasBuildingYear(building.year) && (
                       <span
                         className="ml-1 text-[10px] text-ink/40"
-                        title="Источник: ГИС ЖКХ (dom.gosuslugi.ru)"
+                        title={formatYearSourceTitle(building.yearSource)}
                       >
-                        · ГИС ЖКХ
+                        · {formatYearSourceLabel(building.yearSource)}
                       </span>
                     )}
                   </div>

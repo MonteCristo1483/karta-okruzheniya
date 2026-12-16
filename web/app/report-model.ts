@@ -74,7 +74,8 @@ export type SelectedBuilding = {
   year: number | null;
   /**
    * Источник года из пайплайна. "gis_operation_year" — год ввода в
-   * эксплуатацию (fallback), его нельзя показывать как год постройки.
+   * эксплуатацию (fallback), его нельзя показывать как год постройки;
+   * "osm_start_date"/"osm_year" — год постройки из OSM.
    */
   yearSource?: YearSource;
   breakdown: BuildingBreakdown | null;

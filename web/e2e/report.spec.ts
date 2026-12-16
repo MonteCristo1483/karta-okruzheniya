@@ -193,6 +193,34 @@ test("Год постройки: дом с годом по-прежнему по
   await expect(report.getByTestId("report-year")).toHaveText("1974");
 });
 
+test("Год постройки: дом с годом из OSM показывает год и источник OSM, не ГИС ЖКХ", async ({
+  page,
+}) => {
+  // 1-я Мытищинская улица, 23 к1: year = 1928, year_source = osm_start_date.
+  const OSM_ID = 166268146;
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto(`map/?building=${OSM_ID}`);
+  const sheet = page.locator("#building-sheet");
+  await expect(sheet).toHaveAttribute("data-sheet", "open", { timeout: 15_000 });
+  const sheetYear = sheet.getByTestId("sheet-year");
+  await expect(sheetYear).toContainText("Год постройки — 1928");
+  await expect(sheetYear).toContainText("OSM");
+  await expect(sheet).not.toContainText("ГИС ЖКХ");
+
+  await page.getByRole("button", { name: "Полная информация" }).click();
+  const report = reportDialog(page);
+  await expect(report).toBeVisible();
+  await expect(report.getByTestId("report-year")).toHaveText("1928");
+  await expect(report.getByTestId("report-year-source")).toContainText("OSM");
+  await expect(report).not.toContainText("ГИС ЖКХ");
+  expect(errors).toEqual([]);
+});
+
 test("Год постройки: operation_year fallback honest — шторка и отчёт показывают ввод в эксплуатацию, а не год постройки", async ({
   page,
 }) => {
