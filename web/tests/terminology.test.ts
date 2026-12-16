@@ -38,6 +38,8 @@ test("UI-исходники: нет запрещённых подписей и �
     "app/building-sheet.tsx",
     "app/map.tsx",
     "app/layout.tsx",
+    "app/methodology/page.tsx",
+    "app/methodology-content.ts",
   ];
   for (const file of files) {
     const source = readFileSync(resolve(process.cwd(), file), "utf8");
