@@ -68,6 +68,8 @@ test("PWA: офлайн-страница честная — без обещан�
   assert.match(offline, /Нет подключения к сети/);
   assert.match(offline, /офлайн-карты нет/i);
   assert.match(offline, /href="\/karta-okruzheniya\/"/);
+  assert.match(offline, /© OpenStreetMap contributors/);
+  assert.match(offline, /openstreetmap\.org\/copyright/);
   assert.doesNotMatch(offline, /карта (доступна|работает) офлайн/i);
 });
 

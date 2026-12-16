@@ -17,6 +17,7 @@ import {
   parkingStateReason,
   radarLabel,
   radarSide,
+  SOLAR_NO_ESTIMATE_TEXT,
   summarizeFacade,
 } from "./synthetic";
 import type { FacadeDir, SyntheticIndices } from "./synthetic";
@@ -505,6 +506,17 @@ export function SolarCrossSectionSVG({
   const rawId = useId();
   const uid = `solar-${rawId.replace(/[^a-zA-Z0-9_-]/g, "") || "g"}`;
   const solar = synthetic.solar;
+  if (solar.state === "no_estimate") {
+    return (
+      <p
+        data-testid="solar-no-estimate"
+        className="border p-4 text-[12px] leading-snug"
+        style={{ borderColor: "rgba(17,18,16,0.14)", color: "#43423C" }}
+      >
+        {SOLAR_NO_ESTIMATE_TEXT}
+      </p>
+    );
+  }
   const blockingDir: FacadeDir | null = solar.blockingSector ?? solar.shadowDir;
   const shadowSector = blockingDir
     ? synthetic.facade.find((sector) => sector.dir === blockingDir) ?? null

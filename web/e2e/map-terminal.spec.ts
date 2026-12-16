@@ -111,7 +111,7 @@ test("Связка: без выбранного дома ссылки терми
 }) => {
   await page.goto("./");
   await expect(
-    page.getByRole("heading", { name: /Инженерный разбор дома/i }),
+    page.getByRole("heading", { name: /Что не так с домом/i }),
   ).toBeVisible();
 
   const links = page.locator(`a[href="${BASE}/map/"]`);

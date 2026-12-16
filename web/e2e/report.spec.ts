@@ -22,7 +22,13 @@ test("Отчёт: deep link открывает отчёт с индексом и
 
   // Не хардкодим значение: либо число (одна цифра после точки), либо текст.
   await expect(page.getByTestId("report-index")).toHaveText(
-    /^(Недостаточно данных|\d+[.,]\d+)$/,
+    /^(Недостаточно данных|Индекс не считаем: мало данных|\d+[.,]\d+)$/,
+  );
+  await expect(report.getByTestId("report-reliability")).toContainText(
+    /авторская эвристика · учтено \d из 7/,
+  );
+  await expect(report.getByTestId("report-reliability")).toContainText(
+    /не входит: шум, воздух, солнце, парковка, ДТП, капремонт/,
   );
 
   // fatal/error-баннеры, как в boot-спеке, не должны появиться.

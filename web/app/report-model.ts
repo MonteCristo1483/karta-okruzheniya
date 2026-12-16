@@ -1,7 +1,7 @@
 // Контракт данных отчёта по дому.
 //
 // Чистый модуль: без React и DOM, чтобы отчёт можно было собирать вне карты
-// (экспорт, PDF, share-страницы) и не тянуть maplibre в бандл.
+// (экспорт, PNG-постеры, share-страницы) и не тянуть maplibre в бандл.
 
 import {
   SCORING_INDEX_BASE,
@@ -26,6 +26,26 @@ export type PenaltyEntry = {
   penalty: number;
 } | null;
 
+export type V2BreakdownFactor = {
+  value?: number | null;
+  status?: string;
+  distance_m?: number | null;
+  class?: string | null;
+  name?: string | null;
+  hazard_class?: string | null;
+  year?: number | null;
+  rule?: string | null;
+  material?: string | null;
+  density_m2_per_ha?: number | null;
+  sector?: string | null;
+  sources?: number | null;
+  normalizer?: number | null;
+  types?: Record<
+    string,
+    { distance_m?: number | null; component?: number | null; weight?: number | null } | null
+  >;
+};
+
 export type BuildingBreakdown = {
   v?: number;
   i?: number | null;
@@ -36,6 +56,15 @@ export type BuildingBreakdown = {
   index?: number;
   bonuses?: Record<string, BonusEntry>;
   penalties?: Record<string, PenaltyEntry>;
+  /**
+   * Сырые факторы v2 из GeoJSON (расстояния, классы, год) — только для
+   * человеческого объяснения балла; в тайлах их нет, поэтому поля опциональны.
+   */
+  v2?: {
+    index?: number | null;
+    flags?: string[];
+    factors?: Record<string, V2BreakdownFactor>;
+  };
 };
 
 export function isCompactBreakdown(b: BuildingBreakdown | null): b is BuildingBreakdown & { v: number; f: (number | null)[] } {
@@ -156,6 +185,83 @@ const V2_FACTORS = [
 const V2_FLAG_LETTERS: Record<string, string> = { t: "transport", i: "industry", a: "access", g: "green", h: "home", d: "density", w: "wind" };
 const V2_MISSING: Record<string, string> = { transport: "нет данных по транспорту", industry: "промышленный источник не классифицирован", access: "доступность не рассчитана", green: "нет площади парков", home: "нет данных о доме", density: "нет данных по плотности", wind: "нет данных по ветру" };
 
+// --- Достоверность числового индекса ---------------------------------------
+// UI-правила, не часть формулы: числа скоринга живут только в config/scoring.json.
+
+export const TOTAL_FACTORS = 7;
+/**
+ * Минимальное число известных факторов, чтобы вообще показывать числовой балл.
+ * Порог презентационный (не в config/scoring.json) — легко настраивается здесь;
+ * можно уточнить по данным, когда накопится статистика неполных домов.
+ */
+export const MIN_KNOWN_FACTORS_FOR_INDEX = 4;
+export const NOT_INCLUDED_IN_INDEX =
+  "шум, воздух, солнце, парковка, ДТП, капремонт";
+export const DATA_SNAPSHOT_DATE_DISPLAY = (
+  process.env.NEXT_PUBLIC_DATA_SNAPSHOT_DATE_DISPLAY ?? ""
+).trim();
+
+const KNOWN_FACTOR_STATUSES = new Set(["ok", "known_zero"]);
+
+function missingTextForStatus(factorKey: string, status: string): string {
+  if (status === "not_classified") {
+    return V2_MISSING[factorKey] ?? "не классифицировано";
+  }
+  if (status === "unknown_status" || status === "unknown") {
+    return factorKey === "industry"
+      ? "статус предприятия неизвестен"
+      : "статус неизвестен";
+  }
+  if (status === "outside") return "вне зоны расчёта";
+  return V2_MISSING[factorKey] ?? "нет данных";
+}
+
+export type ReliabilityMissingFactor = {
+  key: string;
+  label: string;
+  reason: string;
+};
+
+export type ReliabilityInfo = {
+  /** Сколько факторов известно (статусы ok/known_zero). */
+  knownCount: number;
+  totalCount: number;
+  /** Можно ли показывать числовой балл. */
+  showScore: boolean;
+  /** Балл только если его разрешено показывать, иначе null. */
+  score: number | null;
+  /** Факторы без данных — для блока «Что мы не знаем об этом доме». */
+  missingFactors: ReliabilityMissingFactor[];
+};
+
+export function formatReliabilityLine(
+  score: number,
+  knownCount: number,
+  date: string = DATA_SNAPSHOT_DATE_DISPLAY,
+): string {
+  const parts = [
+    `≈ ${score.toFixed(1)}`,
+    "авторская эвристика",
+    `учтено ${knownCount} из ${TOTAL_FACTORS}`,
+    `не входит: ${NOT_INCLUDED_IN_INDEX}`,
+  ];
+  if (date) parts.push(`данные на ${date}`);
+  return parts.join(" · ");
+}
+
+export function formatLowDataLine(
+  knownCount: number,
+  date: string = DATA_SNAPSHOT_DATE_DISPLAY,
+): string {
+  const parts = [
+    "Индекс не считаем: мало данных",
+    `учтено ${knownCount} из ${TOTAL_FACTORS}`,
+    `не входит: ${NOT_INCLUDED_IN_INDEX}`,
+  ];
+  if (date) parts.push(`данные на ${date}`);
+  return parts.join(" · ");
+}
+
 export function v2Verdict(score: number | null): string {
   if (score === null) return "Оценка недоступна";
   if (score >= VERDICT_HIGH) return "Выше среднего по Москве";
@@ -228,15 +334,27 @@ function v2Reasons(compact: BuildingBreakdown, year: number | null): CompactInfo
     const [letter, ...parts] = flag.split(":");
     const factor = V2_FLAG_LETTERS[letter];
     if (factor && parts.length > 0) {
-      missing.set(factor, parts[parts.length - 1] === "us" ? "статус предприятия неизвестен" : V2_MISSING[factor]);
+      const reason = parts[parts.length - 1];
+      missing.set(
+        factor,
+        reason === "us" || reason === "unknown_status" || reason === "unknown"
+          ? "статус предприятия неизвестен"
+          : V2_MISSING[factor],
+      );
     }
   }
   if (year === null) missing.set("home", "нет года постройки");
   const reasons: CompactReason[] = V2_FACTORS.map((factor, index) => {
     const raw = compact.f?.[index];
     const value = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+    const rawStatus = compact.v2?.factors?.[factor.key]?.status;
+    const status = typeof rawStatus === "string" ? rawStatus : null;
+    // Данные статусов ok/known_zero — известны; missing/not_classified/unknown/outside — нет.
+    if (status !== null && !KNOWN_FACTOR_STATUSES.has(status) && !missing.has(factor.key)) {
+      missing.set(factor.key, missingTextForStatus(factor.key, status));
+    }
     const gap = missing.has(factor.key);
-    const level = value === null ? null : value >= 0.55 ? "high" : value <= 0.25 ? "low" : "mid";
+    const level = gap || value === null ? null : value >= 0.55 ? "high" : value <= 0.25 ? "low" : "mid";
     const good = level === "high" ? factor.sign > 0 : level === "low" ? factor.sign < 0 : false;
     const direction: FactorDirection = factor.sign < 0 ? "less" : "more";
     const missingText = missing.get(factor.key) ?? null;
@@ -249,10 +367,10 @@ function v2Reasons(compact: BuildingBreakdown, year: number | null): CompactInfo
       key: factor.key,
       label: factor.label,
       gap,
-      impact: value === null ? 0 : Math.abs(value * factor.weight),
+      impact: gap || value === null ? 0 : Math.abs(value * factor.weight),
       tone: gap || level === null ? "neutral" : level === "mid" ? "neutral" : good ? "good" : "bad",
       text,
-      value,
+      value: gap ? null : value,
       level,
       weight: factor.weight,
       direction,
@@ -367,6 +485,8 @@ export type ReportModel = {
   greenFacts: [string, NonNullable<BonusEntry>][];
   /** v2: главные минусы = bad-причины из compactInfo.reasons (без gap). */
   mainMinuses: CompactReason[];
+  /** Достоверность числового балла: сколько факторов известно и можно ли его показывать. */
+  reliability: ReliabilityInfo;
   /** Есть ли вообще значения факторов/штрафов, чтобы отличить «минусов нет» от «нет данных». */
   hasFactorData: boolean;
   softMinuses: string[];
@@ -383,11 +503,62 @@ export type ReportModel = {
   greenNear: GreenNear[] | null;
 };
 
+function reliabilityFromReasons(
+  reasons: CompactReason[],
+  score: number | null,
+  compact: boolean,
+  hasBreakdown: boolean,
+): ReliabilityInfo {
+  if (!compact) {
+    // Legacy v1-разбивка без v2-факторов: не выдумываем счёт и работаем по-старому.
+    const knownCount = hasBreakdown ? TOTAL_FACTORS : 0;
+    const showScore = hasBreakdown && score !== null;
+    return {
+      knownCount,
+      totalCount: TOTAL_FACTORS,
+      showScore,
+      score: showScore ? score : null,
+      missingFactors: [],
+    };
+  }
+  const knownCount = reasons.filter((reason) => !reason.gap && reason.value !== null).length;
+  const showScore = knownCount >= MIN_KNOWN_FACTORS_FOR_INDEX && score !== null;
+  const missingFactors = reasons
+    .filter((reason) => reason.gap || reason.value === null)
+    .map((reason) => ({
+      key: reason.key,
+      label: reason.label,
+      reason: reason.missing ?? "нет данных",
+    }));
+  return {
+    knownCount,
+    totalCount: TOTAL_FACTORS,
+    showScore,
+    score: showScore ? score : null,
+    missingFactors,
+  };
+}
+
+/** Достоверность балла для дома — общая для терминала, отчёта, сравнения и PNG. */
+export function buildReliability(b: SelectedBuilding): ReliabilityInfo {
+  const breakdown = b.breakdown ?? null;
+  const compact = isCompactBreakdown(breakdown) ? breakdown : null;
+  const score = compact?.i ?? b.index ?? null;
+  if (!compact) {
+    return reliabilityFromReasons([], score, false, breakdown !== null);
+  }
+  const info = v2Reasons(compact, b.year);
+  return reliabilityFromReasons(info.reasons, score, true, true);
+}
+
 export function buildReportModel(b: SelectedBuilding): ReportModel {
   const breakdown = b.breakdown ?? null;
   const compact = isCompactBreakdown(breakdown) ? breakdown : null;
   const score = compact?.i ?? b.index ?? null;
   const compactInfo = compact ? v2Reasons(compact, b.year) : null;
+  const reliability = compactInfo
+    ? reliabilityFromReasons(compactInfo.reasons, score, true, breakdown !== null)
+    : reliabilityFromReasons([], score, false, breakdown !== null);
 
   const penaltyEntries = Object.entries(breakdown?.penalties ?? {})
     .filter((entry): entry is [string, NonNullable<PenaltyEntry>] => entry[1] !== null)
@@ -406,7 +577,7 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
     ? compactInfo.reasons.filter((reason) => reason.tone === "bad" && !reason.gap)
     : [];
   const hasFactorData = compact
-    ? (compactInfo?.reasons.some((reason) => reason.value !== null) ?? false)
+    ? (compactInfo?.reasons.some((reason) => !reason.gap && reason.value !== null) ?? false)
     : breakdown !== null;
 
   // Бонус 0 — это не только «нет объекта», но и «дальше 15 минут».
@@ -460,11 +631,17 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
   const severeFlags = redFlags.filter(([, entry]) => penaltySeverity(entry.penalty) === "severe");
 
   const verdict: ReportVerdict = compact
-    ? {
-        title: v2Verdict(score),
-        text: `Индекс окружения — ${score === null ? "—" : score.toFixed(1)} из 10`,
-        tone: verdictTone(score),
-      }
+    ? reliability.showScore
+      ? {
+          title: v2Verdict(reliability.score),
+          text: `Индекс окружения — ${reliability.score === null ? "—" : reliability.score.toFixed(1)} из 10`,
+          tone: verdictTone(reliability.score),
+        }
+      : {
+          title: "Индекс не считаем: мало данных",
+          text: `Учтено ${reliability.knownCount} из ${TOTAL_FACTORS} факторов — числовой балл не показываем.`,
+          tone: "neutral",
+        }
     : {
         title: "Индекс окружения",
         text: !breakdown
@@ -589,6 +766,7 @@ export function buildReportModel(b: SelectedBuilding): ReportModel {
     redFlags,
     greenFacts,
     mainMinuses,
+    reliability,
     hasFactorData,
     softMinuses,
     missing: Array.from(new Set(missing)),

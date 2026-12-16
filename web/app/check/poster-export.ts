@@ -8,18 +8,17 @@
 // Функция чистая в смысле данных: на вход только BuildingDossier и этаж,
 // на выходе — скачанный файл dossier-{id}.png. Никакого React и состояния.
 
-import type { BuildingDossier, Comparison, DossierFactor } from "./data-loader";
+import type { BuildingDossier, Comparison } from "./data-loader";
 import type { FacadeDir, FacadeSector, SyntheticIndices } from "./synthetic";
 import { parkingNoEstimateReasonText } from "./synthetic";
-import { verdictTone, v2Verdict } from "../report-model";
+import { verdictTone } from "../report-model";
 import { DISCLAIMER_TEXT } from "./terminology";
 import {
-  formatBuildingYearLabelWithSource,
-  formatBuildingYearLine,
-  formatYearSourceLabel,
-  hasBuildingYear,
-  isOperationYearFallback,
-} from "../year";
+  buildCompareConclusion,
+  buildConclusion,
+} from "../conclusion";
+import type { Conclusion } from "../conclusion";
+import { shareUrlForBuilding, shareUrlForCompare } from "../share";
 
 const W = 1080;
 const H = 1350;
@@ -30,7 +29,6 @@ const PAPER = "#F3F1EC";
 const SURFACE = "#171916";
 const ACID = "#C2FF00";
 const RED = "#FF3300";
-const AMBER = "#FFB000";
 const MUTE = "#8D8A80";
 const SOFT = "#C9C6BD";
 const HAIR = "rgba(243,241,236,0.16)";
@@ -44,18 +42,11 @@ const UI = "'Manrope', 'Segoe UI', Arial, sans-serif";
 // Та же дата снимка данных, что в подвале терминала (из next.config env).
 const DATA_SNAPSHOT_DATE = (process.env.NEXT_PUBLIC_DATA_SNAPSHOT_DATE_DISPLAY ?? "").trim();
 
-type Tag = "CRITICAL" | "WARNING" | "VERIFIED";
 type Ctx = CanvasRenderingContext2D;
 
 const DIR_ORDER: FacadeDir[] = ["N", "E", "S", "W"];
 const DIR_ANGLE: Record<FacadeDir, number> = { N: -90, E: 0, S: 90, W: 180 };
 const DIR_LABEL: Record<FacadeDir, string> = { N: "С", E: "В", S: "Ю", W: "З" };
-
-const TAG_LABEL: Record<Tag, string> = {
-  CRITICAL: "Проблема",
-  WARNING: "Внимание",
-  VERIFIED: "В норме",
-};
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -135,35 +126,6 @@ function wrapLines(ctx: Ctx, text: string, maxWidth: number): string[] {
   }
   if (current) lines.push(current);
   return lines;
-}
-
-function tagOf(factor: DossierFactor): Tag {
-  if (factor.missing || factor.value === null || factor.level === null) return "WARNING";
-  if (factor.good) return "VERIFIED";
-  // directionText задаёт знак фактора: «чем меньше — тем лучше» или наоборот.
-  const fewerBetter = factor.directionText.includes("меньше");
-  const critical = fewerBetter ? factor.level === "high" : factor.level === "low";
-  return critical ? "CRITICAL" : "WARNING";
-}
-
-function tagTone(tag: Tag): { bg: string; fg: string; border: string } {
-  if (tag === "CRITICAL") return { bg: RED, fg: INK, border: RED };
-  if (tag === "VERIFIED") return { bg: ACID, fg: INK, border: ACID };
-  return { bg: "transparent", fg: AMBER, border: AMBER };
-}
-
-function drawTag(ctx: Ctx, x: number, y: number, tag: Tag, width = 104): void {
-  const tone = tagTone(tag);
-  ctx.fillStyle = tone.bg;
-  ctx.strokeStyle = tone.border;
-  ctx.lineWidth = 1.5;
-  roundRect(ctx, x, y, width, 24, 3);
-  if (tone.bg !== "transparent") ctx.fill();
-  ctx.stroke();
-  setFont(ctx, 700, 11, MONO);
-  ctx.fillStyle = tone.fg;
-  ctx.textAlign = "center";
-  ctx.fillText(TAG_LABEL[tag], x + width / 2, y + 16);
 }
 
 function drawGrid(ctx: Ctx): void {
@@ -479,11 +441,13 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
   const recommended = solar?.recommendedFloor ?? null;
   const solarFloors = solar?.buildingFloors ?? 0;
   const sunLine =
-    recommended === null
-      ? "СОЛНЦЕ: ЛЮБОЙ ЭТАЖ"
-      : recommended > solarFloors
-        ? "СОЛНЦЕ: ТЕНЬ НА ВСЕХ ЭТ."
-        : `СОЛНЦЕ: ЭТАЖ ≥ ${recommended}`;
+    solar?.state === "no_estimate"
+      ? "СОЛНЦЕ: НЕТ ДАННЫХ О ВЫСОТЕ"
+      : recommended === null
+        ? "СОЛНЦЕ: ЛЮБОЙ ЭТАЖ"
+        : recommended > solarFloors
+          ? "СОЛНЦЕ: ТЕНЬ НА ВСЕХ ЭТ."
+          : `СОЛНЦЕ: ЭТАЖ ≥ ${recommended}`;
 
   const tileW = 468;
   const leftX = M;
@@ -591,54 +555,113 @@ function drawMetrics(ctx: Ctx, dossier: BuildingDossier): void {
   );
 }
 
-function drawFactors(ctx: Ctx, dossier: BuildingDossier): void {
-  const rank: Record<Tag, number> = { CRITICAL: 0, WARNING: 1, VERIFIED: 2 };
-  const rows = dossier.factors
-    .map((factor) => ({ factor, tag: tagOf(factor) }))
-    .sort((a, b) => rank[a.tag] - rank[b.tag] || b.factor.weight - a.factor.weight)
-    .slice(0, 3);
+// Одиночный PNG строится из того же заключения, что экран /r/?b=<id>:
+// адрес, год с источником, балл + строка достоверности, главные минусы,
+// «Проверить лично», каноническая ссылка /r/ и атрибуция OSM.
+export type SinglePosterModel = {
+  id: number;
+  address: string;
+  meta: string;
+  yearLine: string;
+  index: number | null;
+  indexLabel: string;
+  verdict: string;
+  tone: Conclusion["tone"];
+  reliabilityLine: string;
+  percentileLine: string | null;
+  mainMinuses: string[];
+  minusesEmptyText: string;
+  checks: string[];
+  link: string;
+  attribution: string;
+  disclaimer: string;
+  fileName: string;
+  conclusion: Conclusion;
+};
 
+export function buildSinglePosterModel(
+  dossier: BuildingDossier,
+  snapshotDate: string = DATA_SNAPSHOT_DATE,
+): SinglePosterModel {
+  const conclusion = buildConclusion(dossier);
+  const floors = dossier.synthetic?.solar.buildingFloors ?? null;
+  const meta = [
+    conclusion.districtName.toUpperCase(),
+    conclusion.yearLine.toUpperCase(),
+    floors ? `${floors} ${floorsWord(floors).toUpperCase()}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    id: conclusion.id,
+    address: conclusion.address,
+    meta,
+    yearLine: conclusion.yearLine,
+    index: conclusion.showScore ? conclusion.score : null,
+    indexLabel:
+      conclusion.showScore && conclusion.score !== null
+        ? "ИНДЕКС ОКРУЖЕНИЯ 0–10"
+        : "ИНДЕКС НЕ СЧИТАЕМ: МАЛО ДАННЫХ",
+    verdict: conclusion.verdictTitle,
+    tone: conclusion.tone,
+    reliabilityLine: conclusion.showScore
+      ? `${conclusion.reliabilityLine}${
+          snapshotDate ? ` · данные на ${snapshotDate}` : ""
+        }`
+      : conclusion.reliabilityLine,
+    percentileLine:
+      conclusion.percentile === null
+        ? null
+        : `ЛУЧШЕ ${conclusion.percentile}% ДОМОВ РАЙОНА`,
+    mainMinuses: conclusion.mainMinuses.map((minus) => minus.text),
+    minusesEmptyText: conclusion.minusesEmptyText,
+    checks: conclusion.checks.map((check) => check.text),
+    link: shareUrlForBuilding(conclusion.id),
+    attribution: "© OpenStreetMap contributors · data.mos.ru",
+    disclaimer: DISCLAIMER_TEXT,
+    fileName: `dossier-${conclusion.id}.png`,
+    conclusion,
+  };
+}
+
+function drawConclusion(ctx: Ctx, model: SinglePosterModel): void {
   setFont(ctx, 700, 13, MONO);
   ctx.fillStyle = MUTE;
   ctx.textAlign = "left";
-  ctx.fillText("ТОП-3 ФАКТОРА СРЕДЫ // ЗНАЧЕНИЕ VS НОРМАТИВ", M, 1122);
+  ctx.fillText("ГЛАВНЫЕ МИНУСЫ", M, 1122);
 
-  if (rows.length === 0) {
-    setFont(ctx, 500, 14, MONO);
-    ctx.fillStyle = SOFT;
-    ctx.fillText("Недостаточно данных для факторов среды", M, 1158);
-    return;
+  setFont(ctx, 600, 14, UI);
+  ctx.fillStyle = PAPER;
+  const minusText =
+    model.mainMinuses.length > 0
+      ? model.mainMinuses
+          .slice(0, 2)
+          .map((text) => `— ${text}`)
+          .join(" · ")
+      : model.minusesEmptyText;
+  const minusLines = wrapLimited(ctx, minusText, W - 2 * M, 2);
+  let y = 1146;
+  for (const line of minusLines) {
+    ctx.fillText(line, M, y);
+    y += 20;
   }
 
-  rows.forEach((row, index) => {
-    const y = 1140 + index * 38;
-    drawTag(ctx, M, y, row.tag);
-    setFont(ctx, 700, 18, UI);
-    ctx.fillStyle = PAPER;
-    ctx.textAlign = "left";
-    ctx.fillText(truncate(ctx, row.factor.label.toUpperCase(), 300), M + 120, y + 18);
+  const checkY = Math.max(1196, y + 14);
+  setFont(ctx, 700, 13, MONO);
+  ctx.fillStyle = ACID;
+  ctx.fillText("ПРОВЕРИТЬ ЛИЧНО", M, checkY);
 
-    const detail =
-      row.factor.missing || row.factor.value === null
-        ? "НЕТ ДАННЫХ"
-        : `ЗНАЧЕНИЕ ${row.factor.value.toFixed(2)} · ВЕС ${row.factor.weight}%`;
-    setFont(ctx, 500, 13, MONO);
-    ctx.fillStyle = row.tag === "CRITICAL" ? RED : MUTE;
-    ctx.textAlign = "right";
-    ctx.fillText(truncate(ctx, detail, 360), W - M, y + 18);
-
-    ctx.strokeStyle = "rgba(243,241,236,0.08)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(M + 120, y + 28);
-    ctx.lineTo(W - M, y + 28);
-    ctx.stroke();
+  setFont(ctx, 500, 14, UI);
+  ctx.fillStyle = SOFT;
+  const checkText = model.checks[0] ?? "Посмотрите двор вечером и парковку.";
+  const checkLines = wrapLimited(ctx, checkText, W - 2 * M, 2);
+  checkLines.forEach((line, index) => {
+    ctx.fillText(line, M, checkY + 22 + index * 18);
   });
 }
 
-function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
-  const building = dossier.building;
-  const center = building.center ?? null;
+function drawHeader(ctx: Ctx, dossier: BuildingDossier, model: SinglePosterModel): void {
+  const center = dossier.building.center ?? null;
 
   ctx.fillStyle = ACID;
   ctx.fillRect(0, 0, W, 10);
@@ -667,7 +690,7 @@ function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
   ctx.stroke();
 
   // Адрес: до двух строк, крупно.
-  const address = (building.address ?? `ДОМ ${building.id}`).toUpperCase();
+  const address = model.address.toUpperCase();
   setFont(ctx, 800, 56, DISPLAY);
   let lines = wrapLines(ctx, address, 660);
   if (lines.length > 2) {
@@ -683,108 +706,120 @@ function drawHeader(ctx: Ctx, dossier: BuildingDossier): void {
   }
   const metaY = baseline - 58 + 36;
 
-  const floors = dossier.synthetic?.solar.buildingFloors ?? null;
-  const yearBase =
-    isOperationYearFallback(building.year, building.yearSource) ||
-    !hasBuildingYear(building.year)
-      ? formatBuildingYearLine(building.year, building.yearSource).toUpperCase()
-      : String(building.year);
-  const yearItem = hasBuildingYear(building.year)
-    ? `${yearBase} · ${formatYearSourceLabel(building.yearSource)}`.toUpperCase()
-    : yearBase;
-  const meta = [
-    dossier.districtName.toUpperCase(),
-    yearItem,
-    floors ? `${floors} ${floorsWord(floors).toUpperCase()}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   setFont(ctx, 500, 15, MONO);
   ctx.fillStyle = MUTE;
   ctx.textAlign = "left";
-  ctx.fillText(truncate(ctx, meta, 660), M, metaY);
+  ctx.fillText(truncate(ctx, model.meta, 660), M, metaY);
 
-  // Гигантский индекс справа: 8.5 / 10.
-  const indexText = building.index === null ? "—" : building.index.toFixed(1);
+  // Гигантский индекс справа — только если известных факторов достаточно.
   setFont(ctx, 700, 13, MONO);
   ctx.fillStyle = MUTE;
   ctx.textAlign = "right";
-  ctx.fillText("ИНДЕКС ОКРУЖЕНИЯ 0–10", W - M, 126);
+  ctx.fillText(model.indexLabel, W - M, 126);
+  if (model.index !== null) {
+    const indexText = model.index.toFixed(1);
+    setFont(ctx, 800, 124, DISPLAY);
+    const indexWidth = ctx.measureText(indexText).width;
+    const suffix = " / 10";
+    setFont(ctx, 400, 34, MONO);
+    const suffixWidth = ctx.measureText(suffix).width;
+    const startX = W - M - indexWidth - suffixWidth;
+    setFont(ctx, 800, 124, DISPLAY);
+    ctx.fillStyle = ACID;
+    ctx.textAlign = "left";
+    ctx.fillText(indexText, startX, 232);
+    setFont(ctx, 400, 34, MONO);
+    ctx.fillStyle = SOFT;
+    ctx.fillText(suffix, startX + indexWidth, 232);
+  } else {
+    setFont(ctx, 500, 15, MONO);
+    ctx.fillStyle = SOFT;
+    ctx.textAlign = "right";
+    ctx.fillText(
+      `учтено ${model.conclusion.knownCount} из ${model.conclusion.totalCount} факторов`,
+      W - M,
+      232,
+    );
+  }
 
-  setFont(ctx, 800, 124, DISPLAY);
-  const indexWidth = ctx.measureText(indexText).width;
-  const suffix = " / 10";
-  setFont(ctx, 400, 34, MONO);
-  const suffixWidth = ctx.measureText(suffix).width;
-  const startX = W - M - indexWidth - suffixWidth;
-  setFont(ctx, 800, 124, DISPLAY);
-  ctx.fillStyle = building.index === null ? MUTE : ACID;
-  ctx.textAlign = "left";
-  ctx.fillText(indexText, startX, 248);
-  setFont(ctx, 400, 34, MONO);
-  ctx.fillStyle = SOFT;
-  ctx.fillText(suffix, startX + indexWidth, 248);
-
-  const percentile = dossier.overallPercentile;
-  setFont(ctx, 700, 14, MONO);
-  ctx.fillStyle = percentile !== null && percentile >= 50 ? ACID : MUTE;
+  setFont(ctx, 700, 13, MONO);
+  ctx.fillStyle =
+    model.tone === "good"
+      ? ACID
+      : model.tone === "bad"
+        ? RED
+        : model.tone === "mid"
+          ? PAPER
+          : MUTE;
   ctx.textAlign = "right";
-  ctx.fillText(
-    percentile === null
-      ? "ПЕРЦЕНТИЛЬ НЕДОСТУПЕН"
-      : `ЛУЧШЕ ${percentile}% ДОМОВ РАЙОНА`,
-    W - M,
-    284,
-  );
+  ctx.fillText(truncate(ctx, model.verdict, 360), W - M, 264);
+
+  if (model.percentileLine) {
+    setFont(ctx, 700, 13, MONO);
+    ctx.fillStyle =
+      model.conclusion.percentile !== null &&
+      (model.conclusion.percentile ?? 0) >= 50
+        ? ACID
+        : MUTE;
+    ctx.textAlign = "right";
+    ctx.fillText(model.percentileLine, W - M, 286);
+  }
+
+  // Строка достоверности — слева, в две строки, чтобы не терять смысл.
+  setFont(ctx, 500, 11, MONO);
+  ctx.fillStyle = SOFT;
+  ctx.textAlign = "left";
+  const reliabilityLines = wrapLimited(ctx, model.reliabilityLine, 640, 2);
+  reliabilityLines.forEach((line, index) => {
+    ctx.fillText(line, M, 282 + index * 16);
+  });
 
   ctx.strokeStyle = HAIR;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(M, 314);
-  ctx.lineTo(W - M, 314);
+  ctx.moveTo(M, 318);
+  ctx.lineTo(W - M, 318);
   ctx.stroke();
 }
 
-function drawFooter(ctx: Ctx, dossier: BuildingDossier): void {
-  const id = dossier.building.id;
-
+function drawFooter(ctx: Ctx, model: SinglePosterModel): void {
   ctx.strokeStyle = HAIR;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(M, 1278);
-  ctx.lineTo(W - M, 1278);
+  ctx.moveTo(M, 1268);
+  ctx.lineTo(W - M, 1268);
   ctx.stroke();
 
   setFont(ctx, 700, 12, MONO);
   ctx.fillStyle = ACID;
   ctx.textAlign = "left";
-  ctx.fillText("Проверено по геометрии и открытым данным Москвы", M, 1304);
+  ctx.fillText(model.attribution.toUpperCase(), M, 1292);
 
-  setFont(ctx, 500, 12, MONO);
+  setFont(ctx, 500, 11, MONO);
   ctx.fillStyle = SOFT;
-  ctx.fillText(
-    `MONTECRISTO1483.GITHUB.IO/KARTA-OKRUZHENIYA/?B=${id}`,
-    M,
-    1326,
-  );
+  ctx.fillText(truncate(ctx, model.link.toUpperCase(), 640), M, 1314);
+
+  setFont(ctx, 500, 10, MONO);
+  ctx.fillStyle = MUTE;
+  ctx.fillText(truncate(ctx, model.disclaimer, 800), M, 1334);
 
   setFont(ctx, 700, 13, MONO);
   ctx.fillStyle = PAPER;
   ctx.textAlign = "right";
-  ctx.fillText(`ID ${id}`, W - M, 1304);
+  ctx.fillText(`ID ${model.id}`, W - M, 1292);
 
   setFont(ctx, 500, 11, MONO);
   ctx.fillStyle = MUTE;
-  ctx.textAlign = "right";
-  ctx.fillText("1080 × 1350 · TELEGRAM 4:5", W - M, 1326);
+  ctx.fillText("1080 × 1350 · TELEGRAM 4:5", W - M, 1314);
 }
 
 function drawPoster(ctx: Ctx, dossier: BuildingDossier, targetFloor: number | null): void {
+  const model = buildSinglePosterModel(dossier);
   ctx.fillStyle = INK;
   ctx.fillRect(0, 0, W, H);
   drawGrid(ctx);
 
-  drawHeader(ctx, dossier);
+  drawHeader(ctx, dossier, model);
 
   setFont(ctx, 700, 13, MONO);
   ctx.fillStyle = ACID;
@@ -794,7 +829,15 @@ function drawPoster(ctx: Ctx, dossier: BuildingDossier, targetFloor: number | nu
   const synthetic = dossier.synthetic;
   if (synthetic) {
     drawRadar(ctx, synthetic.facade, synthetic.bestDir);
-    drawFloors(ctx, synthetic, targetFloor);
+    if (synthetic.solar.state === "no_estimate") {
+      setFont(ctx, 700, 13, MONO);
+      ctx.fillStyle = MUTE;
+      ctx.textAlign = "center";
+      ctx.fillText("НЕТ ДАННЫХ О ВЫСОТЕ СОСЕДНИХ КОРПУСОВ", 790, 520);
+      ctx.fillText("СЦЕНАРНУЮ ОЦЕНКУ НЕ СТРОИМ", 790, 546);
+    } else {
+      drawFloors(ctx, synthetic, targetFloor);
+    }
   } else {
     ctx.strokeStyle = HAIR;
     ctx.lineWidth = 1;
@@ -808,8 +851,8 @@ function drawPoster(ctx: Ctx, dossier: BuildingDossier, targetFloor: number | nu
   }
 
   drawMetrics(ctx, dossier);
-  drawFactors(ctx, dossier);
-  drawFooter(ctx, dossier);
+  drawConclusion(ctx, model);
+  drawFooter(ctx, model);
 }
 
 /**
@@ -871,6 +914,9 @@ export type ComparePosterDifference = {
   label: string;
   a: string;
   b: string;
+  /** Человеческие формулировки — те же, что на экране /r/?cmp= */
+  aText: string;
+  bText: string;
   favor: "A" | "B" | "tie";
 };
 
@@ -880,23 +926,28 @@ export type ComparePosterColumn = {
   address: string;
   district: string;
   meta: string;
+  yearLine: string;
   index: number | null;
   verdict: string;
+  reliabilityLine: string;
+  mainMinuses: string[];
+  checks: string[];
   factors: ComparePosterFactor[];
 };
 
 export type ComparePosterModel = {
   title: string;
   columns: [ComparePosterColumn, ComparePosterColumn];
-  winner: "A" | "B" | "tie";
-  winnerLabel: string;
-  deltaText: string;
+  coverageNote: string | null;
   headline: string;
   text: string;
   differences: ComparePosterDifference[];
   snapshot: string;
   disclaimer: string;
+  link: string;
+  attribution: string;
   fileName: string;
+  conclusion: ReturnType<typeof buildCompareConclusion>;
 };
 
 /** Имя файла сравнительного постера: karta-sravnenie-<idA>-<idB>.png. */
@@ -914,6 +965,7 @@ export function buildComparePosterModel(
   comparison: Comparison,
   snapshotDate: string = DATA_SNAPSHOT_DATE,
 ): ComparePosterModel {
+  const conclusion = buildCompareConclusion(a, b, comparison);
   const ordered = [...comparison.factors].sort(
     (x, y) => y.impact - x.impact || y.weight - x.weight,
   );
@@ -930,48 +982,56 @@ export function buildComparePosterModel(
         favor: factor.favor,
       }));
 
-  const makeColumn = (slot: "A" | "B", dossier: BuildingDossier): ComparePosterColumn => {
-    const building = dossier.building;
-    return {
-      slot,
-      id: building.id,
-      address: building.address ?? `Дом ${building.id}`,
-      district: dossier.districtName,
-      meta: `${dossier.districtName} · ${formatBuildingYearLabelWithSource(
-        building.year,
-        building.yearSource,
-      )}`,
-      index: building.index,
-      verdict: v2Verdict(building.index),
-      factors: factorsFor(slot),
-    };
-  };
+  const makeColumn = (
+    slot: "A" | "B",
+    single: Conclusion,
+  ): ComparePosterColumn => ({
+    slot,
+    id: single.id,
+    address: single.address,
+    district: single.districtName,
+    meta: `${single.districtName} · ${single.yearLine}`,
+    yearLine: single.yearLine,
+    index: single.showScore ? single.score : null,
+    verdict:
+      single.showScore && single.score !== null
+        ? single.verdictTitle
+        : "Индекс не считаем: мало данных",
+    reliabilityLine: single.reliabilityLine,
+    mainMinuses: single.mainMinuses.map((minus) => minus.text),
+    checks: single.checks.map((check) => check.text),
+    factors: factorsFor(slot),
+  });
 
   const differences: ComparePosterDifference[] = ordered
     .filter((factor) => factor.a !== null || factor.b !== null)
     .slice(0, 3)
-    .map((factor) => ({
-      key: factor.key,
-      label: factor.label,
-      a: compareFactorValue(factor.a),
-      b: compareFactorValue(factor.b),
-      favor: factor.favor,
-    }));
+    .map((factor) => {
+      const row = conclusion.factors.find((item) => item.key === factor.key);
+      return {
+        key: factor.key,
+        label: factor.label,
+        a: compareFactorValue(factor.a),
+        b: compareFactorValue(factor.b),
+        aText: row?.aText ?? "нет данных",
+        bText: row?.bText ?? "нет данных",
+        favor: factor.favor,
+      };
+    });
 
-  const winner = comparison.winner;
   return {
     title: "Сравнение домов",
-    columns: [makeColumn("A", a), makeColumn("B", b)],
-    winner,
-    winnerLabel: winner === "tie" ? "ПАРИТЕТ" : `ПОБЕДИТЕЛЬ · ДОМ ${winner}`,
-    deltaText:
-      comparison.scoreDelta === null ? "—" : Math.abs(comparison.scoreDelta).toFixed(1),
+    columns: [makeColumn("A", conclusion.a), makeColumn("B", conclusion.b)],
+    coverageNote: comparison.coverageNote,
     headline: comparison.headline,
     text: comparison.text,
     differences,
     snapshot: snapshotDate,
     disclaimer: DISCLAIMER_TEXT,
+    link: shareUrlForCompare(conclusion.a.id, conclusion.b.id),
+    attribution: "© OpenStreetMap contributors · data.mos.ru",
     fileName: comparePosterFileName(a.building.id, b.building.id),
+    conclusion,
   };
 }
 
@@ -1025,25 +1085,14 @@ function drawCompareHeader(ctx: Ctx, model: ComparePosterModel): void {
   );
 
   setFont(ctx, 700, 12, MONO);
-  const badgeW = Math.max(120, ctx.measureText(model.winnerLabel).width + 28);
-  const badgeX = W - M - badgeW;
-  ctx.fillStyle = model.winner === "tie" ? PAPER : ACID;
-  roundRect(ctx, badgeX, 112, badgeW, 28, 3);
-  ctx.fill();
-  setFont(ctx, 700, 12, MONO);
-  ctx.fillStyle = INK;
-  ctx.textAlign = "center";
-  ctx.fillText(model.winnerLabel, badgeX + badgeW / 2, 130);
-
-  setFont(ctx, 700, 11, MONO);
-  ctx.fillStyle = MUTE;
+  ctx.fillStyle = PAPER;
   ctx.textAlign = "right";
-  ctx.fillText("ПЕРЕВЕС, БАЛЛА", W - M, 168);
-
-  setFont(ctx, 800, 42, DISPLAY);
-  ctx.fillStyle = ACID;
-  ctx.textAlign = "right";
-  ctx.fillText(model.deltaText, W - M, 218);
+  ctx.fillText("ОТЛИЧИЯ ПО ФАКТОРАМ", W - M, 130);
+  if (model.coverageNote) {
+    setFont(ctx, 500, 11, MONO);
+    ctx.fillStyle = MUTE;
+    ctx.fillText(truncate(ctx, model.coverageNote, 420), W - M, 168);
+  }
 
   ctx.strokeStyle = HAIR;
   ctx.lineWidth = 1;
@@ -1060,13 +1109,11 @@ function drawCompareColumn(
   y: number,
   w: number,
   h: number,
-  isWinner: boolean,
-  isTie: boolean,
 ): void {
   const padX = 24;
   const innerX = x + padX;
   const innerW = w - padX * 2;
-  const accent = isTie ? SOFT : isWinner ? ACID : "#3A3B36";
+  const accent = "#3A3B36";
 
   ctx.fillStyle = SURFACE;
   ctx.strokeStyle = HAIR;
@@ -1081,16 +1128,6 @@ function drawCompareColumn(
   ctx.fillStyle = MUTE;
   ctx.textAlign = "left";
   ctx.fillText(`ДОМ ${column.slot} · ID ${column.id}`, innerX, y + 32);
-
-  if (isWinner) {
-    ctx.fillStyle = ACID;
-    roundRect(ctx, innerX + innerW - 68, y + 18, 68, 20, 3);
-    ctx.fill();
-    setFont(ctx, 700, 10, MONO);
-    ctx.fillStyle = INK;
-    ctx.textAlign = "center";
-    ctx.fillText("ЛУЧШЕ", innerX + innerW - 34, y + 32);
-  }
 
   // Адрес: до двух строк, при нехватке места уменьшаем кегль, а не режем смысл.
   const address = column.address.toUpperCase();
@@ -1145,40 +1182,59 @@ function drawCompareColumn(
   ctx.textAlign = "left";
   ctx.fillText(truncate(ctx, column.verdict, innerW), innerX, y + 278);
 
+  setFont(ctx, 500, 11, MONO);
+  ctx.fillStyle = SOFT;
+  ctx.textAlign = "left";
+  const reliabilityLines = wrapLimited(
+    ctx,
+    column.reliabilityLine,
+    innerW,
+    2,
+  );
+  reliabilityLines.forEach((line, index) => {
+    ctx.fillText(line, innerX, y + 298 + index * 16);
+  });
+
   ctx.strokeStyle = HAIR;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(innerX, y + 300);
-  ctx.lineTo(innerX + innerW, y + 300);
+  ctx.moveTo(innerX, y + 332);
+  ctx.lineTo(innerX + innerW, y + 332);
   ctx.stroke();
 
   setFont(ctx, 700, 11, MONO);
   ctx.fillStyle = MUTE;
   ctx.textAlign = "left";
-  ctx.fillText("КЛЮЧЕВЫЕ ФАКТОРЫ", innerX, y + 326);
+  ctx.fillText("ГЛАВНЫЕ МИНУСЫ", innerX, y + 354);
 
-  if (column.factors.length === 0) {
-    setFont(ctx, 500, 13, MONO);
-    ctx.fillStyle = SOFT;
-    ctx.fillText("НЕТ ДАННЫХ", innerX, y + 362);
-    return;
-  }
+  setFont(ctx, 600, 13, UI);
+  ctx.fillStyle = PAPER;
+  const minusText =
+    column.mainMinuses.length > 0
+      ? column.mainMinuses
+          .slice(0, 2)
+          .map((text) => `— ${text}`)
+          .join(" · ")
+      : "Существенных минусов по этим данным не нашли";
+  const minusLines = wrapLimited(ctx, minusText, innerW, 2);
+  minusLines.forEach((line, index) => {
+    ctx.fillText(line, innerX, y + 376 + index * 18);
+  });
 
-  column.factors.forEach((factor, index) => {
-    const rowY = y + 362 + index * 44;
-    setFont(ctx, 600, 14, UI);
-    ctx.fillStyle = PAPER;
-    ctx.textAlign = "left";
-    ctx.fillText(
-      truncate(ctx, factor.label.toUpperCase(), innerW - 84),
-      innerX,
-      rowY,
-    );
-    setFont(ctx, 700, 14, MONO);
-    ctx.fillStyle =
-      factor.favor === column.slot ? ACID : factor.favor === "tie" ? SOFT : AMBER;
-    ctx.textAlign = "right";
-    ctx.fillText(factor.value, innerX + innerW, rowY);
+  setFont(ctx, 700, 11, MONO);
+  ctx.fillStyle = ACID;
+  ctx.fillText("ПРОВЕРИТЬ ЛИЧНО", innerX, y + 426);
+
+  setFont(ctx, 500, 13, UI);
+  ctx.fillStyle = SOFT;
+  const checkLines = wrapLimited(
+    ctx,
+    column.checks[0] ?? "Посмотрите двор вечером и парковку.",
+    innerW,
+    2,
+  );
+  checkLines.forEach((line, index) => {
+    ctx.fillText(line, innerX, y + 448 + index * 18);
   });
 }
 
@@ -1202,7 +1258,7 @@ function drawCompareVerdict(ctx: Ctx, model: ComparePosterModel): void {
   setFont(ctx, 700, 13, MONO);
   ctx.fillStyle = ACID;
   ctx.textAlign = "left";
-  ctx.fillText("ВЕРДИКТ // КАКОЙ ДОМ ЛУЧШЕ", innerX, y + 34);
+  ctx.fillText("ЧЕМ ДОМА ОТЛИЧАЮТСЯ", innerX, y + 34);
 
   let cy = y + 78;
   setFont(ctx, 800, 26, DISPLAY);
@@ -1262,32 +1318,37 @@ function drawCompareFooter(ctx: Ctx, model: ComparePosterModel): void {
   ctx.strokeStyle = HAIR;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(M, 1278);
-  ctx.lineTo(W - M, 1278);
+  ctx.moveTo(M, 1266);
+  ctx.lineTo(W - M, 1266);
   ctx.stroke();
 
   setFont(ctx, 700, 12, MONO);
   ctx.fillStyle = ACID;
   ctx.textAlign = "left";
+  ctx.fillText(model.attribution.toUpperCase(), M, 1290);
+
+  setFont(ctx, 500, 11, MONO);
+  ctx.fillStyle = SOFT;
   ctx.fillText(
     model.snapshot ? `СНИМОК ДАННЫХ: ${model.snapshot}` : "СНИМОК ДАННЫХ: —",
     M,
-    1302,
+    1312,
   );
 
   setFont(ctx, 500, 10, MONO);
-  ctx.fillStyle = SOFT;
-  ctx.fillText(truncate(ctx, model.disclaimer, 600), M, 1324);
+  ctx.fillStyle = MUTE;
+  ctx.fillText(truncate(ctx, model.disclaimer, 780), M, 1332);
 
   setFont(ctx, 700, 12, MONO);
   ctx.fillStyle = PAPER;
   ctx.textAlign = "right";
-  ctx.fillText(`ID ${colA.id} × ${colB.id}`, W - M, 1302);
+  ctx.fillText(`ID ${colA.id} × ${colB.id}`, W - M, 1290);
 
   setFont(ctx, 500, 10, MONO);
   ctx.fillStyle = MUTE;
-  ctx.textAlign = "right";
-  ctx.fillText(`?CMP=${colA.id},${colB.id}`, W - M, 1324);
+  ctx.fillText(truncate(ctx, model.link.toUpperCase(), 520), W - M, 1312);
+
+  ctx.fillText("1080 × 1350 · TELEGRAM 4:5", W - M, 1332);
 }
 
 function drawComparePoster(ctx: Ctx, model: ComparePosterModel): void {
@@ -1300,26 +1361,8 @@ function drawComparePoster(ctx: Ctx, model: ComparePosterModel): void {
   const colY = 270;
   const colH = 520;
   const colW = 468;
-  drawCompareColumn(
-    ctx,
-    model.columns[0],
-    M,
-    colY,
-    colW,
-    colH,
-    model.winner === "A",
-    model.winner === "tie",
-  );
-  drawCompareColumn(
-    ctx,
-    model.columns[1],
-    M + colW + 16,
-    colY,
-    colW,
-    colH,
-    model.winner === "B",
-    model.winner === "tie",
-  );
+  drawCompareColumn(ctx, model.columns[0], M, colY, colW, colH);
+  drawCompareColumn(ctx, model.columns[1], M + colW + 16, colY, colW, colH);
 
   drawCompareVerdict(ctx, model);
   drawCompareFooter(ctx, model);

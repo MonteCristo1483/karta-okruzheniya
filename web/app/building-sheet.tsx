@@ -143,7 +143,9 @@ export default function BuildingSheet({
   }, [building?.id]);
 
   const model = building ? buildReportModel(building) : null;
-  const score = model?.score ?? null;
+  const reliability = model?.reliability ?? null;
+  const score =
+    reliability?.showScore && reliability.score !== null ? reliability.score : null;
   const compactInfo = model?.compactInfo ?? null;
   const verdict = model?.verdict ?? null;
   const redFlags = model?.redFlags ?? [];
