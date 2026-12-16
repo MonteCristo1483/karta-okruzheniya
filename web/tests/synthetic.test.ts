@@ -16,6 +16,7 @@ import {
   parkingVerdict,
   radarLabel,
   radarSide,
+  SOLAR_NO_ESTIMATE_TEXT,
   summarizeFacade,
 } from "../app/check/synthetic";
 import type { SyntheticBuilding, SyntheticInput, SyntheticZone } from "../app/check/synthetic";
@@ -363,6 +364,37 @@ test("Парковка без высот корпусов: no_estimate и «не
     assert.match(text, /нет данных о высоте/i);
     assert.doesNotMatch(text, /\b10\s+из\s+10\b/);
   }
+});
+
+test("Солнце и этажи: доля известных высот < 0.5 — no_estimate и честный текст", () => {
+  // Сами дома вокруг: 3 жилых корпуса, известна высота только у одного → 1/3 < 0.5.
+  const target = squareBuilding(1, 0, 0, null, 10);
+  const knownNeighbor = squareBuilding(2, 120, 0, 30, 100);
+  const unknownNeighbor = squareBuilding(3, -120, 0, null, 100);
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      heightM: null,
+      buildings: [target, knownNeighbor, unknownNeighbor],
+    }),
+  );
+  assert.equal(result.solar.state, "no_estimate");
+  assert.equal(
+    SOLAR_NO_ESTIMATE_TEXT,
+    "Нет данных о высоте соседних корпусов — сценарную оценку не строим",
+  );
+
+  // Достаточно известных высот (все 2 корпуса) — сценарий строится как раньше.
+  const knownTarget = squareBuilding(1, 0, 0, 30, 10);
+  const neighbor = squareBuilding(2, 120, 0, 30, 100);
+  const estimated = computeSynthetic(
+    baseInput({
+      rings: knownTarget.geometry.coordinates as unknown as [number, number][][],
+      buildings: [knownTarget, neighbor],
+    }),
+  );
+  assert.equal(estimated.solar.state, "estimate");
+  assert.ok(estimated.solar.recommendedFloor !== null || estimated.solar.shadowM >= 0);
 });
 
 test("Парковка при нереалистичной незастроенной площади: no_estimate, без числового балла", () => {

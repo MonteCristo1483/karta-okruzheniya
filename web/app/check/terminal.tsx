@@ -20,9 +20,13 @@ import BuildingReport from "../building-report";
 import { mapHrefForBuilding, methodologyHref } from "../cross-links";
 import {
   PENALTY_LABELS,
+  TOTAL_FACTORS,
   VERDICT_HIGH,
   VERDICT_MID,
+  buildReliability,
   buildReportModel,
+  formatLowDataLine,
+  formatReliabilityLine,
   silhouetteOf,
   v2Verdict,
 } from "../report-model";
@@ -88,6 +92,7 @@ import {
   parkingPressureWord,
   parkingStateReason,
   parkingVerdict,
+  SOLAR_NO_ESTIMATE_TEXT,
   summarizeFacade,
 } from "./synthetic";
 import type {
@@ -475,6 +480,7 @@ function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
   const info = model.compactInfo;
   const reasons = info?.reasons ?? [];
   const breakdown = dossier.building.breakdown;
+  const knownCount = model.reliability.knownCount;
   return (
     <div className="mt-4 max-w-[560px]">
       <details
@@ -485,7 +491,7 @@ function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
         <summary className="cursor-pointer px-3 py-2.5 text-[12px] font-semibold leading-snug" style={{ fontFamily: MONO, color: INK }}>
           Почему такой балл{" "}
           <span className="text-[11px] font-normal" style={{ color: MUTE }}>
-            · {reasons.length || 7} факторов
+            · учтено {knownCount} из {TOTAL_FACTORS}
           </span>
         </summary>
         <div className="border-t px-3 pb-3 pt-2.5" style={{ borderColor: HAIR }}>
@@ -519,6 +525,31 @@ function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
             <p className="mt-2 text-[12px] leading-snug" style={{ color: MUTE }}>
               Нет разбивки по факторам: для дома не загружены значения.
             </p>
+          )}
+          {model.reliability.missingFactors.length > 0 && (
+            <div
+              data-testid="passport-unknown"
+              className="mt-3 border-t pt-2.5"
+              style={{ borderColor: HAIR }}
+            >
+              <div
+                className="text-[11px] font-semibold"
+                style={{ fontFamily: MONO, color: INK }}
+              >
+                Что мы не знаем об этом доме
+              </div>
+              <ul className="mt-1.5 space-y-1">
+                {model.reliability.missingFactors.map((item) => (
+                  <li
+                    key={item.key}
+                    className="text-[12px] leading-snug"
+                    style={{ color: SOFT_INK }}
+                  >
+                    {item.label} — {item.reason} · фактор не участвует
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <details
             data-testid="why-calculation"
@@ -564,46 +595,73 @@ function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
 function FactorTable({ dossier }: { dossier: BuildingDossier }) {
   return (
     <div>
-      {dossier.factors.map((factor, i) => (
-        <div
-          key={factor.key}
-          className="grid grid-cols-[20px_minmax(0,1fr)_minmax(0,0.6fr)_64px] items-center gap-2 border-b py-2.5 md:grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_120px_72px]"
-          style={{ borderColor: HAIR }}
-        >
-          <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
-            {String(i + 1).padStart(2, "0")}
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold md:text-[14px]">{factor.label}</div>
-            <div
-              className="hidden text-[11px] tracking-[0.04em] md:block"
-              style={{ fontFamily: MONO, color: MUTE }}
-            >
-              {factor.missing ?? factor.directionText}
-            </div>
-          </div>
-          <div className="hidden md:block">
-            <div className="h-1 w-full" style={{ background: "rgba(17,18,16,0.1)" }}>
-              <div
-                className="h-full"
-                style={{
-                  width: `${Math.round((factor.value ?? 0) * 100)}%`,
-                  background: factorTone(factor),
-                }}
-              />
-            </div>
-          </div>
-          <span className="text-right text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
-            {factor.weight}%
-          </span>
-          <span
-            className="text-right text-[13px] font-semibold md:text-[14px]"
-            style={{ fontFamily: MONO, color: factorTone(factor) }}
+      {dossier.factors.map((factor, i) => {
+        const noData = factor.missing !== null || factor.value === null;
+        const badge =
+          factor.missing && /классифиц|неизвест/i.test(factor.missing)
+            ? "не классифицировано"
+            : "нет данных — не учтено";
+        return (
+          <div
+            key={factor.key}
+            className="grid grid-cols-[20px_minmax(0,1fr)_minmax(0,0.6fr)_64px] items-center gap-2 border-b py-2.5 md:grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_120px_72px]"
+            style={{ borderColor: HAIR }}
           >
-            {fmtFactor(factor.value)}
-          </span>
-        </div>
-      ))}
+            <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
+              {String(i + 1).padStart(2, "0")}
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-semibold md:text-[14px]">{factor.label}</div>
+              <div
+                className="text-[11px] leading-snug tracking-[0.04em]"
+                style={{ fontFamily: MONO, color: MUTE }}
+              >
+                {factor.missing ? `${factor.missing} · фактор не участвует` : factor.directionText}
+              </div>
+            </div>
+            <div className="hidden md:block">
+              {noData ? (
+                <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
+                  —
+                </span>
+              ) : (
+                <div className="h-1 w-full" style={{ background: "rgba(17,18,16,0.1)" }}>
+                  <div
+                    className="h-full"
+                    style={{
+                      width: `${Math.round((factor.value ?? 0) * 100)}%`,
+                      background: factorTone(factor),
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            <span className="text-right text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
+              {factor.weight}%
+            </span>
+            {noData ? (
+              <span
+                className="justify-self-end border px-1 py-0.5 text-right text-[11px] font-semibold leading-tight"
+                style={{
+                  borderColor: HAIR,
+                  background: "#E6E3DA",
+                  color: INK,
+                  fontFamily: MONO,
+                }}
+              >
+                {badge}
+              </span>
+            ) : (
+              <span
+                className="text-right text-[13px] font-semibold md:text-[14px]"
+                style={{ fontFamily: MONO, color: factorTone(factor) }}
+              >
+                {fmtFactor(factor.value)}
+              </span>
+            )}
+          </div>
+        );
+      })}
       <div
         className="pt-3 text-[11px] leading-relaxed tracking-[0.04em]"
         style={{ fontFamily: MONO, color: MUTE }}
@@ -940,6 +998,15 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
 
 function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const solar = synthetic.solar;
+  if (solar.state === "no_estimate") {
+    return (
+      <SyntheticCard index="02" title="Солнце и этажи — сценарий" note="НЕТ ДАННЫХ О ВЫСОТЕ">
+        <p data-testid="solar-no-estimate" className="text-[12px] leading-snug" style={{ color: SOFT_INK }}>
+          {SOLAR_NO_ESTIMATE_TEXT}
+        </p>
+      </SyntheticCard>
+    );
+  }
   const blockingDir = solar.blockingSector;
   const blockingLabel = blockingDir
     ? synthetic.facade.find((sector) => sector.dir === blockingDir)?.label ?? null
@@ -1160,7 +1227,8 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
         })}
       </div>
       <div className="mt-2 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-        Ближайший объект подсвечен красным, если ближе 100 м
+        Ближайший объект подсвечен красным, если ближе 100 м. Прочерк — «не найдено
+        в данных», а не «объекта нет».
       </div>
     </SyntheticCard>
   );
@@ -1297,7 +1365,8 @@ function HeroPassport({
 }) {
   const building = dossier.building;
   const silhouette = silhouetteOf(building);
-  const chip = scoreChipStyle(building.index);
+  const reliability = buildReliability(building);
+  const chip = scoreChipStyle(reliability.score);
   const synthetic = dossier.synthetic;
   const solar = synthetic?.solar ?? null;
   const percentile = dossier.overallPercentile;
@@ -1335,17 +1404,25 @@ function HeroPassport({
       <GraphicCard
         index="2"
         title="На каких этажах бывает солнце — сценарий"
-        note="ДОПУЩЕНИЕ · СОЛНЦЕ 19°"
+        note={synthetic.solar.state === "no_estimate" ? "НЕТ ДАННЫХ О ВЫСОТЕ" : "ДОПУЩЕНИЕ · СОЛНЦЕ 19°"}
       >
-        <div className="mb-2">
-          <FloorStepper
-            floors={stepperFloors}
-            value={effectiveTargetFloor}
-            onChange={onFloorChange}
-            compact
-          />
-        </div>
-        <SolarCrossSectionSVG synthetic={synthetic} targetFloor={effectiveTargetFloor} />
+        {synthetic.solar.state === "no_estimate" ? (
+          <p data-testid="solar-no-estimate" className="text-[12px] leading-snug" style={{ color: SOFT_INK }}>
+            {SOLAR_NO_ESTIMATE_TEXT}
+          </p>
+        ) : (
+          <>
+            <div className="mb-2">
+              <FloorStepper
+                floors={stepperFloors}
+                value={effectiveTargetFloor}
+                onChange={onFloorChange}
+                compact
+              />
+            </div>
+            <SolarCrossSectionSVG synthetic={synthetic} targetFloor={effectiveTargetFloor} />
+          </>
+        )}
       </GraphicCard>
       <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="СХЕМА ПО КОНТУРАМ · СЕВЕР СВЕРХУ">
         <SitePlanSVG site={synthetic.site} />
@@ -1405,28 +1482,53 @@ function HeroPassport({
             <div className="mt-5 flex flex-wrap items-end gap-x-6 gap-y-4">
               <div className="min-w-0">
                 <Kicker upper={false}>{ENVIRONMENT_INDEX_TERM}</Kicker>
-                <div className="mt-1 flex items-end gap-2">
-                  <span
-                    className="inline-block px-3 pb-1 text-[52px] font-semibold leading-[0.8] md:text-[64px]"
-                    style={{ background: chip.background, color: chip.color, fontFamily: DISPLAY }}
-                  >
-                    {fmtIndex(building.index)}
-                  </span>
-                  <span className="pb-1.5 text-[15px] font-semibold" style={{ fontFamily: MONO }}>
-                    из 10
-                  </span>
-                </div>
-                <p className="mt-2 text-[13px] leading-snug md:text-[14px]">
-                  {percentile === null ? (
-                    "Район сравнить не с чем"
-                  ) : (
+                <div className="mt-1 flex flex-wrap items-end gap-2" data-testid="passport-score">
+                  {reliability.showScore && reliability.score !== null ? (
                     <>
-                      Лучше <b>{percentile}%</b> домов района
+                      <span
+                        className="inline-block px-3 pb-1 text-[52px] font-semibold leading-[0.8] md:text-[64px]"
+                        style={{ background: chip.background, color: chip.color, fontFamily: DISPLAY }}
+                      >
+                        {fmtIndex(reliability.score)}
+                      </span>
+                      <span className="pb-1.5 text-[15px] font-semibold" style={{ fontFamily: MONO }}>
+                        из 10
+                      </span>
                     </>
+                  ) : (
+                    <span
+                      className="inline-block border px-3 py-2 text-[18px] font-semibold leading-tight md:text-[22px]"
+                      style={{ borderColor: INK, background: "#D8D5CC", color: INK, fontFamily: DISPLAY }}
+                    >
+                      Индекс не считаем: мало данных
+                    </span>
                   )}
+                </div>
+                <p
+                  data-testid="score-reliability"
+                  className="mt-2 max-w-[62ch] text-[11px] leading-relaxed"
+                  style={{ color: SOFT_INK, fontFamily: MONO }}
+                >
+                  {reliability.showScore && reliability.score !== null
+                    ? formatReliabilityLine(reliability.score, reliability.knownCount)
+                    : formatLowDataLine(reliability.knownCount)}
                 </p>
+                {reliability.showScore && (
+                  <p className="mt-2 text-[13px] leading-snug md:text-[14px]">
+                    {percentile === null ? (
+                      "Район сравнить не с чем"
+                    ) : (
+                      <>
+                        Лучше <b>{percentile}%</b> домов района
+                      </>
+                    )}
+                  </p>
+                )}
                 <div className="mt-1 text-[11px] leading-relaxed" style={{ color: MUTE, fontFamily: MONO }}>
-                  {v2Verdict(building.index)} · район «{dossier.districtName}», {dossier.districtHomes} домов
+                  {reliability.showScore && reliability.score !== null
+                    ? v2Verdict(reliability.score)
+                    : "Показываем только то, что знаем: минусы и факты ниже"}{" "}
+                  · район «{dossier.districtName}», {dossier.districtHomes} домов
                 </div>
               </div>
               <div className="mx-auto w-full max-w-[200px] sm:max-w-[220px] md:ml-auto md:mr-0">
@@ -1504,7 +1606,10 @@ function HeroPassport({
                     void sharePassport({
                       url: shareUrlForBuilding(building.id),
                       title: `${building.address ?? `Дом ${building.id}`} — Карта окружения`,
-                      text: `Индекс окружения ${fmtIndex(building.index)}/10`,
+                      text:
+                        reliability.showScore && reliability.score !== null
+                          ? `Индекс окружения ${fmtIndex(reliability.score)}/10`
+                          : "Индекс не считаем: мало данных",
                     })
                   }
                   className="border px-4 py-3 text-[11px] font-semibold tracking-[0.04em]"
@@ -1580,6 +1685,7 @@ function dirList(sectors: FacadeSector[], fallback: string): string {
 function lightConclusion(synthetic: SyntheticIndices | null): string {
   if (!synthetic) return "Пока не хватает данных о соседних домах, чтобы посчитать свет.";
   const solar = synthetic.solar;
+  if (solar.state === "no_estimate") return SOLAR_NO_ESTIMATE_TEXT;
   const blockingSector = solar.blockingSector
     ? synthetic.facade.find((sector) => sector.dir === solar.blockingSector) ?? null
     : null;
@@ -1849,7 +1955,9 @@ function VsSlot({
   onActivate: () => void;
   onTakeSingle: (() => void) | null;
 }) {
-  const chip = dossier ? scoreChipStyle(dossier.building.index) : null;
+  const reliability = dossier ? buildReliability(dossier.building) : null;
+  const chip =
+    reliability && reliability.showScore ? scoreChipStyle(reliability.score) : null;
   return (
     <button
       type="button"
@@ -1881,17 +1989,23 @@ function VsSlot({
               dossier.building.yearSource,
             )}
           </div>
-          <div className="mt-3 flex items-center gap-2">
-            <span
-              className="px-1.5 pb-0.5 text-[22px] font-semibold leading-none"
-              style={{ ...chip, fontFamily: DISPLAY }}
-            >
-              {fmtIndex(dossier.building.index)}
-            </span>
-            <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-              лучше {dossier.overallPercentile === null ? "—" : `${dossier.overallPercentile}%`} домов района
-            </span>
-          </div>
+          {reliability && reliability.showScore && reliability.score !== null ? (
+            <div className="mt-3 flex items-center gap-2">
+              <span
+                className="px-1.5 pb-0.5 text-[22px] font-semibold leading-none"
+                style={{ ...chip, fontFamily: DISPLAY }}
+              >
+                {fmtIndex(reliability.score)}
+              </span>
+              <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+                лучше {dossier.overallPercentile === null ? "—" : `${dossier.overallPercentile}%`} домов района
+              </span>
+            </div>
+          ) : (
+            <div className="mt-3 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+              Индекс не считаем: мало данных
+            </div>
+          )}
         </div>
       ) : (
         <div className="mt-3">
@@ -1953,9 +2067,14 @@ function quietDistance(dossier: BuildingDossier): number | null {
 }
 
 function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
+  const reliabilityA = buildReliability(a.building);
+  const reliabilityB = buildReliability(b.building);
+  const solarUnavailable = (d: BuildingDossier) =>
+    d.synthetic?.solar.state === "no_estimate";
   const floorNum = (d: BuildingDossier) =>
-    d.synthetic ? d.synthetic.solar.recommendedFloor ?? 0 : null;
+    solarUnavailable(d) ? null : d.synthetic ? d.synthetic.solar.recommendedFloor ?? 0 : null;
   const floorMain = (d: BuildingDossier) => {
+    if (solarUnavailable(d)) return "нет данных";
     const value = floorNum(d);
     if (value === null) return "—";
     if (value === 0) return "любой";
@@ -1963,6 +2082,7 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     return floors > 0 && value > floors ? "тень" : `с ${value}-го`;
   };
   const floorSub = (d: BuildingDossier) => {
+    if (solarUnavailable(d)) return "высота соседей неизвестна";
     const value = floorNum(d);
     if (value === null) return null;
     if (value === 0) return "этаж";
@@ -2013,12 +2133,22 @@ function driveVsRows(a: BuildingDossier, b: BuildingDossier): VsRow[] {
     {
       key: "index",
       label: "Итоговый индекс",
-      aNum: a.building.index,
-      bNum: b.building.index,
-      aMain: fmtIndex(a.building.index),
-      bMain: fmtIndex(b.building.index),
-      aSub: null,
-      bSub: null,
+      aNum: reliabilityA.score,
+      bNum: reliabilityB.score,
+      aMain:
+        reliabilityA.showScore && reliabilityA.score !== null
+          ? fmtIndex(reliabilityA.score)
+          : "мало данных",
+      bMain:
+        reliabilityB.showScore && reliabilityB.score !== null
+          ? fmtIndex(reliabilityB.score)
+          : "мало данных",
+      aSub: reliabilityA.showScore
+        ? null
+        : `учтено ${reliabilityA.knownCount} из ${TOTAL_FACTORS}`,
+      bSub: reliabilityB.showScore
+        ? null
+        : `учтено ${reliabilityB.knownCount} из ${TOTAL_FACTORS}`,
       better: "high",
     },
     {
@@ -2108,127 +2238,76 @@ function vsFavor(row: VsRow): Slot | null {
   return diff < 0 ? "A" : "B";
 }
 
-const HIGHLIGHT = "linear-gradient(transparent 62%, rgba(194,255,0,0.85) 62%)";
-
-type WinArg = { key: string; label: string; text: string };
-
-function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
+function DifferencesCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
   const comparison = useMemo(() => compareDossiers(a, b), [a, b]);
-  const winnerDossier = comparison.winner === "A" ? a : comparison.winner === "B" ? b : null;
-  const args = useMemo<WinArg[]>(() => {
-    const list: WinArg[] = [];
-    const winner = comparison.winner;
-    if (winner !== "tie" && comparison.scoreDelta !== null) {
-      const lead = winner === "A" ? fmtIndex(a.building.index) : fmtIndex(b.building.index);
-      const trail = winner === "A" ? fmtIndex(b.building.index) : fmtIndex(a.building.index);
-      list.push({
-        key: "index",
-        label: ENVIRONMENT_INDEX_TERM,
-        text: `${lead} из 10 против ${trail} — разрыв ${Math.abs(comparison.scoreDelta).toFixed(1)}`,
-      });
-    }
-    if (winner !== "tie") {
-      const pool = comparison.factors
-        .filter((factor) => factor.favor === winner)
-        .sort((x, y) => y.impact - x.impact);
-      for (const factor of pool) {
-        if (list.length >= 3) break;
-        list.push({
-          key: factor.key,
-          label: factor.label,
-          text: `${winner} ${fmtFactor(winner === "A" ? factor.a : factor.b)} против ${
-            winner === "A" ? "B" : "A"
-          } ${fmtFactor(winner === "A" ? factor.b : factor.a)}`,
-        });
-      }
-      if (list.length < 3) {
-        for (const row of driveVsRows(a, b)) {
-          if (list.length >= 3) break;
-          if (row.key === "index" || vsFavor(row) !== winner) continue;
-          list.push({
-            key: row.key,
-            label: row.label,
-            text: `${winner} ${winner === "A" ? row.aMain : row.bMain} против ${
-              winner === "A" ? "B" : "A"
-            } ${winner === "A" ? row.bMain : row.aMain}`,
-          });
-        }
-      }
-    }
-    return list;
-  }, [a, b, comparison]);
-  const leader = winnerDossier ?? a;
-  const delta =
-    comparison.scoreDelta === null ? null : Math.abs(comparison.scoreDelta);
-  const title =
-    winnerDossier === null
-      ? "Паритет: дома близки по геоданным"
-      : (leader.building.address ?? `Дом ${leader.building.id}`);
+  const addressA = a.building.address ?? `Дом ${a.building.id}`;
+  const addressB = b.building.address ?? `Дом ${b.building.id}`;
+  const listText = (items: string[]) => (items.length > 0 ? items.join(", ") : "нет отличий");
 
   return (
-    <div className="p-6 md:p-10" style={{ background: INK, color: PAPER }}>
+    <div
+      data-testid="compare-differences"
+      className="p-6 md:p-10"
+      style={{ background: INK, color: PAPER }}
+    >
       <div className="flex flex-wrap items-center gap-3">
         <span
           className="px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em]"
           style={{ background: ACID, color: INK, fontFamily: MONO }}
         >
-          {comparison.winner === "tie" ? "ПАРИТЕТ" : `ПОБЕДИТЕЛЬ · ДОМ ${comparison.winner}`}
+          ЧЕМ ДОМА ОТЛИЧАЮТСЯ
         </span>
         <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
           {a.districtName} vs {b.districtName}
         </span>
       </div>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div className="min-w-0">
-          <h3
-            className="text-[26px] font-semibold uppercase leading-[0.98] md:text-[44px]"
-            style={{ fontFamily: DISPLAY }}
-          >
-            {title}
-          </h3>
-          <div className="mt-2 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            {leader.districtName} ·{" "}
-            {formatBuildingYearLabelWithSource(
-              leader.building.year,
-              leader.building.yearSource,
-            )}{" "}
-            · оценка{" "}
-            {fmtIndex(leader.building.index)}
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+            Дом A
+          </div>
+          <div className="mt-1 text-[16px] font-semibold leading-tight md:text-[20px]" style={{ fontFamily: DISPLAY }}>
+            {addressA}
           </div>
         </div>
-        <div className="shrink-0 text-left md:text-right">
+        <div className="min-w-0">
           <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            Перевес
+            Дом B
           </div>
-          <div className="text-[52px] font-semibold leading-[0.85] md:text-[72px]" style={{ fontFamily: DISPLAY, color: ACID }}>
-            {delta === null ? "—" : delta.toFixed(1)}
-          </div>
-          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            балла индекса
+          <div className="mt-1 text-[16px] font-semibold leading-tight md:text-[20px]" style={{ fontFamily: DISPLAY }}>
+            {addressB}
           </div>
         </div>
       </div>
-      <div className="mt-6 grid gap-4 border-t pt-5 md:grid-cols-3" style={{ borderColor: "#33332F" }}>
-        {args.slice(0, 3).map((arg, i) => (
-          <div key={arg.key} className="flex gap-3">
-            <span className="text-[11px]" style={{ fontFamily: MONO, color: ACID }}>
-              {String(i + 1).padStart(2, "0")}
-            </span>
-            <div>
-              <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-                {arg.label}
-              </div>
-              <div className="mt-1 text-[14px] leading-snug" style={{ color: "#EDEAE1" }}>
-                {arg.text}
-              </div>
-            </div>
-          </div>
-        ))}
-        {args.length === 0 && (
-          <p className="text-[13px] leading-snug md:col-span-3" style={{ color: "#DAD7CE" }}>
-            {comparison.text}
+      <div className="mt-5 border-t pt-4" style={{ borderColor: "#33332F" }}>
+        {comparison.coverageNote && (
+          <p
+            data-testid="compare-coverage"
+            className="mb-3 text-[12px] leading-snug"
+            style={{ color: "#EDEAE1", fontFamily: MONO }}
+          >
+            {comparison.coverageNote}
+            {comparison.differentCoverage
+              ? ` · у дома A известно ${comparison.aKnownCount}, у дома B — ${comparison.bKnownCount}`
+              : ""}
           </p>
         )}
+        <div className="space-y-2 text-[14px] leading-snug" style={{ color: "#EDEAE1" }}>
+          <p data-testid="compare-a-stronger">
+            <b>A сильнее:</b> {listText(comparison.aStronger)}
+          </p>
+          <p data-testid="compare-b-stronger">
+            <b>B сильнее:</b> {listText(comparison.bStronger)}
+          </p>
+          <p data-testid="compare-same">
+            <b>Совпадает:</b> {listText(comparison.same)}
+          </p>
+          {comparison.unknown.length > 0 && (
+            <p data-testid="compare-unknown">
+              <b>Нет данных — не сравниваем:</b> {comparison.unknown.join(", ")}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -2277,45 +2356,64 @@ function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
 
 function VsFactorsDetail({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
   const comparison = useMemo(() => compareDossiers(a, b), [a, b]);
+  const modelA = useMemo(() => buildReportModel(a.building), [a.building]);
+  const modelB = useMemo(() => buildReportModel(b.building), [b.building]);
+  const phrase = (
+    dossier: BuildingDossier,
+    info: typeof modelA.compactInfo,
+    key: string,
+  ) => {
+    const reason = info?.reasons.find((item) => item.key === key);
+    if (!reason) return "нет данных — не учтено";
+    return humanReasonPhrase(reason, dossier.building.breakdown);
+  };
+  const verdictOf = (factor: (typeof comparison.factors)[number]) => {
+    if (!factor.aKnown || !factor.bKnown) return "нет данных — не сравниваем";
+    if (factor.favor === "A") return "A сильнее";
+    if (factor.favor === "B") return "B сильнее";
+    return "совпадает";
+  };
   return (
     <div className="mt-4 border p-4 md:p-6" style={{ borderColor: HAIR }}>
       <div
-        className="grid grid-cols-[minmax(0,1.4fr)_64px_64px_56px] gap-2 border-b pb-2 text-[11px] tracking-[0.04em] md:grid-cols-[minmax(0,1.6fr)_100px_100px_70px]"
+        className="hidden border-b pb-2 text-[11px] tracking-[0.04em] md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,0.9fr)] md:gap-2"
         style={{ borderColor: HAIR, fontFamily: MONO, color: MUTE }}
       >
-        <span>Фактор · вес</span>
-        <span className="text-right">Дом А</span>
-        <span className="text-right">Дом Б</span>
-        <span className="text-right">Разница</span>
+        <span>Фактор</span>
+        <span>Дом А</span>
+        <span>Дом Б</span>
+        <span>Итог</span>
       </div>
       {comparison.factors.map((factor) => (
         <div
           key={factor.key}
-          className="grid grid-cols-[minmax(0,1.4fr)_64px_64px_56px] items-center gap-2 border-b py-2 last:border-b-0 md:grid-cols-[minmax(0,1.6fr)_100px_100px_70px]"
+          className="grid grid-cols-1 gap-1 border-b py-2.5 last:border-b-0 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_minmax(0,0.9fr)] md:items-baseline md:gap-2"
           style={{ borderColor: HAIR }}
         >
-          <span className="min-w-0 truncate text-[12px]">
-            {factor.label} <span style={{ color: MUTE }}>{factor.weight}%</span>
+          <span className="min-w-0 text-[12px] font-semibold">{factor.label}</span>
+          <span
+            className="text-[12px] leading-snug"
+            style={{ color: factor.aKnown ? SOFT_INK : MUTE }}
+          >
+            {phrase(a, modelA.compactInfo, factor.key)}
           </span>
           <span
-            className="px-0.5 text-right text-[12px] font-semibold md:text-[13px]"
-            style={{ fontFamily: MONO, background: factor.favor === "A" ? HIGHLIGHT : undefined }}
+            className="text-[12px] leading-snug"
+            style={{ color: factor.bKnown ? SOFT_INK : MUTE }}
           >
-            {fmtFactor(factor.a)}
+            {phrase(b, modelB.compactInfo, factor.key)}
           </span>
           <span
-            className="px-0.5 text-right text-[12px] font-semibold md:text-[13px]"
-            style={{ fontFamily: MONO, background: factor.favor === "B" ? HIGHLIGHT : undefined }}
+            className="text-[11px] leading-snug"
+            style={{ fontFamily: MONO, color: MUTE }}
           >
-            {fmtFactor(factor.b)}
-          </span>
-          <span className="text-right text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
-            {fmtDelta(factor.delta, 2)}
+            {verdictOf(factor)}
           </span>
         </div>
       ))}
       <div className="mt-3 text-[11px] leading-relaxed tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-        Веса из config/scoring.json · разница = дом А минус дом Б
+        Сравнение по факторам и человеческим причинам · веса из config/scoring.json ·
+        без дельт и победителя
       </div>
     </div>
   );
@@ -2886,7 +2984,7 @@ export default function TerminalPage() {
               <div className="mt-8 md:mt-12">
                 <SectionHead
                   index="02 //"
-                  title="Вердикт: какой дом лучше"
+                  title="Чем дома отличаются"
                   note={`${slideA.districtName} vs ${slideB.districtName}`}
                 />
                 <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -2897,7 +2995,7 @@ export default function TerminalPage() {
                       void shareCompare({
                         url: shareUrlForCompare(slideA.building.id, slideB.building.id),
                         title: `Сравнение домов: ${slideA.building.address ?? slideA.building.id} и ${slideB.building.address ?? slideB.building.id}`,
-                        text: `Индекс окружения: ${fmtIndex(slideA.building.index)} против ${fmtIndex(slideB.building.index)}`,
+                        text: `Чем дома отличаются: ${slideA.building.address ?? `дом ${slideA.building.id}`} и ${slideB.building.address ?? `дом ${slideB.building.id}`}`,
                       })
                     }
                     className="border px-4 py-2.5 text-[11px] font-semibold tracking-[0.04em]"
@@ -2927,7 +3025,7 @@ export default function TerminalPage() {
                   </p>
                 )}
                 <div className="mt-5">
-                  <WinnerCard a={slideA} b={slideB} />
+                  <DifferencesCard a={slideA} b={slideB} />
                   <VsKeyTable a={slideA} b={slideB} />
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                     <button
@@ -2939,7 +3037,7 @@ export default function TerminalPage() {
                       {showFactors ? "Свернуть базовые факторы [−]" : "Показать все 7 базовых факторов [+]"}
                     </button>
                     <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-                      Δ = A − B · веса из config/scoring.json
+                      Факторы и человеческие причины · без дельт и победителя
                     </span>
                   </div>
                   {showFactors && <VsFactorsDetail a={slideA} b={slideB} />}

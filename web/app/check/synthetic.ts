@@ -57,7 +57,15 @@ export function activeNoiseM(sector: FacadeSector): number | null {
 
 export type SolarBlockingDir = "E" | "S" | "W";
 
+export type SolarState = "estimate" | "no_estimate";
+
+/** Честная причина, почему разрез солнца/этажей не строим. */
+export const SOLAR_NO_ESTIMATE_TEXT =
+  "Нет данных о высоте соседних корпусов — сценарную оценку не строим";
+
 export type SolarIndex = {
+  /** estimate — есть достаточно известных высот; no_estimate — сценарий не строим. */
+  state: SolarState;
   floors: number;
   /** Этажность дома для разреза: round(height / 3), 12 только если высоты нет. */
   buildingFloors: number;
@@ -1240,6 +1248,15 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
     : null;
   const worstDir = worstSector?.dir ?? null;
 
+  // Достоверность высот для сценария солнца и парковки: без высот хотя бы
+  // половины жилых корпусов этажность (и тень, и машины) — выдумка.
+  const unknownHeightShare =
+    residential > 0 ? residentialWithHeight / residential : 1;
+  const solarState: SolarState =
+    unknownHeightShare < SWARM_MIN_KNOWN_HEIGHT_SHARE
+      ? "no_estimate"
+      : "estimate";
+
   // Солнце: тень соседа на фасаде = H − d·tan(19°). Юг/восток/запад.
   let shadowM = 0;
   let blockingSector: SolarBlockingDir | null = null;
@@ -1279,6 +1296,7 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   const wallDistances = tallDistances.length ? tallDistances : anyDistances;
   const minWallDistM = wallDistances.length ? Math.min(...wallDistances) : null;
   const solar: SolarIndex = {
+    state: solarState,
     floors: buildingFloors,
     buildingFloors,
     heightM: selfHeight,
@@ -1350,8 +1368,6 @@ export function computeSynthetic(input: SyntheticInput): SyntheticIndices {
   const m2PerCarRaw = hasCars ? courtyardM2 / cars : null;
   // Достоверность: без высот корпусов этажность/машины выдуманы, а доля
   // свободной площади >80% круга означает, что в данных нет застройки окружения.
-  const unknownHeightShare =
-    residential > 0 ? residentialWithHeight / residential : 1;
   const freeShare = courtyardM2 / circleAreaM2;
   const noEstimateReasons: SwarmNoEstimateReason[] = [];
   if (hasCars) {

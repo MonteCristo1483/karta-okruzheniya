@@ -198,7 +198,6 @@ test("Главная: ?b=1180386050 — «Почему такой балл» р�
   const humanText = await why.innerText();
   expect(humanText).toMatch(/[−+·]\s/);
   expect(humanText).not.toContain("0.00");
-  expect(humanText).toContain("фактор не участвует");
 
   // Техническая таблица (вес, значения 0–1) — за «Показать расчёт».
   const calculation = why.getByTestId("why-calculation");
@@ -236,6 +235,52 @@ test("Главная: ?b=1180386050 — «Почему такой балл» р�
   await expect(
     page.getByRole("heading", { name: "Методика и источники" }),
   ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Главная: строка достоверности рядом с баллом и «Что мы не знаем» без нулевых полос", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("?b=1180386050");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  const reliability = page.getByTestId("score-reliability");
+  await expect(reliability).toBeVisible();
+  await expect(reliability).toContainText(/≈ 6\.1 · авторская эвристика · учтено 7 из 7/);
+  await expect(reliability).toContainText(
+    "не входит: шум, воздух, солнце, парковка, ДТП, капремонт",
+  );
+  await expect(reliability).toContainText(/данные на \d{2}\.\d{2}\.\d{4}/);
+
+  // Дом с неклассифицированным годом и транспортом вне радиуса: нет данных — не ноль.
+  await page.goto("?b=28121119");
+  await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId("score-reliability")).toContainText(
+    /учтено 5 из 7/,
+  );
+  const why = page.getByTestId("passport-why-score");
+  await why.locator("summary").first().click();
+  const whyText = await why.innerText();
+  expect(whyText).toContain("фактор не участвует");
+  expect(whyText).not.toContain("0.00");
+  const unknown = page.getByTestId("passport-unknown");
+  await expect(unknown).toContainText("Что мы не знаем об этом доме");
+  await expect(unknown).toContainText("Дом");
+  await expect(unknown).toContainText("Транспорт");
+
+  // В технической таблице отсутствующие факторы — бейдж, а не нулевая полоса.
+  await why.getByTestId("why-calculation").locator("summary").first().click();
+  const calcText = await why.innerText();
+  expect(calcText).toMatch(/нет данных — не учтено|не классифицировано/);
   expect(errors).toEqual([]);
 });
 

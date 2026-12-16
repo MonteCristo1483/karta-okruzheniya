@@ -30,7 +30,7 @@ test("ПНГ сравнения: кнопка скачивает karta-sravnenie
 
   await page.goto(`?cmp=${ID},${OTHER}`);
   await expect(
-    page.getByText("Вердикт: какой дом лучше").first(),
+    page.getByText("Чем дома отличаются").first(),
   ).toBeVisible({ timeout: 25_000 });
 
   const button = page.getByTestId("compare-poster");
@@ -66,7 +66,7 @@ test("ПНГ сравнения: на 390x844 и 1440x900 нет горизон�
     await page.setViewportSize(viewport);
     await page.goto(`?cmp=${ID},${OTHER}`);
     await expect(
-      page.getByText("Вердикт: какой дом лучше").first(),
+      page.getByText("Чем дома отличаются").first(),
     ).toBeVisible({ timeout: 25_000 });
 
     const button = page.getByTestId("compare-poster");

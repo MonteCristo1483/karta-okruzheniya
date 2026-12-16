@@ -8,8 +8,10 @@ import {
   PENALTY_LABELS,
   buildReportModel,
   distancePhrase,
+  formatLowDataLine,
   formatMinutes,
   formatReason,
+  formatReliabilityLine,
   formatSigned,
   reasonHasValue,
 } from "./report-model";
@@ -144,12 +146,16 @@ function FactorRow({ factor }: { factor: ReportFactor }) {
 }
 
 // v2: один фактор — формулировка из V2_FACTORS, бар 0..1, значение и вес.
-// Нет значения или фактор не классифицирован — «нет данных», пустой
-// пунктирный бар, без числа: отсутствие данных это не 0.
+// Нет значения или фактор не классифицирован — нейтральный бейдж
+// «нет данных — не учтено» / «не классифицировано», без числа и без полосы:
+// отсутствие данных это не 0 и не штраф.
 function V2FactorRow({ reason }: { reason: CompactReason }) {
   const hasValue = reasonHasValue(reason);
   const value = hasValue ? (reason.value as number) : null;
   const pct = value === null ? 0 : Math.max(0, Math.min(1, value)) * 100;
+  const badge = reason.gap || /классифиц|неизвест/i.test(reason.missing ?? "")
+    ? "не классифицировано"
+    : "нет данных — не учтено";
   return (
     <li className="border-b py-2.5" style={{ borderColor: HAIRLINE }}>
       <div className="flex items-baseline justify-between gap-3">
@@ -164,8 +170,16 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
             {value.toFixed(2)}
           </span>
         ) : (
-          <span className="shrink-0 text-[11px]" style={{ color: MUTED }}>
-            нет данных
+          <span
+            className="shrink-0 border px-1.5 py-0.5 text-[11px] font-semibold leading-tight"
+            style={{
+              borderColor: HAIRLINE,
+              backgroundColor: "rgba(250,244,234,0.08)",
+              color: MUTED,
+              fontFamily: MONO,
+            }}
+          >
+            {badge}
           </span>
         )}
       </div>
@@ -207,7 +221,7 @@ function V2FactorRow({ reason }: { reason: CompactReason }) {
             className="mt-1 flex items-baseline justify-between gap-2 text-[10px]"
             style={{ color: MUTED }}
           >
-            <span>{reason.gap ? "не классифицировано" : "нет данных"}</span>
+            <span>фактор не участвует в балле</span>
             <span style={{ fontFamily: MONO }}>вес {reason.weight}</span>
           </div>
         </>
@@ -613,20 +627,20 @@ export default function BuildingReport({
           >
             <div className="flex items-baseline justify-between gap-3">
               <SectionLabel>Индекс окружения</SectionLabel>
-              {model.hasIndex && model.index !== null && (
+              {model.reliability.showScore && model.reliability.score !== null && (
                 <span className="text-[11px]" style={{ color: MUTED }}>
                   из 10
                 </span>
               )}
             </div>
             <div className="mt-2">
-              {model.hasIndex && model.index !== null ? (
+              {model.reliability.showScore && model.reliability.score !== null ? (
                 <div
                   data-testid="report-index"
                   className="text-[64px] leading-none md:text-[88px]"
                   style={{ fontFamily: DISPLAY, color: LIME }}
                 >
-                  {model.index.toFixed(1)}
+                  {model.reliability.score.toFixed(1)}
                 </div>
               ) : (
                 <div
@@ -634,10 +648,22 @@ export default function BuildingReport({
                   className="text-xl leading-snug"
                   style={{ color: INK }}
                 >
-                  Недостаточно данных
+                  Индекс не считаем: мало данных
                 </div>
               )}
             </div>
+            <p
+              data-testid="report-reliability"
+              className="mt-2 text-[11px] leading-relaxed"
+              style={{ color: MUTED, fontFamily: MONO }}
+            >
+              {model.reliability.showScore && model.reliability.score !== null
+                ? formatReliabilityLine(
+                    model.reliability.score,
+                    model.reliability.knownCount,
+                  )
+                : formatLowDataLine(model.reliability.knownCount)}
+            </p>
             <a
               href={methodologyHref()}
               data-testid="report-methodology-link"
@@ -866,10 +892,27 @@ export default function BuildingReport({
                   </>
               ) : (
                 <p className="text-sm" style={{ color: MUTED }}>
-                  В 600 м зелёных зон не нашли
+                  В 600 м зелёных зон в данных не нашли — это не значит, что их нет
                 </p>
               )}
             </Section>
+
+            {model.reliability.missingFactors.length > 0 && (
+              <Section title="Что мы не знаем об этом доме" testId="report-unknown">
+                <ul className="space-y-1">
+                  {model.reliability.missingFactors.map((item) => (
+                    <li
+                      key={item.key}
+                      data-testid={`report-unknown-${item.key}`}
+                      className="text-[12px] leading-snug"
+                      style={{ color: MUTED }}
+                    >
+                      {item.label} — {item.reason} · фактор не участвует
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
 
             <Section title="Что проверить лично" testId="report-checks">
               <ul className="space-y-1.5">

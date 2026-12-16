@@ -82,7 +82,7 @@ test("share: сравнение копирует рабочий /r/?cmp=<A>,<B> 
 
   await page.goto(`?cmp=${ID},${OTHER}`);
   await expect(
-    page.getByText("Вердикт: какой дом лучше").first(),
+    page.getByText("Чем дома отличаются").first(),
   ).toBeVisible({ timeout: 25_000 });
 
   const button = page.getByTestId("compare-share");
@@ -103,7 +103,7 @@ test("share: сравнение копирует рабочий /r/?cmp=<A>,<B> 
       url.searchParams.get("cmp") === `${ID},${OTHER}`,
   );
   await expect(
-    page.getByText("Вердикт: какой дом лучше").first(),
+    page.getByText("Чем дома отличаются").first(),
   ).toBeVisible({ timeout: 25_000 });
   expect(errors).toEqual([]);
 });

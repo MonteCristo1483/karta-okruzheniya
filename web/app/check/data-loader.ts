@@ -9,7 +9,7 @@
 import { PMTiles } from "pmtiles";
 import { isResidentialFlag } from "./building-flags";
 import { fetchGreenNear } from "../green-near";
-import { buildReportModel } from "../report-model";
+import { buildReportModel, TOTAL_FACTORS } from "../report-model";
 import {
   SCORING_V2_FACTOR_ORDER,
   SCORING_V2_SIGNS,
@@ -709,7 +709,8 @@ function factorsFromBreakdown(building: SelectedBuilding): DossierFactor[] {
   return FACTOR_KEYS.map((key) => {
     const reason = reasons.find((item) => item.key === key);
     const meta = FACTOR_META[key];
-    const value = reason?.value ?? null;
+    // Нет данных (статус missing/not_classified/unknown/outside) — это не ноль.
+    const value = reason?.gap ? null : reason?.value ?? null;
     const level =
       reason?.gap || value === null
         ? null
@@ -1144,7 +1145,7 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
   const industryFact =
     indDist !== null
       ? `Ближайший промышленный объект — ${fmtM(indDist)}.`
-      : "Промышленных источников в 300 м не найдено.";
+      : "Промышленных источников в 300 м в данных не найдено — это не значит, что их нет.";
   // Промзона ближе 300 м не может быть «сильной стороной», даже если фактор
   // v2 считает только крупные ТЭЦ и отдаёт высокий балл.
   const industryTone: LocationBalanceTone =
@@ -1174,7 +1175,7 @@ export function locationBalance(dossier: BuildingDossier): LocationBalanceRow[] 
 
   const greenFact = parkRow
     ? `Ближайший парк или сквер — в ${fmtM(parkRow.walkM)} (${fmtMin(parkRow.minutes)} пешком).`
-    : "Ближайший парк или сквер в данных не найден.";
+    : "Ближайший парк или сквер в данных не найден — это не значит, что его нет.";
 
   const windFactor = factor("wind");
   const windFact =
@@ -1259,21 +1260,41 @@ export type CompareFactor = {
   key: string;
   label: string;
   weight: number;
+  /** Известные значения (null — нет данных / не классифицировано). */
   a: number | null;
   b: number | null;
+  /** Разница только когда известны оба значения (иначе null, не 0.00). */
   delta: number | null;
-  /** Кто выигрывает по фактору с учётом направления. */
+  /** Кто сильнее по общему известному фактору; tie — совпадает или нет данных. */
   favor: "A" | "B" | "tie";
+  aKnown: boolean;
+  bKnown: boolean;
   impact: number;
 };
 
 export type Comparison = {
-  winner: "A" | "B" | "tie";
-  scoreDelta: number | null;
   factors: CompareFactor[];
+  /** Общие известные факторы (оба дома знают значение). */
+  commonCount: number;
+  totalCount: number;
+  aKnownCount: number;
+  bKnownCount: number;
+  /** У домов разная полнота данных. */
+  differentCoverage: boolean;
+  /** «Сравниваем по N общим факторам из 7» — если общих меньше 7. */
+  coverageNote: string | null;
+  aStronger: string[];
+  bStronger: string[];
+  same: string[];
+  unknown: string[];
   headline: string;
   text: string;
 };
+
+function knownFactorValue(factor: DossierFactor | undefined): number | null {
+  if (!factor || factor.missing || factor.value === null) return null;
+  return factor.value;
+}
 
 function factorFavor(
   key: string,
@@ -1281,7 +1302,7 @@ function factorFavor(
   b: number | null,
 ): { favor: "A" | "B" | "tie"; impact: number } {
   const meta = FACTOR_META[key];
-  if (a === null || b === null) return { favor: "tie", impact: 0 };
+  if (a === null || b === null || !meta) return { favor: "tie", impact: 0 };
   const diff = (a - b) * meta.sign;
   const impact = Math.abs(a - b) * meta.weight;
   if (Math.abs(diff) < 0.03) return { favor: "tie", impact };
@@ -1291,67 +1312,78 @@ function factorFavor(
 export function compareDossiers(a: BuildingDossier, b: BuildingDossier): Comparison {
   const factors: CompareFactor[] = a.factors.map((factor) => {
     const other = b.factors.find((item) => item.key === factor.key);
-    const bValue = other?.value ?? null;
-    const delta =
-      factor.value !== null && bValue !== null ? factor.value - bValue : null;
-    const { favor, impact } = factorFavor(factor.key, factor.value, bValue);
+    const aValue = knownFactorValue(factor);
+    const bValue = knownFactorValue(other);
+    const aKnown = aValue !== null;
+    const bKnown = bValue !== null;
+    const bothKnown = aKnown && bKnown;
+    const delta = bothKnown ? (aValue as number) - (bValue as number) : null;
+    const { favor, impact } = factorFavor(factor.key, aValue, bValue);
     return {
       key: factor.key,
       label: factor.label,
       weight: factor.weight,
-      a: factor.value,
+      a: aValue,
       b: bValue,
       delta,
       favor,
+      aKnown,
+      bKnown,
       impact,
     };
   });
 
-  const aIndex = a.building.index;
-  const bIndex = b.building.index;
-  const scoreDelta =
-    aIndex !== null && bIndex !== null ? aIndex - bIndex : null;
-  let winner: "A" | "B" | "tie" = "tie";
-  if (scoreDelta !== null && Math.abs(scoreDelta) >= 0.1) {
-    winner = scoreDelta > 0 ? "A" : "B";
-  } else {
-    const aWins = factors.filter((item) => item.favor === "A").length;
-    const bWins = factors.filter((item) => item.favor === "B").length;
-    if (aWins !== bWins) winner = aWins > bWins ? "A" : "B";
+  const aKnownCount = factors.filter((item) => item.aKnown).length;
+  const bKnownCount = factors.filter((item) => item.bKnown).length;
+  const commonCount = factors.filter((item) => item.aKnown && item.bKnown).length;
+  const differentCoverage = aKnownCount !== bKnownCount;
+  const coverageNote =
+    commonCount < TOTAL_FACTORS
+      ? `Сравниваем по ${commonCount} общим факторам из ${TOTAL_FACTORS}`
+      : null;
+
+  const ordered = [...factors].sort(
+    (x, y) => y.impact - x.impact || y.weight - x.weight,
+  );
+  const labelOf = (item: CompareFactor) => item.label.toLowerCase();
+  const aStronger = ordered.filter((item) => item.favor === "A").map(labelOf);
+  const bStronger = ordered.filter((item) => item.favor === "B").map(labelOf);
+  const same = ordered
+    .filter((item) => item.aKnown && item.bKnown && item.favor === "tie")
+    .map(labelOf);
+  const unknown = ordered
+    .filter((item) => !item.aKnown || !item.bKnown)
+    .map(labelOf);
+
+  const headline = "Чем дома отличаются";
+  const lines: string[] = [];
+  if (aStronger.length > 0) lines.push(`A сильнее: ${aStronger.join(", ")}.`);
+  if (bStronger.length > 0) lines.push(`B сильнее: ${bStronger.join(", ")}.`);
+  if (same.length > 0) lines.push(`Совпадает: ${same.join(", ")}.`);
+  if (lines.length === 0) {
+    lines.push(
+      commonCount > 0
+        ? "По общим факторам различий нет — дома близки."
+        : "Общих известных факторов нет — сравнить по факторам пока нельзя.",
+    );
   }
+  if (coverageNote) lines.push(`${coverageNote}.`);
 
-  const top = factors
-    .filter((item) => item.favor !== "tie" && (winner === "tie" || item.favor === winner))
-    .sort((x, y) => y.impact - x.impact)
-    .slice(0, 3)
-    .map((item) => item.label.toLowerCase());
-
-  const formatScore = (value: number | null) =>
-    value === null ? "нет данных" : value.toFixed(1);
-  const addressOf = (dossier: BuildingDossier) =>
-    dossier.building.address ?? `дом ${dossier.building.id}`;
-
-  let headline = "Паритет: дома близки по геоданным";
-  let text =
-    "Индексы и факторы почти совпали — решайте по квартире, цене и состоянию дома.";
-  if (winner !== "tie") {
-    const lead = winner === "A" ? a : b;
-    const trail = winner === "A" ? b : a;
-    const delta =
-      scoreDelta === null
-        ? null
-        : Math.abs(scoreDelta);
-    headline = `Первой смотреть ${winner}: ${lead.building.address ?? lead.building.id}`;
-    text =
-      `Индекс ${formatScore(lead.building.index)} против ${formatScore(trail.building.index)}` +
-      (delta !== null ? ` — разрыв ${delta.toFixed(1)} балла.` : ".") +
-      (top.length
-        ? ` ${winner} сильнее по факторам: ${top.join(", ")}.`
-        : "") +
-      ` Второй адрес — как запасной вариант, если цена или квартира важнее окружения.`;
-  }
-
-  return { winner, scoreDelta, factors, headline, text };
+  return {
+    factors,
+    commonCount,
+    totalCount: TOTAL_FACTORS,
+    aKnownCount,
+    bKnownCount,
+    differentCoverage,
+    coverageNote,
+    aStronger,
+    bStronger,
+    same,
+    unknown,
+    headline,
+    text: lines.join(" "),
+  };
 }
 
 export const PRESET_IDS = [

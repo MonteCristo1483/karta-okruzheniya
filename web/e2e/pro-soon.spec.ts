@@ -84,7 +84,7 @@ test("лимит: после 2+ проверок сравнение и отчё�
   await page.getByRole("button", { name: "Сравнить 2 дома" }).click();
   await page.getByRole("button", { name: /01 \/\// }).click();
   await expect(
-    page.getByText("Вердикт: какой дом лучше").first(),
+    page.getByText("Чем дома отличаются").first(),
   ).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText(/демо-лимит исчерпан/i)).toHaveCount(0);
   await expect(page.getByText(/СРАВНЕНИЕ · ЗАКРЫТО/)).toHaveCount(0);
