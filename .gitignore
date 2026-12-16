@@ -11,6 +11,7 @@ data/processed/
 web/public/data/*.geojson
 web/public/data/index.json.gz
 web/public/data/districts/
+web/public/data/report/
 web/public/data/routes/
 web/public/data/isochrones/
 web/public/data/tiles/
