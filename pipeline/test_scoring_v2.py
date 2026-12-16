@@ -198,6 +198,45 @@ class TestHome(unittest.TestCase):
         self.assertEqual(entry["rule"], "panel_1970_1990")
 
 
+class TestHomeSource(unittest.TestCase):
+    def test_year_comes_from_official_match_table(self):
+        import scoring
+        self.assertIn("LEFT JOIN building_year_match m ON m.osm_id = b.osm_id", scoring.V2_HOME)
+        self.assertIn("m.building_year", scoring.V2_HOME)
+        self.assertNotIn("y.building_year", scoring.V2_HOME)
+
+    def test_series_and_material_still_from_registry(self):
+        import scoring
+        self.assertIn("y.series", scoring.V2_HOME)
+        self.assertIn("y.material", scoring.V2_HOME)
+        self.assertIn("building_years", scoring.V2_HOME)
+
+    def test_collect_v2_home_maps_official_year_and_material(self):
+        import scoring
+
+        class FakeCursor:
+            def __init__(self):
+                self.sql = None
+                self.params = None
+
+            def execute(self, sql, params=None):
+                self.sql = sql
+                self.params = params
+
+            def fetchall(self):
+                return [(101, 1995, None, None), (102, 2018, "П-44", None)]
+
+        cur = FakeCursor()
+        result = scoring.collect_v2_home(
+            cur, "(SELECT * FROM buildings WHERE osm_id = ANY(%s))", [[101, 102]], CFG
+        )
+        self.assertEqual(cur.params[-1], CFG["v2"]["home"]["match_radius_m"])
+        self.assertEqual(result[101]["rule"], "fallback_known")
+        self.assertEqual(result[101]["year"], 1995)
+        self.assertEqual(result[102]["rule"], "new_build_2015")
+        self.assertEqual(result[102]["value"], 1.0)
+
+
 class TestDensity(unittest.TestCase):
     def test_below_comfort_is_no_pressure(self):
         self.assertEqual(density_pressure(5000, CFG)["value"], 0.0)

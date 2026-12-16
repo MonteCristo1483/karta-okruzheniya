@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-26",
+  "generated_at": "2026-12-16",
   "note": "Golden v2: 18 якорей четырёх факторов METHODOLOGY-V2. Источники: OSM/linear (класс и расстояние), реестр годов, OSM/footprints (плотность), OSM/green_areas (полигон и площадь парка в м²).",
   "facts": [
     {
@@ -13,7 +13,7 @@
       "check_distance": true,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 916057448,
@@ -26,7 +26,7 @@
       "check_distance": true,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 58858636,
@@ -39,7 +39,7 @@
       "check_distance": true,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 59631386,
@@ -52,7 +52,7 @@
       "check_distance": true,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 59405642,
@@ -65,7 +65,7 @@
       "check_distance": true,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 29913187,
@@ -78,7 +78,7 @@
       "check_distance": true,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 2603581,
@@ -91,7 +91,7 @@
       "check_distance": false,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 271350960,
@@ -104,7 +104,7 @@
       "check_distance": false,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 444388250,
@@ -117,7 +117,7 @@
       "check_distance": false,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 1608817872,
@@ -130,11 +130,11 @@
       "check_distance": false,
       "source": "osm/linear",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
-      "building_id": 89012286,
-      "address": "2-я Прядильная улица, 10",
+      "building_id": 2612230774,
+      "address": "Парковая улица, 18",
       "factor": "home",
       "type": "factor",
       "expect": "positive",
@@ -143,11 +143,11 @@
       "check_distance": false,
       "source": "building_year_match",
       "confidence": "high",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
-      "building_id": 79797914,
-      "address": "Магнитогорская улица, 17",
+      "building_id": 62129050,
+      "address": "улица Маршала Захарова, 13",
       "factor": "home",
       "type": "factor",
       "expect": "positive",
@@ -156,7 +156,7 @@
       "check_distance": false,
       "source": "building_year_match",
       "confidence": "high",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 42510931,
@@ -169,11 +169,11 @@
       "check_distance": false,
       "source": "building_year_match",
       "confidence": "high",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
-      "building_id": 442447588,
-      "address": "Садовая улица, 23",
+      "building_id": 2264325104,
+      "address": "2-й Лихачёвский переулок, 3 с16",
       "factor": "home",
       "type": "factor",
       "expect": "zero",
@@ -182,12 +182,12 @@
       "check_distance": false,
       "source": "building_year_match",
       "confidence": "high",
-      "retrieved_at": "2026-11-26",
+      "retrieved_at": "2026-12-16",
       "flag": "home:not_classified"
     },
     {
-      "building_id": 519762778,
-      "address": "2-й Павелецкий проезд, 3",
+      "building_id": 2506321836,
+      "address": null,
       "factor": "home",
       "type": "factor",
       "expect": "zero",
@@ -196,7 +196,7 @@
       "check_distance": false,
       "source": "building_year_match",
       "confidence": "high",
-      "retrieved_at": "2026-11-26",
+      "retrieved_at": "2026-12-16",
       "flag": "home:not_classified"
     },
     {
@@ -210,7 +210,7 @@
       "check_distance": false,
       "source": "osm/footprints",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 104983752,
@@ -223,7 +223,7 @@
       "check_distance": false,
       "source": "osm/footprints",
       "confidence": "medium",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     },
     {
       "building_id": 77667110,
@@ -236,7 +236,7 @@
       "check_distance": true,
       "source": "osm/green_areas",
       "confidence": "high",
-      "retrieved_at": "2026-11-26"
+      "retrieved_at": "2026-12-16"
     }
   ]
 }

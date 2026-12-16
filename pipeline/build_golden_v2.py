@@ -81,10 +81,11 @@ def transport_distances(cur, ids: list[int], cfg: dict) -> dict[int, dict]:
 
 
 def home_years(cur, ids: list[int]) -> dict[int, int | None]:
+    """Год дома из официальной таблицы (ГИС ЖКХ + operation_year + OSM)."""
     cur.execute(
         "SELECT osm_id, building_year FROM building_year_match "
-        "WHERE osm_id = ANY(%s) AND distance_m <= %s",
-        [ids, CONFIG["v2"]["home"]["match_radius_m"]],
+        "WHERE osm_id = ANY(%s) AND building_year IS NOT NULL",
+        [ids],
     )
     return {osm_id: year for osm_id, year in cur.fetchall()}
 
