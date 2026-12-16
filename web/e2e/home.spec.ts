@@ -366,3 +366,93 @@ test("Главная: дом без года — «Год постройки —
   await expect(page.getByText("Год постройки — нет данных")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("Главная: микротекст HTML не меньше 11px и нет горизонтального скролла на 390 и 1440", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  const failedRequests: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+  page.on("requestfailed", (req) => {
+    failedRequests.push(`${req.method()} ${req.url()}`);
+  });
+
+  const scan = () =>
+    page.evaluate(() => {
+      const small: { text: string; px: number; tag: string; cls: string }[] = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node) {
+        const text = (node.nodeValue ?? "").replace(/\s+/g, " ").trim();
+        const el = node.parentElement;
+        if (text && el) {
+          // Исключения: SVG-схемы/портрет/шкалы (у них свой viewBox) и явно
+          // декоративные aria-hidden элементы.
+          const excluded =
+            Boolean(el.closest("svg")) ||
+            el.closest("script, style, noscript") !== null ||
+            el.getAttribute("aria-hidden") === "true" ||
+            el.closest('[aria-hidden="true"]') !== null;
+          if (!excluded) {
+            const style = getComputedStyle(el);
+            const visible =
+              style.display !== "none" &&
+              style.visibility !== "hidden" &&
+              style.visibility !== "collapse" &&
+              parseFloat(style.opacity) > 0;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const rect = range.getBoundingClientRect();
+            const size = parseFloat(style.fontSize);
+            if (visible && rect.width > 0 && rect.height > 0 && size < 11) {
+              small.push({
+                text: text.slice(0, 60),
+                px: Math.round(size * 10) / 10,
+                tag: el.tagName,
+                cls: typeof el.className === "string" ? el.className : "",
+              });
+            }
+          }
+        }
+        node = walker.nextNode();
+      }
+      const overflow = document.documentElement.scrollWidth - window.innerWidth;
+      return { small, overflow, width: window.innerWidth };
+    });
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const url of ["./", "?b=1180386050"]) {
+      await page.goto(url);
+      if (url.includes("b=")) {
+        await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+          timeout: 20_000,
+        });
+      } else {
+        await expect(
+          page.getByRole("heading", { name: /Инженерный разбор дома и двора/i }),
+        ).toBeVisible();
+      }
+
+      const initial = await scan();
+      expect(initial.small, `маленький текст на ${url} ${viewport.width}px`).toEqual([]);
+      expect(initial.overflow, `горизонтальный скролл на ${url} ${viewport.width}px`).toBeLessThanOrEqual(1);
+
+      if (url.includes("b=")) {
+        await page.getByRole("button", { name: /Показать все измерения/i }).click();
+        await expect(page.getByTestId("parking-card")).toBeVisible({ timeout: 20_000 });
+        const expanded = await scan();
+        expect(expanded.small, `маленький текст в измерениях ${viewport.width}px`).toEqual([]);
+        expect(expanded.overflow, `горизонтальный скролл в измерениях ${viewport.width}px`).toBeLessThanOrEqual(1);
+      }
+    }
+  }
+  expect(errors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+});
