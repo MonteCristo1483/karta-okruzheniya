@@ -19,11 +19,10 @@ import BuildingPortrait from "../building-portrait";
 import BuildingReport from "../building-report";
 import { mapHrefForBuilding, methodologyHref } from "../cross-links";
 import {
+  PENALTY_LABELS,
   VERDICT_HIGH,
   VERDICT_MID,
   buildReportModel,
-  formatReason,
-  reasonHasValue,
   silhouetteOf,
   v2Verdict,
 } from "../report-model";
@@ -32,8 +31,6 @@ import { ShareFeedback, useShareAction } from "../share-ui";
 import {
   BuildingLoadError,
   PRESET_IDS,
-  PRO_PRICE_RUB,
-  PRO_SCAN_COUNT,
   compareDossiers,
   loadBuildingDossier,
   loadSearchEntries,
@@ -67,7 +64,10 @@ import type { PresetGlyphKind, RiskGlyphKind } from "./graphics";
 import { exportComparePosterPNG, exportDossierPosterPNG } from "./poster-export";
 import {
   deleteParamIgnoreCase,
+  formatHumanReason,
   getParamIgnoreCase,
+  humanReasonPhrase,
+  humanReasonSign,
   parseCompareParam,
   parseHouseId,
   walkTimes,
@@ -108,7 +108,6 @@ const MUTE = "#6E6C64";
 const HAIR = "rgba(17,18,16,0.14)";
 const SOFT_INK = "#43423C";
 
-const SCAN_KEY = "check-demo-scans";
 const DATA_SNAPSHOT_DATE = (process.env.NEXT_PUBLIC_DATA_SNAPSHOT_DATE_DISPLAY ?? "").trim();
 const BUILD_DATE = (process.env.NEXT_PUBLIC_REPORT_DATE_DISPLAY ?? "").trim();
 
@@ -469,12 +468,13 @@ function FactorScale({ value, tone }: { value: number | null; tone: string }) {
 }
 
 // Компактное объяснение балла в паспорте дома: те же reasons из
-// report-model, что в отчёте и на странице методики. Ничего не пересчитываем
-// и не дублируем большую таблицу — свёрнуто по умолчанию.
+// report-model, что в отчёте и на странице методики, но человеческим языком.
+// Техническая таблица (вес, значение 0–1) — за отдельным «Показать расчёт».
 function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
   const model = useMemo(() => buildReportModel(dossier.building), [dossier.building]);
   const info = model.compactInfo;
   const reasons = info?.reasons ?? [];
+  const breakdown = dossier.building.breakdown;
   return (
     <div className="mt-4 max-w-[560px]">
       <details
@@ -485,65 +485,32 @@ function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
         <summary className="cursor-pointer px-3 py-2.5 text-[12px] font-semibold leading-snug" style={{ fontFamily: MONO, color: INK }}>
           Почему такой балл{" "}
           <span className="text-[11px] font-normal" style={{ color: MUTE }}>
-            · {reasons.length || 7} факторов, вес и значение
+            · {reasons.length || 7} факторов
           </span>
         </summary>
         <div className="border-t px-3 pb-3 pt-2.5" style={{ borderColor: HAIR }}>
           <p className="text-[11px] leading-relaxed" style={{ color: SOFT_INK }}>
-            Вес — доля влияния фактора в индексе, значение 0–1 — сторона
-            фактора по открытым данным. Для шума, промзон и плотности меньше —
-            лучше.
+            «+» повышает «{ENVIRONMENT_INDEX_TERM}», «−» понижает, «·» — нет
+            данных: такой фактор не участвует в балле.
           </p>
           {reasons.length > 0 ? (
             <ul className="mt-2">
               {reasons.map((reason) => {
-                const value = reasonHasValue(reason) ? (reason.value as number) : null;
+                const sign = humanReasonSign(reason);
                 const tone =
-                  value === null
-                    ? "#A9A69D"
-                    : reason.tone === "bad"
+                  sign === "·"
+                    ? MUTE
+                    : sign === "−"
                       ? RED
-                      : reason.tone === "good"
-                        ? INK
-                        : SOFT_INK;
+                      : INK;
                 return (
                   <li
                     key={reason.key}
-                    className="border-b py-2.5"
-                    style={{ borderColor: HAIR }}
+                    className="border-b py-2.5 text-[13px] leading-snug"
+                    style={{ borderColor: HAIR, color: tone }}
                     data-testid={`why-reason-${reason.key}`}
                   >
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="min-w-0 text-[13px] font-semibold leading-snug">
-                        {reason.label}
-                      </span>
-                      <span
-                        className="shrink-0 text-[11px]"
-                        style={{ fontFamily: MONO, color: MUTE }}
-                      >
-                        вес {reason.weight}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 text-[12px] leading-snug" style={{ color: SOFT_INK }}>
-                      {formatReason(reason)}
-                    </p>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <div className="h-1.5 min-w-0 flex-1" style={{ background: HAIR }} aria-hidden>
-                        <div
-                          className="h-full"
-                          style={{
-                            width: `${value === null ? 0 : Math.round(Math.max(0, Math.min(1, value)) * 100)}%`,
-                            background: tone,
-                          }}
-                        />
-                      </div>
-                      <span
-                        className="w-9 shrink-0 text-right text-[11px] font-semibold"
-                        style={{ fontFamily: MONO, color: tone }}
-                      >
-                        {value === null ? "—" : value.toFixed(2)}
-                      </span>
-                    </div>
+                    {formatHumanReason(reason, breakdown)}
                   </li>
                 );
               })}
@@ -553,18 +520,34 @@ function WhyScoreBlock({ dossier }: { dossier: BuildingDossier }) {
               Нет разбивки по факторам: для дома не загружены значения.
             </p>
           )}
-          <div
-            className="mt-2.5 text-[11px] leading-relaxed"
-            style={{ fontFamily: MONO, color: MUTE }}
+          <details
+            data-testid="why-calculation"
+            className="mt-3 border-t pt-2.5"
+            style={{ borderColor: HAIR }}
           >
-            {reasons.length || 7} факторов · сумма весов {info?.weightTotal ?? 100} ·
-            источник: {info?.source ?? "config/scoring.json"}
-          </div>
+            <summary
+              className="cursor-pointer text-[11px] font-semibold leading-snug"
+              style={{ fontFamily: MONO, color: INK }}
+            >
+              Показать расчёт
+            </summary>
+            <div className="mt-3">
+              <FactorTable dossier={dossier} />
+            </div>
+            <div
+              className="mt-2.5 text-[11px] leading-relaxed"
+              style={{ fontFamily: MONO, color: MUTE }}
+            >
+              {reasons.length || 7} факторов · сумма весов {info?.weightTotal ?? 100} ·
+              источник: {info?.source ?? "config/scoring.json"} · авторская
+              эвристика, не международный стандарт
+            </div>
+          </details>
         </div>
       </details>
       <p className="mt-2 text-[11px] leading-relaxed" style={{ color: SOFT_INK }}>
-        Это оценка по открытым данным (OSM, data.mos.ru, ГИС ЖКХ), не является
-        замером или оценкой стоимости.{" "}
+        Это справочная информация по открытым данным (OSM, data.mos.ru, ГИС ЖКХ),
+        не является замером или оценкой стоимости.{" "}
         <a
           href={methodologyHref()}
           data-testid="passport-methodology-link"
@@ -967,7 +950,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
     .map((dir) => synthetic.facade.find((sector) => sector.dir === dir)?.label ?? null)
     .filter((label): label is string => label !== null);
   return (
-    <SyntheticCard index="02" title="Солнце и этажи" note="МОСКВА · СОЛНЦЕ 19°">
+    <SyntheticCard index="02" title="Солнце и этажи — сценарий" note="ДОПУЩЕНИЕ · СОЛНЦЕ 19°">
       <div className="flex items-end gap-2">
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY }}>
           {solar.recommendedFloor === null
@@ -1066,7 +1049,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
   return (
     <SyntheticCard
       index="04"
-      title="Оценка парковки в окружении"
+      title="Парковка в окружении 200 м"
       note="ЭВРИСТИКА · 200 М"
       testId="parking-card"
     >
@@ -1305,10 +1288,12 @@ function HeroPassport({
   dossier,
   targetFloor,
   onFloorChange,
+  onOpenReport,
 }: {
   dossier: BuildingDossier;
   targetFloor: number | null;
   onFloorChange: (floor: number | null) => void;
+  onOpenReport: () => void;
 }) {
   const building = dossier.building;
   const silhouette = silhouetteOf(building);
@@ -1342,15 +1327,15 @@ function HeroPassport({
     <div className="grid gap-3 md:grid-cols-2">
       <GraphicCard
         index="1"
-        title="Куда выходят окна: простор или окна соседа"
+        title="Куда выходят окна — сценарий по контурам"
         note="СЕВЕР · ВОСТОК · ЮГ · ЗАПАД"
       >
         <SectorRadarSVG synthetic={synthetic} footprint={building.footprint ?? null} />
       </GraphicCard>
       <GraphicCard
         index="2"
-        title="На каких этажах будет солнце, а где тень"
-        note="МОСКВА · СОЛНЦЕ 19°"
+        title="На каких этажах бывает солнце — сценарий"
+        note="ДОПУЩЕНИЕ · СОЛНЦЕ 19°"
       >
         <div className="mb-2">
           <FloorStepper
@@ -1362,10 +1347,10 @@ function HeroPassport({
         </div>
         <SolarCrossSectionSVG synthetic={synthetic} targetFloor={effectiveTargetFloor} />
       </GraphicCard>
-      <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="Север сверху">
+      <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="СХЕМА ПО КОНТУРАМ · СЕВЕР СВЕРХУ">
         <SitePlanSVG site={synthetic.site} />
       </GraphicCard>
-      <GraphicCard index="4" title="Оценка парковки в окружении 200 м и пешая доступность" note="200 М · МИНУТЫ">
+      <GraphicCard index="4" title="Парковка в окружении 200 м (эвристика) и пешая доступность" note="200 М · МИНУТЫ">
         <CourtyardMatrixSVG swarm={synthetic.swarm} />
         <div className="mt-2 border-t pt-2" style={{ borderColor: HAIR }}>
           <div className="text-[11px] font-semibold" style={{ fontFamily: MONO, color: SOFT_INK }}>
@@ -1381,11 +1366,12 @@ function HeroPassport({
     </p>
   );
 
-  // Три понятных вывода на первом экране: свет, двор, безопасность.
+  // Внебалльные факты: свет и окна — сценарий по допущениям, парковка — эвристика,
+  // шум и ДТП — факты из данных. В «Индекс окружения» они не входят.
   const conclusions: { kind: RiskGlyphKind; label: string; text: string }[] = [
-    { kind: "solar", label: "Свет и окна", text: lightConclusion(synthetic) },
-    { kind: "parking", label: "Оценка парковки в окружении", text: yardConclusion(synthetic) },
-    { kind: "alert", label: "Безопасность и тишина", text: safetyConclusion(synthetic) },
+    { kind: "solar", label: "Свет и окна · сценарий", text: lightConclusion(synthetic) },
+    { kind: "parking", label: "Парковка · эвристика, вне индекса", text: yardConclusion(synthetic) },
+    { kind: "alert", label: "Безопасность и тишина · факты", text: safetyConclusion(synthetic) },
   ];
 
   return (
@@ -1467,7 +1453,12 @@ function HeroPassport({
 
           <div className="min-w-0">
             <div className="border-t pt-4 lg:border-t-0 lg:pt-1" style={{ borderColor: HAIR }}>
-              <Kicker>Что важно знать</Kicker>
+              <Kicker>Вне индекса · что важно знать</Kicker>
+              <p className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
+                Эти пункты не входят в «{ENVIRONMENT_INDEX_TERM}»: свет и окна —
+                сценарная оценка по допущениям, парковка — эвристика, шум и ДТП —
+                факты из открытых данных.
+              </p>
               <div className="mt-3 space-y-2.5">
                 {conclusions.map((item, index) => (
                   <div
@@ -1521,6 +1512,14 @@ function HeroPassport({
                 >
                   Поделиться
                 </button>
+                <button
+                  type="button"
+                  onClick={onOpenReport}
+                  className="border px-4 py-3 text-[11px] font-semibold tracking-[0.04em]"
+                  style={{ borderColor: INK, fontFamily: MONO }}
+                >
+                  Полный отчёт о доме
+                </button>
               </div>
               <ShareFeedback result={shareResult} testId="passport-share-feedback" />
               <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
@@ -1536,13 +1535,37 @@ function HeroPassport({
         </div>
 
         <div className="mt-8 border-t pt-5" style={{ borderColor: INK }}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <Kicker upper={false}>Схемы · что видно из окон, где солнце и что во дворе</Kicker>
-            <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
-              Нарисовано по карте · Москва
-            </span>
-          </div>
-          <div className="mt-3">{instruments}</div>
+          <details data-testid="synthetic-details">
+            <summary
+              className="cursor-pointer text-[12px] font-semibold leading-snug"
+              style={{ fontFamily: MONO, color: INK }}
+            >
+              Подробности · сценарная оценка по типовым допущениям (не является замером)
+            </summary>
+            <div className="mt-3">
+              <p className="max-w-[80ch] text-[12px] leading-snug" style={{ color: SOFT_INK }}>
+                Схемы и карточки ниже — сценарная оценка по типовым допущениям
+                (высота этажа 3 м, солнце 19°, контуры соседних домов из OSM).
+                Это не расчёт по конкретной квартире и не является замером; в
+                «{ENVIRONMENT_INDEX_TERM}» эти схемы не входят.
+              </p>
+              <div className="mt-3">{instruments}</div>
+              {synthetic ? (
+                <div className="mt-5 grid gap-4 md:grid-cols-2">
+                  <FacadeRadar synthetic={synthetic} />
+                  <SolarCard synthetic={synthetic} />
+                  <DetourCard synthetic={synthetic} />
+                  <SwarmCard synthetic={synthetic} />
+                  <TimebombCard synthetic={synthetic} />
+                  <PedestrianSafetyCard synthetic={synthetic} />
+                </div>
+              ) : (
+                <p className="mt-3 border p-4 text-[12px]" style={{ borderColor: HAIR, color: MUTE }}>
+                  Пока не хватает данных о соседних домах для сценарных карточек.
+                </p>
+              )}
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -1671,15 +1694,62 @@ const BALANCE_TONE_TEXT: Record<"good" | "warn" | "bad", string> = {
 function RisksSection({ dossier }: { dossier: BuildingDossier }) {
   const checks = siteChecks(dossier);
   const balance = locationBalance(dossier);
+  const model = useMemo(() => buildReportModel(dossier.building), [dossier.building]);
+  const breakdown = dossier.building.breakdown;
 
   return (
     <section className="mt-14 md:mt-20">
       <SectionHead
         index="02"
-        title="Баланс локации: сильные стороны и ограничения"
-        note={`${balance.length} факторов · значение и физический ориентир`}
+        title="Главные минусы"
+        note="факты по открытым данным, без оценки состояния квартиры"
       />
-      <div className="mt-6 grid gap-3 md:grid-cols-2">
+      <div className="mt-6 border p-4 md:p-5" style={{ borderColor: HAIR, background: SURFACE }}>
+        {model.compact ? (
+          model.mainMinuses.length > 0 ? (
+            <ul className="space-y-2">
+              {model.mainMinuses.map((reason) => (
+                <li
+                  key={reason.key}
+                  className="flex items-start gap-2 text-[13px] leading-snug md:text-[14px]"
+                  style={{ color: INK }}
+                  data-testid={`main-minus-${reason.key}`}
+                >
+                  <span aria-hidden style={{ color: RED, fontFamily: MONO }}>
+                    {humanReasonSign(reason)}
+                  </span>
+                  <span>{humanReasonPhrase(reason, breakdown)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13px] leading-snug" style={{ color: SOFT_INK }}>
+              {model.hasFactorData
+                ? "Существенных минусов по этим данным не нашли — проверьте пункты ниже лично."
+                : "Недостаточно данных, чтобы назвать главные минусы."}
+            </p>
+          )
+        ) : model.redFlags.length > 0 ? (
+          <ul className="space-y-2">
+            {model.redFlags.map(([kind, entry]) => (
+              <li key={kind} className="text-[13px] leading-snug" style={{ color: INK }}>
+                {PENALTY_LABELS[kind] ?? kind} — в {Math.round(entry.distance_m)} м
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] leading-snug" style={{ color: SOFT_INK }}>
+            {model.hasFactorData
+              ? "Существенных минусов по этим данным не нашли — проверьте пункты ниже лично."
+              : "Недостаточно данных, чтобы назвать главные минусы."}
+          </p>
+        )}
+      </div>
+
+      <div className="mt-8">
+        <Kicker upper={false}>Сильные стороны и ограничения по фактам</Kicker>
+      </div>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
         {balance.map((row) => {
           const toneColor =
             row.tone === "bad" ? RED : row.tone === "good" ? "#3E6B00" : INK;
@@ -1741,7 +1811,7 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
       </div>
 
       <div className="mt-8 border-t pt-6" style={{ borderColor: INK }}>
-        <Kicker upper={false}>Проверить на месте · 3 пункта</Kicker>
+        <Kicker upper={false}>Проверить лично · 3 пункта</Kicker>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           {checks.slice(0, 3).map((check, i) => (
             <div
@@ -1760,100 +1830,6 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
           ))}
         </div>
       </div>
-    </section>
-  );
-}
-
-function TelemetrySection({
-  dossier,
-  show,
-  onToggle,
-  onOpenReport,
-  onCompare,
-}: {
-  dossier: BuildingDossier;
-  show: boolean;
-  onToggle: () => void;
-  onOpenReport: () => void;
-  onCompare: () => void;
-}) {
-  const synthetic = dossier.synthetic;
-  return (
-    <section className="mt-14 md:mt-20">
-      <SectionHead
-        index="03"
-        title="Все измерения"
-        note="7 факторов · окна, солнце, двор и маршруты"
-      />
-
-      <div className="mt-5 flex flex-col gap-2 md:flex-row">
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={show}
-          className="flex flex-1 items-center justify-between gap-4 border px-4 py-4 text-left transition-colors hover:opacity-90 md:px-6"
-          style={{ borderColor: INK, background: INK, color: ACID, fontFamily: MONO }}
-        >
-          <span className="text-[11px] font-semibold leading-snug tracking-[0.04em]">
-            {show
-              ? "Свернуть измерения"
-              : "Показать все измерения: 7 факторов, окна, двор и маршруты"}
-          </span>
-          <span className="text-[20px] leading-none">{show ? "−" : "+"}</span>
-        </button>
-        <button
-          type="button"
-          onClick={onOpenReport}
-          className="border px-4 py-4 text-[11px] font-semibold tracking-[0.04em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-5"
-          style={{ borderColor: INK, fontFamily: MONO }}
-        >
-          Полный отчёт о доме
-        </button>
-        <button
-          type="button"
-          disabled
-          aria-disabled="true"
-          data-testid="pdf-soon"
-          title="Скачивание PDF-протокола появится позже"
-          className="cursor-not-allowed border border-dashed px-4 py-4 text-[11px] font-semibold tracking-[0.04em] opacity-70 md:px-5"
-          style={{ borderColor: MUTE, color: MUTE, fontFamily: MONO }}
-        >
-          PDF · скоро
-        </button>
-      </div>
-
-      {show && (
-        <div className="mt-6 space-y-6">
-          <div>
-            <Kicker upper={false}>7 факторов и их вес в оценке</Kicker>
-            <div className="mt-3">
-              <FactorTable dossier={dossier} />
-            </div>
-          </div>
-          {!synthetic ? (
-            <p className="border p-4 text-[12px]" style={{ borderColor: HAIR, color: MUTE }}>
-              Пока не хватает данных о соседних домах для этих схем.
-            </p>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              <FacadeRadar synthetic={synthetic} />
-              <SolarCard synthetic={synthetic} />
-              <DetourCard synthetic={synthetic} />
-              <SwarmCard synthetic={synthetic} />
-              <TimebombCard synthetic={synthetic} />
-              <PedestrianSafetyCard synthetic={synthetic} />
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={onCompare}
-            className="border-b pb-1 text-[11px] font-semibold tracking-[0.04em] hover:text-[#6E6C64]"
-            style={{ borderColor: INK, fontFamily: MONO }}
-          >
-            Сравнить с другим домом →
-          </button>
-        </div>
-      )}
     </section>
   );
 }
@@ -2345,123 +2321,12 @@ function VsFactorsDetail({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
   );
 }
 
-function ProSoonModal({ onClose }: { onClose: () => void }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const dialog = dialogRef.current;
-      if (!dialog) return;
-      const focusables = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
-        ),
-      );
-      if (focusables.length === 0) {
-        event.preventDefault();
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      const inside = active instanceof Node && dialog.contains(active);
-      if (event.shiftKey && (!inside || active === first)) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (!inside || active === last)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{ background: "rgba(17,18,16,0.78)" }}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Полный доступ · скоро"
-        className="w-full max-w-[520px] p-6 md:p-8"
-        style={{ background: INK, color: PAPER }}
-      >
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: ACID }}>
-            Полный доступ · скоро
-          </span>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Закрыть"
-            className="border px-2 py-0.5 text-[12px] leading-none"
-            style={{ borderColor: "#4A4A45", color: "#DAD7CE", fontFamily: MONO }}
-          >
-            ESC
-          </button>
-        </div>
-        <h2 className="mt-4 text-2xl font-semibold uppercase leading-tight md:text-3xl" style={{ fontFamily: DISPLAY }}>
-          Полный доступ скоро
-        </h2>
-        <p className="mt-2 text-[13px] leading-snug" style={{ color: "#C9C6BD" }}>
-          Онлайн-оплата и PDF-протокол ещё готовятся. Пока все проверки домов, сравнение и отчёт доступны
-          бесплатно и без лимита.
-        </p>
-        <div className="mt-5 flex flex-wrap items-end gap-3 border-y py-4" style={{ borderColor: "#33332F" }}>
-          <span className="text-5xl font-semibold leading-none" style={{ fontFamily: DISPLAY, color: ACID }}>
-            {PRO_PRICE_RUB} ₽
-          </span>
-          <span className="pb-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            / полный доступ · {PRO_SCAN_COUNT} проверок · скоро
-          </span>
-        </div>
-        <ul className="mt-4 space-y-1.5 text-[13px]" style={{ color: "#DAD7CE" }}>
-          {[
-            `${PRO_SCAN_COUNT} проверок домов без ограничений`,
-            "Сравнить 2 дома и вердикт терминала",
-            "PDF-протокол для просмотра — скоро",
-            "История проверок в этом браузере — скоро",
-          ].map((item) => (
-            <li key={item} className="flex gap-2">
-              <span style={{ color: ACID, fontFamily: MONO }}>+</span>
-              <span>{item}</span>
-            </li>
-          ))}
-        </ul>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-5 w-full border px-4 py-2.5 text-[11px] font-semibold tracking-[0.04em]"
-          style={{ borderColor: "#4A4A45", color: "#DAD7CE", fontFamily: MONO }}
-        >
-          Понятно
-        </button>
-        <p className="mt-3 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#7F7C74" }}>
-          Оплата и PDF появятся позже · сейчас всё бесплатно
-        </p>
-      </div>
-    </div>
-  );
-}
-
 export default function TerminalPage() {
   const [mode, setMode] = useState<Mode>("single");
   const [entries, setEntries] = useState<SearchEntry[]>([]);
   const [entriesLoading, setEntriesLoading] = useState(false);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [used, setUsed] = useState(0);
-  const [proOpen, setProOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadIssue, setLoadIssue] = useState<{
     kind: BuildingLoadErrorKind;
@@ -2476,14 +2341,12 @@ export default function TerminalPage() {
   const [compareLoading, setCompareLoading] = useState(false);
   const [approvedPair, setApprovedPair] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
-  const [showTelemetry, setShowTelemetry] = useState(false);
   const [showFactors, setShowFactors] = useState(false);
   const [targetFloor, setTargetFloor] = useState<number | null>(null);
   const { result: compareShareResult, share: shareCompare } = useShareAction();
   const [comparePosterBusy, setComparePosterBusy] = useState(false);
   const [comparePosterError, setComparePosterError] = useState<string | null>(null);
 
-  const usedRef = useRef(0);
   const singleSeq = useRef(0);
   const slotSeq = useRef<Record<Slot, number>>({ A: 0, B: 0 });
   const mountedRef = useRef(true);
@@ -2491,15 +2354,6 @@ export default function TerminalPage() {
 
   useEffect(() => {
     mountedRef.current = true;
-    try {
-      const raw = window.localStorage.getItem(SCAN_KEY);
-      const parsed = raw === null ? 0 : Number(raw);
-      const safe = Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
-      usedRef.current = safe;
-      setUsed(safe);
-    } catch {
-      usedRef.current = 0;
-    }
     return () => {
       mountedRef.current = false;
     };
@@ -2530,54 +2384,37 @@ export default function TerminalPage() {
       });
   }, [entries.length]);
 
-  const bumpUsed = useCallback(() => {
-    usedRef.current += 1;
-    setUsed(usedRef.current);
-    try {
-      window.localStorage.setItem(SCAN_KEY, String(usedRef.current));
-    } catch {
-      // приватный режим — счётчик живёт только в памяти
-    }
-  }, []);
-
   const results = useMemo(() => searchAddresses(entries, query, 8), [entries, query]);
 
-  const pickSingle = useCallback(
-    async (id: number, countScan = true) => {
-      setQuery("");
-      setError(null);
-      setLoadIssue(null);
-      const seq = ++singleSeq.current;
-      setSingleLoading(true);
-      setShowTelemetry(false);
-      try {
-        const dossier = await loadBuildingDossier(id);
-        if (seq !== singleSeq.current) return;
-        if (dossier.building.isHome === false) {
-          setSingle(null);
-          setLoadIssue({ kind: "non-residential", message: "Нежилое" });
-          return;
-        }
-        setSingle(dossier);
-        // Прямая ссылка (?b=/?building=) — это просмотр, а не проверка:
-        // счётчик проверок её не учитывает.
-        if (countScan) bumpUsed();
-      } catch (err: unknown) {
-        if (seq === singleSeq.current) {
-          if (err instanceof BuildingLoadError) {
-            setSingle(null);
-            setError(null);
-            setLoadIssue({ kind: err.kind, message: err.message });
-          } else {
-            setError(err instanceof Error ? err.message : "Не удалось загрузить дом");
-          }
-        }
-      } finally {
-        if (seq === singleSeq.current) setSingleLoading(false);
+  const pickSingle = useCallback(async (id: number) => {
+    setQuery("");
+    setError(null);
+    setLoadIssue(null);
+    const seq = ++singleSeq.current;
+    setSingleLoading(true);
+    try {
+      const dossier = await loadBuildingDossier(id);
+      if (seq !== singleSeq.current) return;
+      if (dossier.building.isHome === false) {
+        setSingle(null);
+        setLoadIssue({ kind: "non-residential", message: "Нежилое" });
+        return;
       }
-    },
-    [bumpUsed],
-  );
+      setSingle(dossier);
+    } catch (err: unknown) {
+      if (seq === singleSeq.current) {
+        if (err instanceof BuildingLoadError) {
+          setSingle(null);
+          setError(null);
+          setLoadIssue({ kind: err.kind, message: err.message });
+        } else {
+          setError(err instanceof Error ? err.message : "Не удалось загрузить дом");
+        }
+      }
+    } finally {
+      if (seq === singleSeq.current) setSingleLoading(false);
+    }
+  }, []);
 
   // Прямая ссылка ?cmp=<A>,<B> открывает сравнение, ?b=<id>/?building=<id> —
   // дом (регистр имён параметров не важен, в т.ч. ?B=).
@@ -2615,7 +2452,7 @@ export default function TerminalPage() {
       setLoadIssue({ kind: "not-found", message: "Дом не найден" });
       return;
     }
-    void pickSingle(id, false);
+    void pickSingle(id);
   }, [pickSingle]);
 
   const pickSlot = useCallback(async (slot: Slot, id: number) => {
@@ -2848,44 +2685,39 @@ export default function TerminalPage() {
             Карта окружения · Москва
           </span>
           <div className="col-span-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 md:order-last md:col-span-1 md:flex-nowrap md:gap-x-6">
-            <div className="flex items-baseline gap-3 md:gap-5">
-              <button
-                type="button"
-                onClick={() => {
-                  setLoadIssue(null);
-                  setMode("single");
-                }}
-                className="border-b-2 pb-0.5 text-[11px] font-semibold tracking-[0.04em] md:pb-1 md:text-[11px] md:tracking-[0.04em]"
-                style={{
-                  fontFamily: MONO,
-                  borderColor: mode === "single" ? INK : "transparent",
-                  color: mode === "single" ? INK : MUTE,
-                }}
-              >
-                Один дом
-              </button>
-              <button
-                type="button"
-                onClick={openCompare}
-                className="border-b-2 pb-0.5 text-[11px] font-semibold tracking-[0.04em] md:pb-1 md:text-[11px] md:tracking-[0.04em]"
-                style={{
-                  fontFamily: MONO,
-                  borderColor: mode === "vs" ? INK : "transparent",
-                  color: mode === "vs" ? INK : MUTE,
-                }}
-              >
-                Сравнить 2 дома
-              </button>
-            </div>
-            <button
-              type="button"
-              data-testid="pro-soon-open"
-              onClick={() => setProOpen(true)}
-              className="border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[11px] md:tracking-[0.04em]"
-              style={{ borderColor: INK, fontFamily: MONO }}
-            >
-              Pro · скоро
-            </button>
+            {(single || mode === "vs") && (
+              <div className="flex items-baseline gap-3 md:gap-5">
+                {mode === "vs" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoadIssue(null);
+                      setMode("single");
+                    }}
+                    className="border-b-2 pb-0.5 text-[11px] font-semibold tracking-[0.04em] md:pb-1 md:text-[11px] md:tracking-[0.04em]"
+                    style={{
+                      fontFamily: MONO,
+                      borderColor: "transparent",
+                      color: MUTE,
+                    }}
+                  >
+                    Один дом
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openCompare}
+                  className="border-b-2 pb-0.5 text-[11px] font-semibold tracking-[0.04em] md:pb-1 md:text-[11px] md:tracking-[0.04em]"
+                  style={{
+                    fontFamily: MONO,
+                    borderColor: mode === "vs" ? INK : "transparent",
+                    color: mode === "vs" ? INK : MUTE,
+                  }}
+                >
+                  Сравнить 2 дома
+                </button>
+              </div>
+            )}
             <a
               href={mapHref}
               className="border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[11px] md:tracking-[0.04em]"
@@ -2954,15 +2786,16 @@ export default function TerminalPage() {
                     className="text-[26px] font-semibold uppercase leading-[1.06] md:text-[30px] lg:text-[34px]"
                     style={{ fontFamily: DISPLAY }}
                   >
-                    Инженерный разбор дома и двора
+                    Что не так с домом
                   </h1>
                   <p
                     className="mt-2.5 max-w-[58ch] text-[15px] leading-snug"
                     style={{ color: SOFT_INK }}
                   >
-                    {ENVIRONMENT_INDEX_TERM} 0–10: свет по этажам, вид из окон, тишина
-                    фасадов, плотность двора и пешая доступность по геометрии застройки
-                    Москвы. Рядом — оценка парковки и безопасность пеших маршрутов.
+                    {ENVIRONMENT_INDEX_TERM} 0–10 по открытым данным о доме и районе:
+                    доступность, зелень, транспорт, промышленность, дом, плотность и
+                    ветер. Это авторская эвристика, не является замером или оценкой
+                    стоимости; нормативны только радиусы СЗЗ по СанПиН.
                   </p>
                 </>
               )}
@@ -2992,7 +2825,7 @@ export default function TerminalPage() {
           <div>
             {singleLoading && (
               <div className="mt-8 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
-                Сканирую дом… 7 факторов, контур, район
+                Загружаю данные о доме… 7 факторов, контур, район
               </div>
             )}
             {!singleLoading && single && single.building.isHome !== false && (
@@ -3001,27 +2834,9 @@ export default function TerminalPage() {
                   dossier={single}
                   targetFloor={targetFloor}
                   onFloorChange={setTargetFloor}
+                  onOpenReport={openReport}
                 />
                 <RisksSection dossier={single} />
-                <TelemetrySection
-                  dossier={single}
-                  show={showTelemetry}
-                  onToggle={() => setShowTelemetry((value) => !value)}
-                  onOpenReport={openReport}
-                  onCompare={() => {
-                    setError(null);
-                    setMode("vs");
-                    if (slideA?.building.id === single.building.id) {
-                      setActiveSlot(slideB ? "B" : "A");
-                    } else if (slideB?.building.id === single.building.id) {
-                      setActiveSlot(slideA ? "A" : "B");
-                    } else {
-                      setSlideA(single);
-                      setSlideB(null);
-                      setActiveSlot("B");
-                    }
-                  }}
-                />
               </>
             )}
           </div>
@@ -3152,7 +2967,6 @@ export default function TerminalPage() {
                   О данных
                 </summary>
                 <div className="mt-1.5 space-y-0.5 text-[11px]" style={{ color: MUTE }}>
-                  <div>MVP · проверено: {used}</div>
                   <div>
                     Объектов в индексе:{" "}
                     {entries.length ? entries.length.toLocaleString("ru-RU") : entriesLoading ? "…" : "—"}
@@ -3162,7 +2976,17 @@ export default function TerminalPage() {
                 </div>
               </details>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="osm-attribution"
+                className="underline decoration-dotted underline-offset-2"
+                style={{ color: MUTE }}
+              >
+                © OpenStreetMap contributors
+              </a>
               <a href={mapHref} className="underline" style={{ color: MUTE }}>
                 3D-карта ↗
               </a>
@@ -3174,8 +2998,6 @@ export default function TerminalPage() {
       {reportOpen && single && single.building.isHome !== false && (
         <BuildingReport building={single.building} onClose={() => setReportOpen(false)} />
       )}
-
-      {proOpen && <ProSoonModal onClose={() => setProOpen(false)} />}
     </div>
   );
 }

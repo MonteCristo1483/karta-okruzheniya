@@ -60,6 +60,12 @@ test("Методика: страница открывается, есть ста
   await expect(page.getByTestId("methodology-no-data")).toContainText(
     "не штрафуем",
   );
+  const osm = page.getByTestId("methodology-osm-attribution");
+  await expect(osm).toHaveText("© OpenStreetMap contributors");
+  await expect(osm).toHaveAttribute(
+    "href",
+    "https://www.openstreetmap.org/copyright",
+  );
   const pageText = await page.getByTestId("methodology-page").innerText();
   for (const needle of [
     "Шум в дБ",

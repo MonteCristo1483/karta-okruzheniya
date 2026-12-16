@@ -26,6 +26,26 @@ export type PenaltyEntry = {
   penalty: number;
 } | null;
 
+export type V2BreakdownFactor = {
+  value?: number | null;
+  status?: string;
+  distance_m?: number | null;
+  class?: string | null;
+  name?: string | null;
+  hazard_class?: string | null;
+  year?: number | null;
+  rule?: string | null;
+  material?: string | null;
+  density_m2_per_ha?: number | null;
+  sector?: string | null;
+  sources?: number | null;
+  normalizer?: number | null;
+  types?: Record<
+    string,
+    { distance_m?: number | null; component?: number | null; weight?: number | null } | null
+  >;
+};
+
 export type BuildingBreakdown = {
   v?: number;
   i?: number | null;
@@ -36,6 +56,15 @@ export type BuildingBreakdown = {
   index?: number;
   bonuses?: Record<string, BonusEntry>;
   penalties?: Record<string, PenaltyEntry>;
+  /**
+   * Сырые факторы v2 из GeoJSON (расстояния, классы, год) — только для
+   * человеческого объяснения балла; в тайлах их нет, поэтому поля опциональны.
+   */
+  v2?: {
+    index?: number | null;
+    flags?: string[];
+    factors?: Record<string, V2BreakdownFactor>;
+  };
 };
 
 export function isCompactBreakdown(b: BuildingBreakdown | null): b is BuildingBreakdown & { v: number; f: (number | null)[] } {

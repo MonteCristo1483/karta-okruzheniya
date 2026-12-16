@@ -34,7 +34,7 @@ const ui = Manrope({
 const SITE_URL = "https://montecristo1483.github.io";
 const OG_IMAGE = "/karta-okruzheniya/og.jpg";
 const DESCRIPTION =
-  "Индекс окружения дома 0–10 по открытым данным: свет, двор, шум, доступность и главные минусы. Жилые дома Москвы.";
+  "Индекс окружения дома 0–10 по открытым данным: доступность, зелень, транспорт, промышленность, дом, плотность и ветер. Авторская эвристика, не оценка стоимости. Жилые дома Москвы.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

@@ -51,6 +51,22 @@
     font-weight: 700;
     text-decoration: none;
   }
+  .osm {
+    margin: 16px 0 0;
+    font-size: 12px;
+    color: #6b7280;
+  }
+  .osm a {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    color: #4b5563;
+    font-size: 12px;
+    font-weight: 400;
+    text-decoration: underline;
+  }
 </style>
 </head>
 <body>
@@ -60,6 +76,7 @@
   <p data-offline-route>Карта, красные зоны и загрузка новых данных требуют интернета — офлайн-карты нет.</p>
   <p>Сохранённые терминал проверки дома и отчёт могут открыться, если вы заходили в них раньше, пока есть сеть.</p>
   <a href="/karta-okruzheniya/">Открыть сохранённый терминал</a>
+  <p class="osm">Данные карты: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> (ODbL)</p>
 </main>
 <script>
 // Уточняем причину по адресу, который остался в строке браузера.

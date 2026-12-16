@@ -263,7 +263,17 @@ export default function MethodologyPage() {
         <footer className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[11px] leading-relaxed" style={{ color: MUTED }}>
             {ENVIRONMENT_INDEX_TERM} · методика {methodology.version} ·{" "}
-            {methodology.date}
+            {methodology.date} ·{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="methodology-osm-attribution"
+              className="underline decoration-dotted underline-offset-4"
+              style={{ color: MUTED }}
+            >
+              © OpenStreetMap contributors
+            </a>
           </p>
           <a
             href={mapHrefForBuilding(null)}

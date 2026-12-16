@@ -9,9 +9,10 @@ test("Главная: терминал и кнопка 3D-КАРТА ведёт 
   await page.goto("./");
 
   await expect(
-    page.getByRole("heading", { name: /Инженерный разбор дома/i }),
+    page.getByRole("heading", { name: /Что не так с домом/i }),
   ).toBeVisible();
   await expect(page.getByLabel("Поиск дома по адресу")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Сравнить 2 дома" })).toHaveCount(0);
 
   // Ссылка есть в шапке и в подвале — берём шапку (первую).
   const mapLink = page.getByRole("link", { name: "3D-КАРТА" }).first();
@@ -32,7 +33,7 @@ test("Главная: ?b=<id> сразу открывает дом", async ({ pa
   expect(new URL(page.url()).searchParams.get("b")).toBe(String(CITY_ID));
 });
 
-test("Главная: ?b=1180386050 — сводка, aria и карточки «Куда выходят окна» согласованы", async ({
+test("Главная: ?b=1180386050 — сводка, aria и сценарные карточки «Куда выходят окна» согласованы", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -43,6 +44,10 @@ test("Главная: ?b=1180386050 — сводка, aria и карточки �
 
   await page.goto("?b=1180386050");
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({ timeout: 20_000 });
+  const syntheticDetails = page.getByTestId("synthetic-details");
+  await expect(syntheticDetails).toBeVisible();
+  expect(await syntheticDetails.evaluate((el) => el.hasAttribute("open"))).toBe(false);
+  await syntheticDetails.locator("summary").first().click();
   const radar = page.getByRole("img", { name: /Куда выходят окна/ });
   await expect(radar).toBeVisible({ timeout: 20_000 });
   const aria = (await radar.getAttribute("aria-label")) ?? "";
@@ -90,7 +95,7 @@ test("Главная: ?b=1180386050 — карточка парковки чес
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({ timeout: 20_000 });
 
   const conclusion = await page.getByTestId("conclusion-parking").innerText();
-  await page.getByRole("button", { name: /Показать все измерения/i }).click();
+  await page.getByTestId("synthetic-details").locator("summary").first().click();
   const card = page.getByTestId("parking-card");
   await expect(card).toBeVisible({ timeout: 20_000 });
   const cardText = await card.innerText();
@@ -151,7 +156,7 @@ test("Главная: ?b=2502658094 и контрольные дома — па�
     expect(conclusion).not.toMatch(/\b10\s+из\s+10\b/i);
     expect(conclusion).not.toMatch(/свободно/i);
 
-    await page.getByRole("button", { name: /Показать все измерения/i }).click();
+    await page.getByTestId("synthetic-details").locator("summary").first().click();
     const card = page.getByTestId("parking-card");
     await expect(card).toBeVisible({ timeout: 20_000 });
     const cardText = await card.innerText();
@@ -184,10 +189,22 @@ test("Главная: ?b=1180386050 — «Почему такой балл» р�
   // Свёрнут по умолчанию — паспорт не перегружен.
   expect(await why.evaluate((el) => el.hasAttribute("open"))).toBe(false);
 
-  const summary = why.locator("summary");
+  const summary = why.locator("summary").first();
   await expect(summary).toContainText("Почему такой балл");
   await summary.click();
   expect(await why.evaluate((el) => el.hasAttribute("open"))).toBe(true);
+
+  // Основной вид — человеческие причины без сырых 0.00.
+  const humanText = await why.innerText();
+  expect(humanText).toMatch(/[−+·]\s/);
+  expect(humanText).not.toContain("0.00");
+  expect(humanText).toContain("фактор не участвует");
+
+  // Техническая таблица (вес, значения 0–1) — за «Показать расчёт».
+  const calculation = why.getByTestId("why-calculation");
+  await expect(calculation).toBeVisible();
+  expect(await calculation.evaluate((el) => el.hasAttribute("open"))).toBe(false);
+  await calculation.locator("summary").first().click();
 
   for (const label of [
     "Транспорт",
@@ -200,9 +217,9 @@ test("Главная: ?b=1180386050 — «Почему такой балл» р�
   ]) {
     await expect(why).toContainText(label);
   }
-  const whyText = await why.innerText();
-  expect(whyText).toMatch(/вес\s+\d/);
-  expect(whyText).toContain("config/scoring.json");
+  const calcText = await why.innerText();
+  expect(calcText).toMatch(/вес\s+\d/);
+  expect(calcText).toContain("config/scoring.json");
 
   const link = page.getByTestId("passport-methodology-link");
   await expect(link).toBeVisible();
@@ -232,7 +249,7 @@ test("Главная: терминология SPEC и дисклеймер ви
     await page.setViewportSize(viewport);
     await page.goto("./");
     await expect(
-      page.getByRole("heading", { name: /Инженерный разбор дома/i }),
+      page.getByRole("heading", { name: /Что не так с домом/i }),
     ).toBeVisible();
 
     const body = await page.locator("body").innerText();
@@ -377,7 +394,7 @@ test("Главная: первый экран — h1, поиск и пример
     await page.setViewportSize(viewport);
     await page.goto("./");
 
-    const h1 = page.getByRole("heading", { name: /Инженерный разбор дома/i });
+    const h1 = page.getByRole("heading", { name: /Что не так с домом/i });
     await expect(h1).toBeVisible();
     const search = page.getByLabel("Поиск дома по адресу");
     await expect(search).toBeVisible();
@@ -428,7 +445,13 @@ test("Главная: футер — снимок данных виден, де�
   const footer = page.locator("footer");
   const footerText = await footer.innerText();
   expect(footerText).not.toContain("MVP // ПРОВЕРЕНО");
+  expect(footerText).not.toContain("MVP · проверено");
   expect(footerText).not.toMatch(/[⌜⌝]/);
+
+  const osm = page.getByTestId("osm-attribution");
+  await expect(osm).toBeVisible();
+  await expect(osm).toHaveText("© OpenStreetMap contributors");
+  await expect(osm).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
 
   const details = footer.locator("details");
   await expect(details).toHaveCount(1);
@@ -436,7 +459,7 @@ test("Главная: футер — снимок данных виден, де�
   expect(await details.evaluate((el) => el.hasAttribute("open"))).toBe(false);
   await details.locator("summary").click();
   expect(await details.evaluate((el) => el.hasAttribute("open"))).toBe(true);
-  await expect(details).toContainText("MVP · проверено:");
+  await expect(details).not.toContainText("MVP · проверено:");
   await expect(details).toContainText("Объектов в индексе:");
   await expect(details).toContainText("Данные: OSM · data.mos.ru · ГИС ЖКХ");
   expect(errors).toEqual([]);
@@ -539,7 +562,7 @@ test("Главная: микротекст HTML не меньше 11px и нет
         });
       } else {
         await expect(
-          page.getByRole("heading", { name: /Инженерный разбор дома и двора/i }),
+          page.getByRole("heading", { name: /Что не так с домом/i }),
         ).toBeVisible();
       }
 
@@ -548,16 +571,17 @@ test("Главная: микротекст HTML не меньше 11px и нет
       expect(initial.overflow, `горизонтальный скролл на ${url} ${viewport.width}px`).toBeLessThanOrEqual(1);
 
       if (url.includes("b=")) {
-        await page.getByRole("button", { name: /Показать все измерения/i }).click();
+        await page.getByTestId("synthetic-details").locator("summary").first().click();
         await expect(page.getByTestId("parking-card")).toBeVisible({ timeout: 20_000 });
         const expanded = await scan();
-        expect(expanded.small, `маленький текст в измерениях ${viewport.width}px`).toEqual([]);
-        expect(expanded.overflow, `горизонтальный скролл в измерениях ${viewport.width}px`).toBeLessThanOrEqual(1);
+        expect(expanded.small, `маленький текст в подробностях ${viewport.width}px`).toEqual([]);
+        expect(expanded.overflow, `горизонтальный скролл в подробностях ${viewport.width}px`).toBeLessThanOrEqual(1);
 
-        // «Почему такой балл» тоже без мелкого текста и скролла в раскрытом виде.
+        // «Почему такой балл» и расчёт тоже без мелкого текста и скролла в раскрытом виде.
         const why = page.getByTestId("passport-why-score");
         await expect(why).toBeVisible();
-        await why.locator("summary").click();
+        await why.locator("summary").first().click();
+        await why.getByTestId("why-calculation").locator("summary").first().click();
         const whyScan = await scan();
         expect(whyScan.small, `маленький текст в «Почему такой балл» ${viewport.width}px`).toEqual([]);
         expect(whyScan.overflow, `горизонтальный скролл в «Почему такой балл» ${viewport.width}px`).toBeLessThanOrEqual(1);

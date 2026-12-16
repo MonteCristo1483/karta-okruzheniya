@@ -173,5 +173,6 @@ test("Паспорт терминала: «Почему такой балл» р
   assert.match(terminal, /methodologyHref\(\)/);
   assert.match(terminal, /Методика и источники/);
   assert.match(terminal, /buildReportModel\(dossier\.building\)/);
-  assert.match(terminal, /formatReason\(reason\)/);
+  assert.match(terminal, /formatHumanReason\(reason, breakdown\)/);
+  assert.match(terminal, /Показать расчёт/);
 });
