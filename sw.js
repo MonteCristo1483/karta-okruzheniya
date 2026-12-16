@@ -3,7 +3,7 @@
 // network-first: после деплоя пользователь сразу видит новую версию и
 // свежие данные, офлайн — из кэша. Хэшированные чанки —
 // stale-while-revalidate: открываются мгновенно и при сети, и из кэша.
-const CACHE_NAME = "karta-okruzheniya-v14";
+const CACHE_NAME = "karta-okruzheniya-v15";
 const BASE = "/karta-okruzheniya";
 const OFFLINE_URL = BASE + "/offline.html";
 
@@ -144,7 +144,8 @@ self.addEventListener("fetch", (event) => {
   // а после деплоя клиент должен видеть свежий файл. Пусть идёт напрямую.
   if (url.pathname.endsWith(".pmtiles")) return;
   // Данные — тоже network-first: файл по тому же URL перезаписывается
-  // при деплое, stale-first отдавал старые geojson до следующего захода.
+  // при деплое, stale-first отдавал старые данные до следующего захода.
+  // Это же покрывает report-payload (data/report/...): файлы меньше geojson.
   const isData = url.pathname.startsWith(BASE + "/data/");
   event.respondWith(
     event.request.mode === "navigate" || isData
