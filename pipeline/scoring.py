@@ -161,12 +161,15 @@ JOIN zones z
  AND ST_Intersects(b.geometry, z.geometry)
 """
 
-# Дом: ближайшая запись реестра (год, серия, материал) в радиусе match_radius.
+# Дом: год — из официальной таблицы building_year_match (ГИС ЖКХ:
+# building_year/operation_year + OSM-теги, как в экспорте), серия и материал —
+# из ближайшей записи реестра building_years в радиусе match_radius.
 V2_HOME = """
-SELECT b.osm_id, y.building_year, y.series, y.material
+SELECT b.osm_id, m.building_year, y.series, y.material
 FROM {scope} b
+LEFT JOIN building_year_match m ON m.osm_id = b.osm_id
 LEFT JOIN LATERAL (
-    SELECT y.building_year, y.series, y.material
+    SELECT y.series, y.material
     FROM building_years y
     WHERE y.geom && ST_Expand(b.geometry, %s)
       AND ST_DistanceSphere(ST_PointOnSurface(b.geometry), y.geom) <= %s
