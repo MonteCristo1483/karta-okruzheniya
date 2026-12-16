@@ -27,11 +27,17 @@ test("Связка: терминал ?b=<id> → ссылка на карту о
   page,
 }) => {
   const errors = watchErrors(page);
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
 
   await page.goto(`?b=${ID}`);
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
     timeout: 20_000,
   });
+  expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
+  expect(
+    requests.some((url) => url.includes(`/data/report/1255704/buildings.json.gz`)),
+  ).toBe(true);
 
   const mapLink = page.getByRole("link", { name: "3D-КАРТА" }).first();
   await expect(mapLink).toHaveAttribute("href", `${BASE}/map/?building=${ID}`);
@@ -58,6 +64,8 @@ test("Связка: из шторки карты «Инженерный разб
   page,
 }) => {
   const errors = watchErrors(page);
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
 
   await page.goto(`map/?building=${ID}`);
   const sheet = page.locator("#building-sheet");
@@ -77,6 +85,10 @@ test("Связка: из шторки карты «Инженерный разб
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
     timeout: 20_000,
   });
+  expect(requests.filter((item) => /\/buildings\.geojson$/.test(item))).toEqual([]);
+  expect(
+    requests.some((item) => item.includes(`/data/report/1255704/buildings.json.gz`)),
+  ).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -84,6 +96,8 @@ test("Связка: из отчёта карты «Инженерный разб
   page,
 }) => {
   const errors = watchErrors(page);
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
 
   await page.goto(`map/?building=${ID}&view=report`);
   const report = page.getByTestId("building-report");
@@ -103,6 +117,10 @@ test("Связка: из отчёта карты «Инженерный разб
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
     timeout: 20_000,
   });
+  expect(requests.filter((item) => /\/buildings\.geojson$/.test(item))).toEqual([]);
+  expect(
+    requests.some((item) => item.includes(`/data/report/1255704/buildings.json.gz`)),
+  ).toBe(true);
   expect(errors).toEqual([]);
 });
 

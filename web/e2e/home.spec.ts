@@ -340,6 +340,7 @@ test("Главная: до ввода поиска index.json.gz не запра
 
   expect(requests.filter((url) => url.endsWith("/data/index.json.gz"))).toEqual([]);
   expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
+  expect(requests.filter((url) => url.includes("/data/report/"))).toEqual([]);
 });
 
 test("Главная: ввод адреса лениво грузит индекс и находит дом", async ({ page }) => {
@@ -370,7 +371,7 @@ test("Главная: ввод адреса лениво грузит индек
   expect(failedRequests).toEqual([]);
 });
 
-test("Главная: ?b=1180386050 — geojson только одного района, без index.json.gz", async ({
+test("Главная: ?b=1180386050 — report-payload одного района вместо geojson, без index.json.gz", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -388,9 +389,11 @@ test("Главная: ?b=1180386050 — geojson только одного рай
   await page.goto("?b=1180386050");
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({ timeout: 20_000 });
 
-  const geojsonUrls = requests.filter((url) => /\/buildings\.geojson$/.test(url));
-  expect(geojsonUrls).toHaveLength(1);
-  expect(geojsonUrls[0]).toMatch(/\/data\/districts\/1255704\/buildings\.geojson$/);
+  const payloadUrls = requests.filter((url) => url.includes("/data/report/")).sort();
+  expect(payloadUrls).toHaveLength(2);
+  expect(payloadUrls[0]).toMatch(/\/data\/report\/1255704\/breakdown\/2\.json\.gz$/);
+  expect(payloadUrls[1]).toMatch(/\/data\/report\/1255704\/buildings\.json\.gz$/);
+  expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
   expect(requests.filter((url) => url.endsWith("/data/index.json.gz"))).toEqual([]);
   expect(errors).toEqual([]);
   expect(failedRequests).toEqual([]);

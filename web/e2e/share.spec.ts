@@ -55,12 +55,22 @@ test("share: паспорт терминала копирует канониче
   page,
 }) => {
   const errors = watchErrors(page);
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
   await mockShareClipboard(page, "copy");
 
   await page.goto(`?b=${ID}`);
   await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
     timeout: 20_000,
   });
+
+  expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
+  expect(
+    requests.some((url) => url.includes(`/data/report/1255704/buildings.json.gz`)),
+  ).toBe(true);
+  expect(
+    requests.some((url) => url.includes(`/data/report/1255704/breakdown/2.json.gz`)),
+  ).toBe(true);
 
   const button = page.getByTestId("passport-share");
   await expect(button).toBeVisible();
@@ -78,12 +88,22 @@ test("share: сравнение копирует рабочий /r/?cmp=<A>,<B> 
   page,
 }) => {
   const errors = watchErrors(page);
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
   await mockShareClipboard(page, "copy");
 
   await page.goto(`?cmp=${ID},${OTHER}`);
   await expect(
     page.getByText("Чем дома отличаются").first(),
   ).toBeVisible({ timeout: 25_000 });
+
+  expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
+  expect(
+    requests.some((url) => url.includes(`/data/report/1255704/buildings.json.gz`)),
+  ).toBe(true);
+  expect(
+    requests.some((url) => url.includes(`/data/report/1250526/buildings.json.gz`)),
+  ).toBe(true);
 
   const button = page.getByTestId("compare-share");
   await expect(button).toBeVisible();

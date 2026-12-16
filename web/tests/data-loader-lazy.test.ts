@@ -101,6 +101,11 @@ test("deep-link ?b=: не грузит index.json.gz и geojson чужих ра�
     requests.filter((url) => url.endsWith("/data/index.json.gz")).length,
     0,
   );
+  // report-payload 404 → честный fallback на geojson (по одному запросу).
+  assert.deepEqual(
+    requests.filter((url) => url.includes("/data/report/1/")),
+    [`${BASE}data/report/1/buildings.json.gz`],
+  );
   const geojsonRequests = requests.filter((url) => /\/buildings\.geojson$/.test(url));
   assert.deepEqual(geojsonRequests, [`${BASE}data/districts/1/buildings.geojson`]);
 
