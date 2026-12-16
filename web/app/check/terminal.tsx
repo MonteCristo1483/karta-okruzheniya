@@ -277,20 +277,6 @@ function SectionHead({
       className="relative flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t pt-6"
       style={{ borderColor: INK }}
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -left-[1px] -top-[10px] select-none text-[12px] leading-none"
-        style={{ fontFamily: MONO, color: MUTE }}
-      >
-        ⌜
-      </span>
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -right-[1px] -top-[10px] select-none text-[12px] leading-none"
-        style={{ fontFamily: MONO, color: MUTE }}
-      >
-        ⌝
-      </span>
       <div className="flex items-baseline gap-3 md:gap-5">
         <span className="text-[10px] font-semibold" style={{ fontFamily: MONO, color: MUTE }}>
           {index}
@@ -2783,11 +2769,11 @@ export default function TerminalPage() {
           </section>
         )}
 
-        <section className={showIntro ? "mt-8" : "mt-6 md:mt-8"}>
+        <section className={showIntro ? "mt-5 md:mt-6" : "mt-6 md:mt-8"}>
           <div
             className={`grid gap-6${
               showIntro
-                ? " lg:grid-cols-[1.05fr_0.95fr] items-stretch lg:gap-10"
+                ? " lg:grid-cols-[1.05fr_0.95fr] items-start lg:gap-10"
                 : ""
             }`}
           >
@@ -2795,34 +2781,34 @@ export default function TerminalPage() {
               {showIntro && (
                 <>
                   <h1
-                    className="text-[27px] font-semibold uppercase leading-[1.02] md:text-[38px] lg:text-[44px]"
+                    className="text-[26px] font-semibold uppercase leading-[1.06] md:text-[30px] lg:text-[34px]"
                     style={{ fontFamily: DISPLAY }}
                   >
                     Инженерный разбор дома и двора
                   </h1>
                   <p
-                    className="mt-3 max-w-[54ch] text-[13px] leading-snug md:text-[14px]"
+                    className="mt-2.5 max-w-[58ch] text-[15px] leading-snug"
                     style={{ color: SOFT_INK }}
                   >
                     {ENVIRONMENT_INDEX_TERM} 0–10: свет по этажам, вид из окон, тишина
                     фасадов, плотность двора и пешая доступность по геометрии застройки
-                    Москвы.
+                    Москвы. Рядом — оценка парковки и безопасность пеших маршрутов.
                   </p>
                 </>
               )}
-              <div className={showIntro ? "mt-5 md:mt-6" : ""}>{searchBlock}</div>
+              <div className={showIntro ? "mt-4 md:mt-5" : ""}>{searchBlock}</div>
             </div>
             {showIntro && (
               <div
-                className="relative flex items-center justify-center border p-2 md:p-4"
+                className="relative hidden items-start justify-center border p-2 md:p-3 lg:flex"
                 style={{ borderColor: HAIR, background: SURFACE }}
               >
-                <HeroTopoArtSVG className="h-auto w-full max-w-[400px]" />
+                <HeroTopoArtSVG className="h-auto w-full max-w-[280px]" />
               </div>
             )}
           </div>
           {showPresets && (
-            <div className="mt-5 md:mt-6">
+            <div className="mt-4 md:mt-5">
               <PresetVisualCards
                 presets={presetList}
                 onChoose={(id) => choose(id)}
@@ -2967,23 +2953,28 @@ export default function TerminalPage() {
           >
             {DISCLAIMER_TEXT}
           </p>
-          <div
-            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-[9px] uppercase tracking-[0.08em]"
-            style={{ fontFamily: MONO, color: MUTE }}
-          >
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <span>MVP // ПРОВЕРЕНО {used}</span>
-              <span>ОБЪЕКТОВ В ИНДЕКСЕ: {entries.length ? entries.length.toLocaleString("ru-RU") : entriesLoading ? "…" : "—"}</span>
-              <span>ДАННЫЕ: OSM · DATA.MOS.RU · ГИС ЖКХ</span>
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 text-[12px] leading-relaxed">
+            <div className="flex flex-wrap items-start gap-x-4 gap-y-1" style={{ color: MUTE }}>
               {DATA_SNAPSHOT_DATE ? (
                 <span data-testid="data-snapshot-date">СНИМОК ДАННЫХ: {DATA_SNAPSHOT_DATE}</span>
               ) : null}
-              {BUILD_DATE ? (
-                <span data-testid="build-date">СБОРКА: {BUILD_DATE}</span>
-              ) : null}
+              <details>
+                <summary className="cursor-pointer underline decoration-dotted underline-offset-2">
+                  О данных
+                </summary>
+                <div className="mt-1.5 space-y-0.5 text-[11px]" style={{ color: MUTE }}>
+                  <div>MVP · проверено: {used}</div>
+                  <div>
+                    Объектов в индексе:{" "}
+                    {entries.length ? entries.length.toLocaleString("ru-RU") : entriesLoading ? "…" : "—"}
+                  </div>
+                  <div>Данные: OSM · data.mos.ru · ГИС ЖКХ</div>
+                  {BUILD_DATE ? <div data-testid="build-date">Сборка: {BUILD_DATE}</div> : null}
+                </div>
+              </details>
             </div>
             <div className="flex items-center gap-3">
-              <a href={mapHref} className="underline">
+              <a href={mapHref} className="underline" style={{ color: MUTE }}>
                 3D-карта ↗
               </a>
             </div>

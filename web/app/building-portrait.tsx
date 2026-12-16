@@ -114,14 +114,6 @@ function PortraitFrame({
         className="pointer-events-none absolute bottom-0 right-0 h-[6px] w-[6px] border-b border-r"
         style={{ borderColor: "#404040" }}
       />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute left-[9px] top-[7px] text-[9px] uppercase"
-        style={{ color: LIME, opacity: 0.7, fontFamily: MONO, letterSpacing: "0.18em" }}
-      >
-        Объект / 01
-      </span>
-
       <svg
         viewBox={`0 0 ${VIEW} ${VIEW}`}
         role="img"
