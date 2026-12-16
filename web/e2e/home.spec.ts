@@ -258,6 +258,87 @@ test("Главная: ?b=<несуществующий id> — дружелюб�
   expect(failedRequests).toEqual([]);
 });
 
+test("Главная: первый экран — h1, поиск и примеры видны, на мобильном без скролла", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("./");
+
+    const h1 = page.getByRole("heading", { name: /Инженерный разбор дома/i });
+    await expect(h1).toBeVisible();
+    const search = page.getByLabel("Поиск дома по адресу");
+    await expect(search).toBeVisible();
+    const firstPreset = page.getByRole("button", { name: /^01 \/\// });
+    await expect(firstPreset).toBeVisible();
+
+    const art = page.getByRole("img", { name: /Топографическая композиция/ });
+    if (viewport.width < 1024) {
+      await expect(art).toBeHidden();
+      // Поиск и первый пример видны сразу, без прокрутки.
+      await expect(search).toBeInViewport();
+      await expect(firstPreset).toBeInViewport();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(1);
+    } else {
+      await expect(art).toBeVisible();
+      const metrics = await h1.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize);
+        return {
+          fontSize: parseFloat(style.fontSize),
+          lines: Math.round(el.getBoundingClientRect().height / lineHeight),
+        };
+      });
+      expect(metrics.fontSize).toBeLessThanOrEqual(34);
+      expect(metrics.lines).toBeLessThanOrEqual(2);
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
+test("Главная: футер — снимок данных виден, детали спрятаны в «О данных»", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  await page.goto("./");
+  const snapshot = page.getByTestId("data-snapshot-date");
+  await expect(snapshot).toBeVisible();
+  await expect(snapshot).toHaveText(/^СНИМОК ДАННЫХ: \d{2}\.\d{2}\.\d{4}$/);
+
+  const footer = page.locator("footer");
+  const footerText = await footer.innerText();
+  expect(footerText).not.toContain("MVP // ПРОВЕРЕНО");
+  expect(footerText).not.toMatch(/[⌜⌝]/);
+
+  const details = footer.locator("details");
+  await expect(details).toHaveCount(1);
+  await expect(details.locator("summary")).toHaveText("О данных");
+  expect(await details.evaluate((el) => el.hasAttribute("open"))).toBe(false);
+  await details.locator("summary").click();
+  expect(await details.evaluate((el) => el.hasAttribute("open"))).toBe(true);
+  await expect(details).toContainText("MVP · проверено:");
+  await expect(details).toContainText("Объектов в индексе:");
+  await expect(details).toContainText("Данные: OSM · data.mos.ru · ГИС ЖКХ");
+  expect(errors).toEqual([]);
+});
+
 test("Главная: дом без года — «Год постройки — нет данных», с годом — год на месте", async ({
   page,
 }) => {

@@ -1800,18 +1800,12 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
     const outer = polar(cx, cy, ring, deg);
     return { deg, major, inner, outer };
   });
-  const cardinals = [
-    { deg: 0, label: "С" },
-    { deg: 90, label: "В" },
-    { deg: 180, label: "Ю" },
-    { deg: 270, label: "З" },
-  ];
 
   return (
     <svg
       viewBox="0 0 460 320"
       role="img"
-      aria-label="Топографическая композиция: зоны вокруг дома, аксонометрия квартала из четырёх корпусов, солнечный вектор и компасный лимб"
+      aria-label="Топографическая композиция: зоны вокруг дома, аксонометрия квартала из четырёх корпусов и солнце"
       className={className}
     >
       <defs>
@@ -1864,24 +1858,6 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
               strokeWidth={tick.major ? 1.2 : 0.8}
             />
           ))}
-          {cardinals.map((item) => {
-            const [x, y] = polar(cx, cy, ring + 14, item.deg);
-            return (
-              <text
-                key={item.label}
-                x={x}
-                y={y}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fill={MUTE}
-                fontFamily={MONO}
-                fontSize="8"
-                letterSpacing="0.08em"
-              >
-                {item.label}
-              </text>
-            );
-          })}
         </g>
 
         {/* Аксонометрия квартала: фронт, боковина, крыша и этажные линии. */}
@@ -1953,46 +1929,6 @@ export function HeroTopoArtSVG({ className }: { className?: string }) {
             strokeWidth="0.9"
             strokeDasharray="4 4"
           />
-          <text x="284" y="86" fill={MUTE} fontFamily={MONO} fontSize="8" letterSpacing="0.1em">
-            19°
-          </text>
-        </g>
-
-        {/* Прицельные засечки по углам поля. */}
-        <g stroke={INK} strokeOpacity="0.5" strokeWidth="1">
-          {[
-            [20, 24],
-            [440, 24],
-            [20, 277],
-            [440, 277],
-          ].map(([x, y]) => (
-            <g key={`${x}-${y}`}>
-              <line x1={x - 5} y1={y} x2={x + 5} y2={y} />
-              <line x1={x} y1={y - 5} x2={x} y2={y + 5} />
-            </g>
-          ))}
-        </g>
-
-        {/* Техническая подпись: координаты и штрих-код. */}
-        <g>
-          <line x1="20" y1="289" x2="440" y2="289" stroke={INK} strokeOpacity="0.25" strokeWidth="0.8" />
-          <text x="20" y="303" fill={SOFT_INK} fontFamily={MONO} fontSize="8.5" letterSpacing="0.12em">
-            55.7558° с.ш. · 37.6173° в.д.
-          </text>
-          <text x="20" y="315" fill={MUTE} fontFamily={MONO} fontSize="6.8" letterSpacing="0.16em">
-            МОСКВА · ЗОНЫ ДО 250 М · 2026
-          </text>
-          <g fill={INK} fillOpacity="0.62">
-            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map((i) => (
-              <rect
-                key={i}
-                x={360 + i * 4.2}
-                y={295 + (i % 3) * 2}
-                width={i % 4 === 0 ? 2.4 : 1.3}
-                height={11 - (i % 3) * 2.4}
-              />
-            ))}
-          </g>
         </g>
       </g>
     </svg>
