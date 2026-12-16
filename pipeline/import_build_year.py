@@ -17,8 +17,16 @@
      ближайший объект в пределах 50 м или точка реестра внутри полигона.
      Если buildingYear пуст, берётся operationYear как fallback с пометкой
      year_source = 'gis_operation_year' (в UI/экспорте источник сохраняется).
+  5. OSM-теги (фаза osm / конец load): для жилых домов без года ГИС ЖКХ
+     (нет строки в building_year_match) год берётся из tags с приоритетом
+     building:year_built -> year_of_construction -> construction_date ->
+     start_date. Берётся ведущий 4-значный год 1700..2100 (в т.ч. из
+     YYYY-MM-DD / «1980s»; 5+ цифр подряд отвергаются). Источник:
+     'osm_start_date' для start_date, 'osm_year' для остальных ключей.
+     ГИС ЖКХ никогда не перезаписывается; distance_m = NULL (пространственной
+     привязки нет, в promotion reclassify_homes такие строки не участвуют).
 
-Фазы (по одной или все разом): registry -> exchange -> passports -> load.
+Фазы (по одной или все разом): registry -> exchange -> passports -> load -> osm.
 Кэш паспортов: data/processed/build_year_cache.ndjson — прерывание
 и повторный запуск passports докачивают только недостающее.
 
@@ -69,6 +77,17 @@ MIN_YEAR = 1700
 MAX_YEAR = 2100
 SOURCE_BUILDING_YEAR = "gis_building_year"
 SOURCE_OPERATION_YEAR = "gis_operation_year"
+SOURCE_OSM_START_DATE = "osm_start_date"
+SOURCE_OSM_YEAR = "osm_year"
+OSM_SOURCES = (SOURCE_OSM_START_DATE, SOURCE_OSM_YEAR)
+# Приоритет ключей OSM: более специфичные теги года раньше start_date.
+OSM_YEAR_KEYS = (
+    ("building:year_built", SOURCE_OSM_YEAR),
+    ("year_of_construction", SOURCE_OSM_YEAR),
+    ("construction_date", SOURCE_OSM_YEAR),
+    ("start_date", SOURCE_OSM_START_DATE),
+)
+YEAR_PREFIX_RE = re.compile(r"^(\d{4})(?!\d)")
 
 HEADERS = {"Accept": "application/json", "User-Agent": "Mozilla/5.0"}
 
@@ -230,6 +249,35 @@ def normalize_year(value) -> int | None:
     if year < MIN_YEAR or year > MAX_YEAR:
         return None
     return year
+
+
+def parse_osm_year_value(value) -> int | None:
+    """Ведущий 4-значный год из значения OSM-тега в диапазоне 1700..2100.
+
+    Принимает число или строку «1970», «1970-01-01», «1980s»; 5+ цифр
+    подряд («19560») и нечисловые значения («XV-XVIII вв.») отвергаются.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return normalize_year(value)
+    if not isinstance(value, str):
+        return None
+    match = YEAR_PREFIX_RE.match(value.strip())
+    if not match:
+        return None
+    return normalize_year(int(match.group(1)))
+
+
+def parse_osm_year(tags) -> tuple[int | None, str | None]:
+    """(год, year_source) из OSM tags по приоритету ключей."""
+    if not isinstance(tags, dict):
+        return None, None
+    for key, source in OSM_YEAR_KEYS:
+        year = parse_osm_year_value(tags.get(key))
+        if year is not None:
+            return year, source
+    return None, None
 
 
 def resolve_year(
@@ -425,6 +473,51 @@ ORDER BY b.osm_id,
          ST_DistanceSphere(ST_PointOnSurface(b.geometry), y.geom)
 """
 
+APPLY_OSM_QUERY = """
+SELECT b.osm_id, b.tags
+FROM buildings b
+JOIN moscow m ON ST_Intersects(b.geometry, m.geometry)
+LEFT JOIN building_year_match y ON y.osm_id = b.osm_id
+WHERE b.is_home
+  AND y.osm_id IS NULL
+  AND b.tags IS NOT NULL
+"""
+
+
+def apply_osm_years(cur) -> dict:
+    """Добавить OSM-год жилым домам без года ГИС ЖКХ (идемпотентно).
+
+    Старые osm-* строки пересоздаются; строки gis_* не трогаются, так как
+    кандидаты выбираются только без строки в building_year_match.
+    """
+    cur.execute(
+        "DELETE FROM building_year_match WHERE year_source = ANY(%s)",
+        (list(OSM_SOURCES),),
+    )
+    cur.execute(APPLY_OSM_QUERY)
+    rows: list[tuple[int, int, str]] = []
+    by_source = {source: 0 for source in OSM_SOURCES}
+    for osm_id, tags in cur.fetchall():
+        year, source = parse_osm_year(tags)
+        if year is None or source is None:
+            continue
+        rows.append((int(osm_id), year, source))
+        by_source[source] += 1
+    if rows:
+        cur.executemany(
+            """
+            INSERT INTO building_year_match
+                (osm_id, building_year, year_source, distance_m)
+            VALUES (%s, %s, %s, NULL)
+            """,
+            rows,
+        )
+    return {
+        "matched": len(rows),
+        SOURCE_OSM_START_DATE: by_source[SOURCE_OSM_START_DATE],
+        SOURCE_OSM_YEAR: by_source[SOURCE_OSM_YEAR],
+    }
+
 
 def load_db(registry: list[dict], houses: dict, cache: dict) -> None:
     with psycopg.connect(DB_DSN) as conn, conn.cursor() as cur:
@@ -464,6 +557,7 @@ def load_db(registry: list[dict], houses: dict, cache: dict) -> None:
         cur.execute("CREATE INDEX building_years_geom_idx ON building_years USING GIST (geom)")
         cur.execute(CREATE_MATCH)
         cur.execute("CREATE INDEX building_year_match_osm_idx ON building_year_match (osm_id)")
+        osm_stats = apply_osm_years(cur)
         cur.execute("SELECT count(*) FROM building_years WHERE building_year IS NOT NULL")
         years_n = cur.fetchone()[0]
         cur.execute(
@@ -496,7 +590,9 @@ def load_db(registry: list[dict], houses: dict, cache: dict) -> None:
         f"building_years (с buildingYear): {years_n}, "
         f"только operationYear: {op_only_n}; "
         f"привязано к зданиям OSM Москвы: {match_n} "
-        f"(источник building_year: {match_by}, fallback operation_year: {match_fallback}); "
+        f"(источник building_year: {match_by}, fallback operation_year: {match_fallback}; "
+        f"OSM: start_date {osm_stats[SOURCE_OSM_START_DATE]}, "
+        f"прочие теги {osm_stats[SOURCE_OSM_YEAR]}); "
         f"жилых с годом: {homes_with_year} из {total}"
     )
 
@@ -516,7 +612,7 @@ def main() -> int:
     cache: dict[str, dict] = {}
 
     if "registry" in phases:
-        print("1/4: читаю адресный реестр Москвы и фильтрую в 50 м от зданий...")
+        print("1/5: читаю адресный реестр Москвы и фильтрую в 50 м от зданий...")
         raw_registry = read_registry(district)
         registry = filter_registry_near_homes(raw_registry)
         PROC.mkdir(parents=True, exist_ok=True)
@@ -528,7 +624,7 @@ def main() -> int:
         registry = json.loads(REGISTRY_JSON.read_text(encoding="utf-8"))
 
     if "exchange" in phases:
-        print("2/4: пакетный обмен FIAS -> GUID ГИС ЖКХ...")
+        print("2/5: пакетный обмен FIAS -> GUID ГИС ЖКХ...")
         houses = exchange([r["fias"] for r in registry])
         HOUSES_JSON.write_text(json.dumps(houses, ensure_ascii=False), encoding="utf-8")
         print(f"  найдено домов в ГИС ЖКХ: {len(houses)}/{len(registry)}")
@@ -536,7 +632,7 @@ def main() -> int:
         houses = json.loads(HOUSES_JSON.read_text(encoding="utf-8"))
 
     if "passports" in phases:
-        print("3/4: загрузка паспортов для всех домов ГИС ЖКХ из реестра...")
+        print("3/5: загрузка паспортов для всех домов ГИС ЖКХ из реестра...")
         matched_houses = houses_for_passports(registry, houses)
         print(f"  домов ГИС ЖКХ из реестра: {len(matched_houses)} (из {len(houses)})")
         cache = passports(matched_houses)
@@ -551,8 +647,26 @@ def main() -> int:
         if not registry or not houses:
             print("ERR: для фазы load нужны registry и exchange", file=sys.stderr)
             return 1
-        print("4/4: загрузка в PostGIS и spatial join...")
+        print("4/5: загрузка в PostGIS и spatial join...")
         load_db(registry, houses, cache)
+
+    if "osm" in phases:
+        print("5/5: OSM-теги года для жилых домов без года ГИС ЖКХ...")
+        with psycopg.connect(DB_DSN) as conn, conn.cursor() as cur:
+            stats = apply_osm_years(cur)
+            cur.execute(
+                "SELECT year_source, count(*) FROM building_year_match "
+                "GROUP BY 1 ORDER BY 2 DESC"
+            )
+            sources = cur.fetchall()
+            conn.commit()
+        print(
+            f"  добавлено OSM-строк: {stats['matched']} "
+            f"(osm_start_date {stats[SOURCE_OSM_START_DATE]}, "
+            f"osm_year {stats[SOURCE_OSM_YEAR]})"
+        )
+        print("  источники в building_year_match: "
+              + ", ".join(f"{name} {count}" for name, count in sources))
     return 0
 
 
