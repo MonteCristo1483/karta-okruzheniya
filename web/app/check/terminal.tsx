@@ -255,7 +255,7 @@ function Kicker({
 }) {
   return (
     <div
-      className={`text-[10px] font-semibold leading-none tracking-[0.18em]${upper ? " uppercase" : ""}`}
+      className={`text-[11px] font-semibold leading-none tracking-[0.04em]${upper ? " uppercase" : ""}`}
       style={{ fontFamily: MONO, color: color ?? MUTE }}
     >
       {children}
@@ -278,7 +278,7 @@ function SectionHead({
       style={{ borderColor: INK }}
     >
       <div className="flex items-baseline gap-3 md:gap-5">
-        <span className="text-[10px] font-semibold" style={{ fontFamily: MONO, color: MUTE }}>
+        <span className="text-[11px] font-semibold" style={{ fontFamily: MONO, color: MUTE }}>
           {index}
         </span>
         <h2
@@ -290,7 +290,7 @@ function SectionHead({
       </div>
       {note && (
         <span
-          className="text-[10px] uppercase leading-relaxed tracking-[0.14em]"
+          className="text-[11px] leading-relaxed tracking-[0.04em]"
           style={{ fontFamily: MONO, color: MUTE }}
         >
           {note}
@@ -304,7 +304,7 @@ function Tag({ tag }: { tag: NormTag }) {
   const style = tagStyle(tag);
   return (
     <span
-      className="inline-block whitespace-nowrap border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]"
+      className="inline-block whitespace-nowrap border px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em]"
       style={{ ...style, fontFamily: MONO }}
     >
       {TAG_TEXT[tag]}
@@ -354,7 +354,7 @@ function PresetVisualCards({
 }) {
   return (
     <div>
-      <div className="mb-2 text-[10px] leading-snug md:text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
+      <div className="mb-2 text-[11px] leading-snug md:text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
         Примеры разбора реальных домов Москвы:
       </div>
       <div className="grid gap-2 md:grid-cols-3">
@@ -381,7 +381,7 @@ function PresetVisualCards({
               </span>
               <span className="min-w-0 flex-1 py-0.5">
                 <span
-                  className="block text-[8px] uppercase tracking-[0.1em]"
+                  className="block text-[11px] uppercase tracking-[0.04em]"
                   style={{ fontFamily: MONO, color: MUTE }}
                 >
                   {preset.tag}
@@ -390,7 +390,7 @@ function PresetVisualCards({
                   {shortAddress(preset.entry?.address)}
                 </span>
                 <span
-                  className="mt-0.5 block text-[8px] uppercase tracking-[0.08em] md:text-[9px]"
+                  className="mt-0.5 block text-[11px] tracking-[0.04em] md:text-[11px]"
                   style={{ fontFamily: MONO, color: MUTE }}
                 >
                   {visual.caption}
@@ -399,7 +399,7 @@ function PresetVisualCards({
               <span className="flex shrink-0 flex-col items-end justify-between">
                 <PresetScoreDialSVG value={visual.score} tone={tone} className="h-9 w-9 md:h-10 md:w-10" />
                 <span
-                  className="text-[8px] uppercase tracking-[0.08em]"
+                  className="text-[11px] uppercase tracking-[0.04em]"
                   style={{ fontFamily: MONO, color: MUTE }}
                 >
                   /10
@@ -411,7 +411,7 @@ function PresetVisualCards({
       </div>
       {slot && (
         <span
-          className="mt-2 block text-[9px] uppercase tracking-[0.1em]"
+          className="mt-2 block text-[11px] tracking-[0.04em]"
           style={{ fontFamily: MONO, color: MUTE }}
         >
           выбранный дом попадёт в {slot === "A" ? "первую" : "вторую"} карточку
@@ -451,7 +451,7 @@ function FactorScale({ value, tone }: { value: number | null; tone: string }) {
         />
       </div>
       <div
-        className="relative mt-1 flex justify-between text-[8px] uppercase tracking-[0.08em]"
+        className="relative mt-1 flex justify-between text-[11px] tracking-[0.04em]"
         style={{ fontFamily: MONO, color: MUTE }}
       >
         <span>0</span>
@@ -473,13 +473,13 @@ function FactorTable({ dossier }: { dossier: BuildingDossier }) {
           className="grid grid-cols-[20px_minmax(0,1fr)_minmax(0,0.6fr)_64px] items-center gap-2 border-b py-2.5 md:grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_120px_72px]"
           style={{ borderColor: HAIR }}
         >
-          <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+          <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
             {String(i + 1).padStart(2, "0")}
           </span>
           <div className="min-w-0">
             <div className="truncate text-[13px] font-semibold md:text-[14px]">{factor.label}</div>
             <div
-              className="hidden text-[9px] uppercase tracking-[0.1em] md:block"
+              className="hidden text-[11px] tracking-[0.04em] md:block"
               style={{ fontFamily: MONO, color: MUTE }}
             >
               {factor.missing ?? factor.directionText}
@@ -496,7 +496,7 @@ function FactorTable({ dossier }: { dossier: BuildingDossier }) {
               />
             </div>
           </div>
-          <span className="text-right text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+          <span className="text-right text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
             {factor.weight}%
           </span>
           <span
@@ -508,7 +508,7 @@ function FactorTable({ dossier }: { dossier: BuildingDossier }) {
         </div>
       ))}
       <div
-        className="pt-3 text-[9px] uppercase leading-relaxed tracking-[0.1em]"
+        className="pt-3 text-[11px] leading-relaxed tracking-[0.04em]"
         style={{ fontFamily: MONO, color: MUTE }}
       >
         Вес фактора в оценке. Для шума, промзон и плотности меньше — лучше
@@ -561,11 +561,11 @@ function SyntheticCard({
         style={{ borderColor: HAIR }}
       >
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-[10px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
+          <span className="text-[11px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
             {index}
           </span>
           <span
-            className="text-[11px] font-semibold uppercase leading-tight tracking-[0.08em]"
+            className="text-[11px] font-semibold leading-tight tracking-[0.04em]"
             style={{ fontFamily: MONO }}
           >
             {title}
@@ -573,7 +573,7 @@ function SyntheticCard({
         </div>
         {note && (
           <span
-            className="text-[9px] uppercase tracking-[0.1em]"
+            className="text-[11px] tracking-[0.04em]"
             style={{ fontFamily: MONO, color: MUTE }}
           >
             {note}
@@ -608,11 +608,11 @@ function GraphicCard({
         style={{ borderColor: HAIR }}
       >
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-[9px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
+          <span className="text-[11px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
             {index}
           </span>
           <span
-            className="text-[10px] font-semibold uppercase leading-tight tracking-[0.06em]"
+            className="text-[11px] font-semibold leading-tight tracking-[0.04em]"
             style={{ fontFamily: MONO }}
           >
             {title}
@@ -620,7 +620,7 @@ function GraphicCard({
         </div>
         {note && (
           <span
-            className="text-[8px] uppercase tracking-[0.08em]"
+            className="text-[11px] tracking-[0.04em]"
             style={{ fontFamily: MONO, color: MUTE }}
           >
             {note}
@@ -650,11 +650,11 @@ function FloorStepper({
   return (
     <div
       className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 border px-2.5 py-2 ${
-        compact ? "text-[9px]" : "text-[10px]"
+        compact ? "text-[11px]" : "text-[12px]"
       }`}
       style={{ borderColor: HAIR, background: "rgba(17,18,16,0.035)", fontFamily: MONO }}
     >
-      <span className="font-semibold uppercase tracking-[0.08em]">Ваш этаж:</span>
+      <span className="font-semibold tracking-[0.04em]">Ваш этаж:</span>
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -681,7 +681,7 @@ function FloorStepper({
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="px-1 uppercase tracking-[0.06em] underline"
+            className="px-1 tracking-[0.04em] underline"
             style={{ color: MUTE }}
           >
             Сброс
@@ -690,7 +690,7 @@ function FloorStepper({
       </div>
       {quick.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="uppercase tracking-[0.06em]" style={{ color: MUTE }}>
+          <span className="tracking-[0.04em]" style={{ color: MUTE }}>
             Быстро:
           </span>
           {quick.map((floor) => (
@@ -698,7 +698,7 @@ function FloorStepper({
               key={floor}
               type="button"
               onClick={() => set(floor)}
-              className="border px-1.5 py-0.5 font-semibold uppercase"
+              className="border px-1.5 py-0.5 font-semibold"
               style={{
                 borderColor: current === floor ? INK : HAIR,
                 background: current === floor ? ACID : "transparent",
@@ -763,7 +763,7 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
                   {DIR_ARROW[sector.dir]} {sector.label}
                 </span>
                 <span
-                  className="px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.08em]"
+                  className="px-1 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em]"
                   style={{ ...facadeChipStyle(sector.status), fontFamily: MONO }}
                 >
                   {FACADE_STATUS_TEXT[sector.status]}
@@ -772,14 +772,14 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
               <div className="mt-1.5 text-xl font-semibold leading-none md:text-2xl" style={{ fontFamily: DISPLAY }}>
                 {fmtMeters(nearestM)}
               </div>
-              <div className="mt-1 text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
+              <div className="mt-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
                 {shownNeighbor
                   ? shownIsLow
                     ? `низкое здание (${shownFloors ?? "1–3"} эт.)${openView ? " · обзор открыт" : ""}`
                     : `дом ${shownFloors ?? "?"} эт. · высота ${Math.round(shownNeighbor.h ?? 0)} м`
                   : "свободная сторона"}
               </div>
-              <div className="mt-2 text-[10px] leading-snug" style={{ color: roadClose ? RED : SOFT_INK }}>
+              <div className="mt-2 text-[11px] leading-snug" style={{ color: roadClose ? RED : SOFT_INK }}>
                 {noisy === null
                   ? shownNeighbor === null
                     ? "Больших дорог и ж/д рядом нет · открытая сторона"
@@ -795,7 +795,7 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
                       : `${noiseWord} в ${Math.round(noisy)} м · слышно у окон`}
               </div>
               <div
-                className="mt-2 text-[9px] font-semibold uppercase tracking-[0.06em]"
+                className="mt-2 text-[11px] font-semibold uppercase tracking-[0.04em]"
                 style={{
                   fontFamily: MONO,
                   color: sector.advice === "TAKE" ? INK : sector.advice === "AVOID" ? RED : MUTE,
@@ -807,33 +807,33 @@ function FacadeRadar({ synthetic }: { synthetic: SyntheticIndices }) {
           );
         })}
       </div>
-      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[10px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO }}>
+      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO }}>
         <span>
-          СВЕТ И ПРОСТОР: <b>{best ? best.label : "—"}</b>
+          Свет и простор: <b>{best ? best.label : "—"}</b>
         </span>
         <span>
-          ТИХАЯ СТОРОНА (ВО ДВОР): <b>{quietList}</b>
+          Тихая сторона (во двор): <b>{quietList}</b>
         </span>
         {summary.roadDirs.length > 0 && (
           <span style={{ color: RED }}>
-            НА ДОРОГУ: <b>{roadList}</b>
+            На дорогу: <b>{roadList}</b>
           </span>
         )}
         {summary.railDirs.length > 0 && (
           <span style={{ color: RED }}>
-            К Ж/Д: <b>{railList}</b>
+            К ж/д: <b>{railList}</b>
           </span>
         )}
         {worst &&
           worst.status === "CRITICAL" &&
           !(summary.roadDirs.includes(worst.dir) || summary.railDirs.includes(worst.dir)) && (
             <span style={{ color: RED }}>
-              НЕ БРАТЬ: <b>{worst.label}</b>
+              Не брать: <b>{worst.label}</b>
             </span>
           )}
         {!worst && softWorst && (
           <span style={{ color: MUTE }}>
-            МЕНЬШЕ СОЛНЦА: <b>{softWorst}</b>
+            Меньше солнца: <b>{softWorst}</b>
           </span>
         )}
       </div>
@@ -862,7 +862,7 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
               ? "тень"
               : `с ${solar.recommendedFloor}-го`}
         </span>
-        <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+        <span className="pb-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
           {solar.recommendedFloor === null
             ? "этаж — тени нет"
             : impossible
@@ -878,30 +878,30 @@ function SolarCard({ synthetic }: { synthetic: SyntheticIndices }) {
             : `С ${solar.recommendedFloor}-го этажа и выше дом выходит из тени соседей. Тень${blockingLabel ? ` с ${DIR_FROM[blockingLabel] ?? "юга"}` : ""} поднимается до ${solar.shadowM} м.`}
       </p>
       {openLabels.length > 0 && (
-        <p className="mt-1.5 text-[10px] leading-snug" style={{ color: MUTE }}>
+        <p className="mt-1.5 text-[11px] leading-snug" style={{ color: MUTE }}>
           Солнце без тени: {openLabels.join(", ")}.
         </p>
       )}
       <div className="mt-3 grid grid-cols-3 gap-2 border-t pt-2.5" style={{ borderColor: HAIR }}>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ДО СОСЕДНЕГО ДОМА
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            До соседнего дома
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {fmtMeters(solar.minWallDistM)}
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            В ДОМЕ
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            В доме
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {floors} эт · {Math.round(solar.heightM)} м
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ТЕНЬ ДО
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Тень до
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {solar.shadowM} м
@@ -916,7 +916,7 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
   const detour = synthetic.detour;
   const transport = detour.rows.find((row) => row.key === "transport") ?? null;
   return (
-    <SyntheticCard index="03" title="Пешая доступность" note="МИНУТЫ ПО ГРАФУ УЛИЦ">
+    <SyntheticCard index="03" title="Пешая доступность" note="Минуты по графу улиц">
       {detour.rows.length === 0 ? (
         <p className="text-[12px] leading-snug" style={{ color: MUTE }}>
           Маршруты для этого дома не рассчитаны.
@@ -927,14 +927,14 @@ function DetourCard({ synthetic }: { synthetic: SyntheticIndices }) {
             <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY }}>
               {transport ? Math.max(1, Math.round(transport.minutes)) : "—"}
             </span>
-            <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+            <span className="pb-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
               мин до транспорта{transport ? ` · ${Math.round(transport.walkM)} м` : ""}
             </span>
           </div>
           <div className="mt-2">
             <WalkAccessSVG detour={detour} />
           </div>
-          <div className="mt-1.5 text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
+          <div className="mt-1.5 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
             Реальное время ходьбы до транспорта, школы, сада, парка и магазинов
           </div>
         </>
@@ -955,7 +955,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
       note="ЭВРИСТИКА · 200 М"
       testId="parking-card"
     >
-      <div className="text-[10px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+      <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
         {pressure === null
           ? "Оценка парковки: нет жилых корпусов в радиусе 200 м"
           : `Оценка свободы парковки: ${Math.round(pressure)} из 10`}
@@ -964,7 +964,7 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
           {pressure === null ? "—" : Math.round(pressure)}
         </span>
-        <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+        <span className="pb-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
           {pressure === null ? "нет жилых корпусов" : `из 10 · ${parkingPressureWord(pressure)} · оценка`}
         </span>
       </div>
@@ -982,32 +982,32 @@ function SwarmCard({ synthetic }: { synthetic: SyntheticIndices }) {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            КОРПУСОВ В РАДИУСЕ 200 М
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Корпусов в радиусе 200 м
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
             {swarm.total} · {swarm.residential} жилых
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ОЦЕНКА КВАРТИР РЯДОМ
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Оценка квартир рядом
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
             ~{swarm.flats.toLocaleString("ru-RU")}
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            МАШИН ВЕЧЕРОМ (~АВТО)
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Машин вечером (~авто)
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
             ~{swarm.cars.toLocaleString("ru-RU")}
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ПЛОТНОСТЬ ЗАСТРОЙКИ (%)
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Плотность застройки (%)
           </div>
           <div className="text-[13px] font-semibold" style={{ fontFamily: MONO }}>
             {densityPct}%
@@ -1039,7 +1039,7 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
             >
               <div className="min-w-0">
                 <div className="text-[12px] font-medium">{item.label}</div>
-                <div className="text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
+                <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
                   {item.sector ? `${DIR_ARROW[item.sector]} ${sector?.label ?? item.sector}` : "сторона из оценки"}
                   {" · "}
                   {item.source === "GIS" ? "по карте" : "из оценки"}
@@ -1055,7 +1055,7 @@ function TimebombCard({ synthetic }: { synthetic: SyntheticIndices }) {
           );
         })}
       </div>
-      <div className="mt-2 text-[9px] uppercase tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
+      <div className="mt-2 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
         Ближайший объект подсвечен красным, если ближе 100 м
       </div>
     </SyntheticCard>
@@ -1089,11 +1089,11 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
         <span className="text-3xl font-semibold leading-none md:text-4xl" style={{ fontFamily: DISPLAY, color: tone }}>
           {available ? safety.crashes250m : "—"}
         </span>
-        <span className="pb-1 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+        <span className="pb-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
           наездов на пешеходов в 250 м
         </span>
         <span
-          className="ml-auto px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
+          className="ml-auto px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em]"
           style={{
             fontFamily: MONO,
             background: !available ? "#D8D5CC" : safety.crashes250m === 0 ? ACID : tone === RED ? RED : INK,
@@ -1111,32 +1111,32 @@ function PedestrianSafetyCard({ synthetic }: { synthetic: SyntheticIndices }) {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-4">
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            ТЯЖЁЛЫХ И ПОГИБШИХ
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Тяжёлых и погибших
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: available && safety.severe250m ? RED : INK }}>
             {available ? safety.severe250m : "—"}
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            НА ПУТИ К ШКОЛЕ
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            На пути к школе
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {schoolValue}
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            НА ПУТИ К МЕТРО
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            На пути к метро
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO }}>
             {transportValue}
           </div>
         </div>
         <div>
-          <div className="text-[8px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
-            СТРОЙКИ В 350 М
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
+            Стройки в 350 м
           </div>
           <div className="text-[14px] font-semibold" style={{ fontFamily: MONO, color: safety.constructionCount350m ? RED : INK }}>
             {safety.constructionCount350m}
@@ -1241,13 +1241,13 @@ function HeroPassport({
         </div>
         <SolarCrossSectionSVG synthetic={synthetic} targetFloor={effectiveTargetFloor} />
       </GraphicCard>
-      <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="СЕВЕР СВЕРХУ">
+      <GraphicCard index="3" title="Карта двора вокруг дома (250×250 м)" note="Север сверху">
         <SitePlanSVG site={synthetic.site} />
       </GraphicCard>
       <GraphicCard index="4" title="Оценка парковки в окружении 200 м и пешая доступность" note="200 М · МИНУТЫ">
         <CourtyardMatrixSVG swarm={synthetic.swarm} />
         <div className="mt-2 border-t pt-2" style={{ borderColor: HAIR }}>
-          <div className="text-[10px] font-semibold" style={{ fontFamily: MONO, color: SOFT_INK }}>
+          <div className="text-[11px] font-semibold" style={{ fontFamily: MONO, color: SOFT_INK }}>
             Пешком до транспорта, школы, сада, парка и магазинов
           </div>
           <WalkAccessSVG detour={synthetic.detour} />
@@ -1314,7 +1314,7 @@ function HeroPassport({
                     </>
                   )}
                 </p>
-                <div className="mt-1 text-[10px] leading-relaxed" style={{ color: MUTE, fontFamily: MONO }}>
+                <div className="mt-1 text-[11px] leading-relaxed" style={{ color: MUTE, fontFamily: MONO }}>
                   {v2Verdict(building.index)} · район «{dossier.districtName}», {dossier.districtHomes} домов
                 </div>
               </div>
@@ -1352,11 +1352,11 @@ function HeroPassport({
                     <RiskGlyphSVG kind={item.kind} className="mt-0.5 h-8 w-8 shrink-0" />
                     <div className="min-w-0">
                       <div className="flex items-baseline gap-2">
-                        <span className="text-[9px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
+                        <span className="text-[11px] font-semibold" style={{ fontFamily: MONO, color: RED }}>
                           {String(index + 1).padStart(2, "0")}
                         </span>
                         <span
-                          className="text-[10px] uppercase tracking-[0.1em]"
+                          className="text-[11px] tracking-[0.04em]"
                           style={{ fontFamily: MONO, color: MUTE }}
                         >
                           {item.label}
@@ -1389,14 +1389,14 @@ function HeroPassport({
                       text: `Индекс окружения ${fmtIndex(building.index)}/10`,
                     })
                   }
-                  className="border px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.1em]"
+                  className="border px-4 py-3 text-[11px] font-semibold tracking-[0.04em]"
                   style={{ borderColor: INK, fontFamily: MONO }}
                 >
                   Поделиться
                 </button>
               </div>
               <ShareFeedback result={shareResult} testId="passport-share-feedback" />
-              <div className="mt-2 text-[10px] leading-relaxed" style={{ color: MUTE }}>
+              <div className="mt-2 text-[11px] leading-relaxed" style={{ color: MUTE }}>
                 Бесплатно. Карточку удобно переслать в Telegram или сохранить в галерею.
               </div>
             </div>
@@ -1410,8 +1410,8 @@ function HeroPassport({
 
         <div className="mt-8 border-t pt-5" style={{ borderColor: INK }}>
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <Kicker>Схемы · что видно из окон, где солнце и что во дворе</Kicker>
-            <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+            <Kicker upper={false}>Схемы · что видно из окон, где солнце и что во дворе</Kicker>
+            <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
               Нарисовано по карте · Москва
             </span>
           </div>
@@ -1585,7 +1585,7 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <span
-                      className="inline-block whitespace-nowrap border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em]"
+                      className="inline-block whitespace-nowrap border px-2 py-1 text-[11px] font-semibold tracking-[0.04em]"
                       style={{ ...chip, borderColor: INK, fontFamily: MONO }}
                     >
                       {BALANCE_TONE_TEXT[row.tone]}
@@ -1602,7 +1602,7 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
                   {row.fact}
                 </p>
                 <p
-                  className="mt-1.5 border-t pt-1.5 text-[10px] leading-snug"
+                  className="mt-1.5 border-t pt-1.5 text-[11px] leading-snug"
                   style={{ borderColor: HAIR, color: MUTE }}
                 >
                   Ориентир: {row.norm}
@@ -1614,7 +1614,7 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
       </div>
 
       <div className="mt-8 border-t pt-6" style={{ borderColor: INK }}>
-        <Kicker>Проверить на месте · 3 пункта</Kicker>
+        <Kicker upper={false}>Проверить на месте · 3 пункта</Kicker>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           {checks.slice(0, 3).map((check, i) => (
             <div
@@ -1624,7 +1624,7 @@ function RisksSection({ dossier }: { dossier: BuildingDossier }) {
             >
               <div className="flex items-start justify-between gap-3">
                 <RiskGlyphSVG kind={riskGlyphKind(check.key)} className="h-9 w-9 shrink-0" />
-                <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+                <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
                   {String(i + 1).padStart(2, "0")}
                 </span>
               </div>
@@ -1667,7 +1667,7 @@ function TelemetrySection({
           className="flex flex-1 items-center justify-between gap-4 border px-4 py-4 text-left transition-colors hover:opacity-90 md:px-6"
           style={{ borderColor: INK, background: INK, color: ACID, fontFamily: MONO }}
         >
-          <span className="text-[11px] font-semibold uppercase leading-snug tracking-[0.1em]">
+          <span className="text-[11px] font-semibold leading-snug tracking-[0.04em]">
             {show
               ? "Свернуть измерения"
               : "Показать все измерения: 7 факторов, окна, двор и маршруты"}
@@ -1677,7 +1677,7 @@ function TelemetrySection({
         <button
           type="button"
           onClick={onOpenReport}
-          className="border px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.1em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-5"
+          className="border px-4 py-4 text-[11px] font-semibold tracking-[0.04em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-5"
           style={{ borderColor: INK, fontFamily: MONO }}
         >
           Полный отчёт о доме
@@ -1688,7 +1688,7 @@ function TelemetrySection({
           aria-disabled="true"
           data-testid="pdf-soon"
           title="Скачивание PDF-протокола появится позже"
-          className="cursor-not-allowed border border-dashed px-4 py-4 text-[11px] font-semibold uppercase tracking-[0.1em] opacity-70 md:px-5"
+          className="cursor-not-allowed border border-dashed px-4 py-4 text-[11px] font-semibold tracking-[0.04em] opacity-70 md:px-5"
           style={{ borderColor: MUTE, color: MUTE, fontFamily: MONO }}
         >
           PDF · скоро
@@ -1698,7 +1698,7 @@ function TelemetrySection({
       {show && (
         <div className="mt-6 space-y-6">
           <div>
-            <Kicker>7 факторов и их вес в оценке</Kicker>
+            <Kicker upper={false}>7 факторов и их вес в оценке</Kicker>
             <div className="mt-3">
               <FactorTable dossier={dossier} />
             </div>
@@ -1720,7 +1720,7 @@ function TelemetrySection({
           <button
             type="button"
             onClick={onCompare}
-            className="border-b pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] hover:text-[#6E6C64]"
+            className="border-b pb-1 text-[11px] font-semibold tracking-[0.04em] hover:text-[#6E6C64]"
             style={{ borderColor: INK, fontFamily: MONO }}
           >
             Сравнить с другим домом →
@@ -1760,7 +1760,7 @@ function VsSlot({
     >
       <div className="flex items-baseline justify-between gap-2">
         <span
-          className="text-[10px] uppercase tracking-[0.16em]"
+          className="text-[11px] tracking-[0.04em]"
           style={{ fontFamily: MONO, color: active ? INK : MUTE }}
         >
           {`Дом ${slot}`} {loading ? "· загрузка…" : active ? "· выбран" : "· выбрать"}
@@ -1771,7 +1771,7 @@ function VsSlot({
           <div className="text-[16px] font-semibold leading-tight md:text-[19px]" style={{ fontFamily: DISPLAY }}>
             {dossier.building.address ?? `Дом ${dossier.building.id}`}
           </div>
-          <div className="mt-1 text-[10px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+          <div className="mt-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
             {dossier.districtName} · {formatBuildingYearLabel(dossier.building.year)}
           </div>
           <div className="mt-3 flex items-center gap-2">
@@ -1781,7 +1781,7 @@ function VsSlot({
             >
               {fmtIndex(dossier.building.index)}
             </span>
-            <span className="text-[10px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: MUTE }}>
+            <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
               лучше {dossier.overallPercentile === null ? "—" : `${dossier.overallPercentile}%`} домов района
             </span>
           </div>
@@ -1806,7 +1806,7 @@ function VsSlot({
                   onTakeSingle();
                 }
               }}
-              className="mt-2 inline-block border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.1em]"
+              className="mt-2 inline-block border px-2 py-1 text-[11px] font-semibold tracking-[0.04em]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
               Взять последний проверенный дом
@@ -2045,12 +2045,12 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
     <div className="p-6 md:p-10" style={{ background: INK, color: PAPER }}>
       <div className="flex flex-wrap items-center gap-3">
         <span
-          className="px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]"
+          className="px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em]"
           style={{ background: ACID, color: INK, fontFamily: MONO }}
         >
           {comparison.winner === "tie" ? "ПАРИТЕТ" : `ПОБЕДИТЕЛЬ · ДОМ ${comparison.winner}`}
         </span>
-        <span className="text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+        <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
           {a.districtName} vs {b.districtName}
         </span>
       </div>
@@ -2062,19 +2062,19 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
           >
             {title}
           </h3>
-          <div className="mt-2 text-[10px] uppercase tracking-[0.12em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+          <div className="mt-2 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
             {leader.districtName} · {formatBuildingYearLabel(leader.building.year)} · оценка{" "}
             {fmtIndex(leader.building.index)}
           </div>
         </div>
         <div className="shrink-0 text-left md:text-right">
-          <div className="text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
             Перевес
           </div>
           <div className="text-[52px] font-semibold leading-[0.85] md:text-[72px]" style={{ fontFamily: DISPLAY, color: ACID }}>
             {delta === null ? "—" : delta.toFixed(1)}
           </div>
-          <div className="text-[10px] uppercase tracking-[0.12em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+          <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
             балла индекса
           </div>
         </div>
@@ -2082,11 +2082,11 @@ function WinnerCard({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
       <div className="mt-6 grid gap-4 border-t pt-5 md:grid-cols-3" style={{ borderColor: "#33332F" }}>
         {args.slice(0, 3).map((arg, i) => (
           <div key={arg.key} className="flex gap-3">
-            <span className="text-[10px]" style={{ fontFamily: MONO, color: ACID }}>
+            <span className="text-[11px]" style={{ fontFamily: MONO, color: ACID }}>
               {String(i + 1).padStart(2, "0")}
             </span>
             <div>
-              <div className="text-[10px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+              <div className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
                 {arg.label}
               </div>
               <div className="mt-1 text-[14px] leading-snug" style={{ color: "#EDEAE1" }}>
@@ -2123,13 +2123,13 @@ function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
         style={{ borderColor: HAIR }}
       >
         <span
-          className="text-[9px] uppercase tracking-[0.1em]"
+          className="text-[11px] tracking-[0.04em]"
           style={{ fontFamily: MONO, color: MUTE }}
         >
           7 главных отличий: кто сильнее
         </span>
         <span
-          className="text-[9px] uppercase tracking-[0.1em]"
+          className="text-[11px] tracking-[0.04em]"
           style={{ fontFamily: MONO }}
         >
           <b>Дом А</b> ← центр → <b>Дом Б</b>
@@ -2137,7 +2137,7 @@ function VsKeyTable({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
       </div>
       <VsTugOfWarSVG rows={tugRows} />
       <div
-        className="mt-2 border-t pt-2 text-[8px] uppercase leading-relaxed tracking-[0.05em]"
+        className="mt-2 border-t pt-2 text-[11px] leading-relaxed tracking-[0.04em]"
         style={{ borderColor: HAIR, fontFamily: MONO, color: MUTE }}
       >
         Зелёная полоса — где дом сильнее · длина — значение
@@ -2151,7 +2151,7 @@ function VsFactorsDetail({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
   return (
     <div className="mt-4 border p-4 md:p-6" style={{ borderColor: HAIR }}>
       <div
-        className="grid grid-cols-[minmax(0,1.4fr)_64px_64px_56px] gap-2 border-b pb-2 text-[9px] uppercase tracking-[0.08em] md:grid-cols-[minmax(0,1.6fr)_100px_100px_70px]"
+        className="grid grid-cols-[minmax(0,1.4fr)_64px_64px_56px] gap-2 border-b pb-2 text-[11px] tracking-[0.04em] md:grid-cols-[minmax(0,1.6fr)_100px_100px_70px]"
         style={{ borderColor: HAIR, fontFamily: MONO, color: MUTE }}
       >
         <span>Фактор · вес</span>
@@ -2185,7 +2185,7 @@ function VsFactorsDetail({ a, b }: { a: BuildingDossier; b: BuildingDossier }) {
           </span>
         </div>
       ))}
-      <div className="mt-3 text-[9px] uppercase leading-relaxed tracking-[0.06em]" style={{ fontFamily: MONO, color: MUTE }}>
+      <div className="mt-3 text-[11px] leading-relaxed tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
         Веса из config/scoring.json · разница = дом А минус дом Б
       </div>
     </div>
@@ -2242,7 +2242,7 @@ function ProSoonModal({ onClose }: { onClose: () => void }) {
         style={{ background: INK, color: PAPER }}
       >
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[10px] uppercase tracking-[0.2em]" style={{ fontFamily: MONO, color: ACID }}>
+          <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: ACID }}>
             Полный доступ · скоро
           </span>
           <button
@@ -2267,8 +2267,8 @@ function ProSoonModal({ onClose }: { onClose: () => void }) {
           <span className="text-5xl font-semibold leading-none" style={{ fontFamily: DISPLAY, color: ACID }}>
             {PRO_PRICE_RUB} ₽
           </span>
-          <span className="pb-1 text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
-            / ПОЛНЫЙ ДОСТУП · {PRO_SCAN_COUNT} ПРОВЕРОК · СКОРО
+          <span className="pb-1 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#B9B6AD" }}>
+            / полный доступ · {PRO_SCAN_COUNT} проверок · скоро
           </span>
         </div>
         <ul className="mt-4 space-y-1.5 text-[13px]" style={{ color: "#DAD7CE" }}>
@@ -2288,12 +2288,12 @@ function ProSoonModal({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
-          className="mt-5 w-full border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
+          className="mt-5 w-full border px-4 py-2.5 text-[11px] font-semibold tracking-[0.04em]"
           style={{ borderColor: "#4A4A45", color: "#DAD7CE", fontFamily: MONO }}
         >
           Понятно
         </button>
-        <p className="mt-3 text-[9px] uppercase tracking-[0.1em]" style={{ fontFamily: MONO, color: "#7F7C74" }}>
+        <p className="mt-3 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: "#7F7C74" }}>
           Оплата и PDF появятся позже · сейчас всё бесплатно
         </p>
       </div>
@@ -2580,13 +2580,13 @@ export default function TerminalPage() {
           <button
             type="button"
             onClick={() => setQuery("")}
-            className="shrink-0 text-[10px] uppercase tracking-[0.1em]"
+            className="shrink-0 text-[11px] tracking-[0.04em]"
             style={{ fontFamily: MONO, color: MUTE }}
           >
             Сброс
           </button>
         ) : (
-          <span className="shrink-0 text-[10px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: MUTE }}>
+          <span className="shrink-0 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
             Поиск
           </span>
         )}
@@ -2614,7 +2614,7 @@ export default function TerminalPage() {
               <button
                 type="button"
                 onClick={() => ensureSearchEntries()}
-                className="ml-3 text-[10px] uppercase underline"
+                className="ml-3 text-[11px] underline"
                 style={{ fontFamily: MONO }}
               >
                 Повторить
@@ -2633,7 +2633,7 @@ export default function TerminalPage() {
                 className="flex w-full items-baseline gap-3 border-b px-3 py-3 text-left last:border-b-0 hover:bg-[#C2FF00]"
                 style={{ borderColor: HAIR }}
               >
-                <span className="text-[10px]" style={{ fontFamily: MONO, color: MUTE }}>
+                <span className="text-[11px]" style={{ fontFamily: MONO, color: MUTE }}>
                   {String(index + 1).padStart(2, "0")}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{item.address}</span>
@@ -2685,7 +2685,7 @@ export default function TerminalPage() {
                   setLoadIssue(null);
                   setMode("single");
                 }}
-                className="border-b-2 pb-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] md:pb-1 md:text-[11px] md:tracking-[0.1em]"
+                className="border-b-2 pb-0.5 text-[11px] font-semibold tracking-[0.04em] md:pb-1 md:text-[11px] md:tracking-[0.04em]"
                 style={{
                   fontFamily: MONO,
                   borderColor: mode === "single" ? INK : "transparent",
@@ -2697,7 +2697,7 @@ export default function TerminalPage() {
               <button
                 type="button"
                 onClick={openCompare}
-                className="border-b-2 pb-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] md:pb-1 md:text-[11px] md:tracking-[0.1em]"
+                className="border-b-2 pb-0.5 text-[11px] font-semibold tracking-[0.04em] md:pb-1 md:text-[11px] md:tracking-[0.04em]"
                 style={{
                   fontFamily: MONO,
                   borderColor: mode === "vs" ? INK : "transparent",
@@ -2711,14 +2711,14 @@ export default function TerminalPage() {
               type="button"
               data-testid="pro-soon-open"
               onClick={() => setProOpen(true)}
-              className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
+              className="border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[11px] md:tracking-[0.04em]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
               Pro · скоро
             </button>
             <a
               href={mapHref}
-              className="border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[10px] md:tracking-[0.1em]"
+              className="border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] transition-colors hover:bg-[#111210] hover:text-[#F3F1EC] md:px-2 md:py-1 md:text-[11px] md:tracking-[0.04em]"
               style={{ borderColor: INK, fontFamily: MONO }}
             >
               3D-КАРТА ↗
@@ -2737,7 +2737,7 @@ export default function TerminalPage() {
             <button
               type="button"
               onClick={() => setError(null)}
-              className="ml-3 text-[10px] uppercase underline"
+              className="ml-3 text-[11px] underline"
               style={{ fontFamily: MONO }}
             >
               Скрыть
@@ -2821,7 +2821,7 @@ export default function TerminalPage() {
         {mode === "single" && (
           <div>
             {singleLoading && (
-              <div className="mt-8 text-[11px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: MUTE }}>
+              <div className="mt-8 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
                 Сканирую дом… 7 факторов, контур, район
               </div>
             )}
@@ -2860,7 +2860,7 @@ export default function TerminalPage() {
         {mode === "vs" && (
           <section className="mt-8">
             {compareLoading && !slideA && !slideB && (
-              <div className="mb-4 text-[11px] uppercase tracking-[0.14em]" style={{ fontFamily: MONO, color: MUTE }}>
+              <div className="mb-4 text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
                 Загружаю два дома для сравнения…
               </div>
             )}
@@ -2915,7 +2915,7 @@ export default function TerminalPage() {
                         text: `Индекс окружения: ${fmtIndex(slideA.building.index)} против ${fmtIndex(slideB.building.index)}`,
                       })
                     }
-                    className="border px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
+                    className="border px-4 py-2.5 text-[11px] font-semibold tracking-[0.04em]"
                     style={{ borderColor: INK, fontFamily: MONO }}
                   >
                     Поделиться
@@ -2929,12 +2929,12 @@ export default function TerminalPage() {
                     <button
                       type="button"
                       onClick={() => setShowFactors((value) => !value)}
-                      className="border-b-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em]"
+                      className="border-b-2 pb-1 text-[11px] font-semibold tracking-[0.04em]"
                       style={{ borderColor: INK, fontFamily: MONO }}
                     >
                       {showFactors ? "Свернуть базовые факторы [−]" : "Показать все 7 базовых факторов [+]"}
                     </button>
-                    <span className="text-[9px] uppercase tracking-[0.08em]" style={{ fontFamily: MONO, color: MUTE }}>
+                    <span className="text-[11px] tracking-[0.04em]" style={{ fontFamily: MONO, color: MUTE }}>
                       Δ = A − B · веса из config/scoring.json
                     </span>
                   </div>

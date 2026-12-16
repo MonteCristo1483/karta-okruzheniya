@@ -252,7 +252,7 @@ export function SectorRadarSVG({
               <text
                 x={R_C + r * 0.707 + 3}
                 y={R_C - r * 0.707 + 2}
-                fontSize={7.5}
+                fontSize={9}
                 fontFamily={MONO}
                 fill={MUTE}
               >
@@ -403,7 +403,7 @@ export function SectorRadarSVG({
 
       <div
         data-testid="radar-summary"
-        className="mt-1.5 border-t pt-1.5 text-[10px] leading-snug sm:text-[11px]"
+        className="mt-1.5 border-t pt-1.5 text-[11px] leading-snug sm:text-[11px]"
         style={{ borderColor: "rgba(17,18,16,0.14)", fontFamily: MONO }}
       >
         <div>
@@ -460,13 +460,13 @@ export function SectorRadarSVG({
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
                 <span
-                  className="text-[10px] font-semibold uppercase tracking-[0.08em]"
+                  className="text-[11px] font-semibold uppercase tracking-[0.04em]"
                   style={{ fontFamily: MONO, color: tone }}
                 >
                   {sector.label.toUpperCase()}
                 </span>
                 <span
-                  className="text-[8px] font-semibold uppercase tracking-[0.06em]"
+                  className="text-[11px] font-semibold uppercase tracking-[0.04em]"
                   style={{ fontFamily: MONO, color: tone }}
                 >
                   {badge}
@@ -474,7 +474,7 @@ export function SectorRadarSVG({
               </div>
               <div className="mt-1 text-[11px] font-semibold leading-snug">{label.title}</div>
               <div
-                className="mt-0.5 text-[9px] leading-snug"
+                className="mt-0.5 text-[11px] leading-snug"
                 style={{ fontFamily: MONO, color: MUTE }}
               >
                 {label.hint.replace(/[()]/g, "")}
@@ -658,11 +658,11 @@ export function SolarCrossSectionSVG({
             stroke="none"
           />
           <text
-            x={gapCenter - 4}
+            x={gapCenter - 5.5}
             y={(shadowY + ground) / 2}
-            transform={`rotate(-90 ${gapCenter - 4} ${(shadowY + ground) / 2})`}
+            transform={`rotate(-90 ${gapCenter - 5.5} ${(shadowY + ground) / 2})`}
             textAnchor="middle"
-            fontSize={shadowPx > 70 ? 6.2 : 5.6}
+            fontSize={8.5}
             fontWeight={700}
             fontFamily={MONO}
             fill="rgba(17,18,16,0.8)"
@@ -674,11 +674,11 @@ export function SolarCrossSectionSVG({
           </text>
           {shadowRange && shadowPx > 40 && (
             <text
-              x={gapCenter + 4}
+              x={gapCenter + 5.5}
               y={(shadowY + ground) / 2}
-              transform={`rotate(-90 ${gapCenter + 4} ${(shadowY + ground) / 2})`}
+              transform={`rotate(-90 ${gapCenter + 5.5} ${(shadowY + ground) / 2})`}
               textAnchor="middle"
-              fontSize={5.4}
+              fontSize={8.5}
               fontFamily={MONO}
               fill="rgba(17,18,16,0.8)"
               stroke={PAPER}
@@ -739,7 +739,7 @@ export function SolarCrossSectionSVG({
         x={towerX + towerW / 2}
         y={towerTop - 6}
         textAnchor="middle"
-        fontSize={7.6}
+        fontSize={9.5}
         fontWeight={700}
         fontFamily={MONO}
         fill={INK}
@@ -755,7 +755,7 @@ export function SolarCrossSectionSVG({
           <text
             x={6}
             y={towerTop + 10}
-            fontSize={7.4}
+            fontSize={9}
             fontWeight={700}
             fontFamily={MONO}
             fill="#3E6B00"
@@ -768,8 +768,8 @@ export function SolarCrossSectionSVG({
           </text>
           <text
             x={6}
-            y={towerTop + 19}
-            fontSize={6.4}
+            y={towerTop + 21}
+            fontSize={8.5}
             fontFamily={MONO}
             fill={MUTE}
             stroke={PAPER}
@@ -822,7 +822,7 @@ export function SolarCrossSectionSVG({
             x={neighborX + neighborW / 2}
             y={Math.max(11, neighborRoof - 5)}
             textAnchor="middle"
-            fontSize={7.2}
+            fontSize={8.5}
             fontWeight={700}
             fontFamily={MONO}
             fill={MUTE}
@@ -835,14 +835,14 @@ export function SolarCrossSectionSVG({
           <line
             x1={neighborX + neighborW / 2}
             y1={neighborRoof}
-            x2={Math.min(310, neighborX + neighborW / 2 + 66)}
+            x2={Math.min(300, neighborX + neighborW / 2 + 66)}
             y2={Math.max(8, neighborRoof - 66 * SUN_TAN)}
             stroke={ACID}
             strokeWidth={2}
             strokeLinecap="round"
           />
           <circle
-            cx={Math.min(310, neighborX + neighborW / 2 + 66)}
+            cx={Math.min(300, neighborX + neighborW / 2 + 66)}
             cy={Math.max(8, neighborRoof - 66 * SUN_TAN)}
             r={4.5}
             fill={ACID}
@@ -850,10 +850,10 @@ export function SolarCrossSectionSVG({
             strokeWidth={0.7}
           />
           <text
-            x={Math.min(310, neighborX + neighborW / 2 + 66)}
-            y={Math.max(8, neighborRoof - 66 * SUN_TAN) + 11}
+            x={Math.min(300, neighborX + neighborW / 2 + 66)}
+            y={Math.max(8, neighborRoof - 66 * SUN_TAN) + 13}
             textAnchor="middle"
-            fontSize={5.8}
+            fontSize={8.5}
             fontFamily={MONO}
             fill={MUTE}
           >
@@ -872,7 +872,7 @@ export function SolarCrossSectionSVG({
             x={gapCenter}
             y={208}
             textAnchor="middle"
-            fontSize={7.2}
+            fontSize={8.5}
             fontFamily={MONO}
             fill={INK}
             stroke={PAPER}
@@ -904,7 +904,7 @@ export function SolarCrossSectionSVG({
           <text
             x={7}
             y={targetY - 4.5}
-            fontSize={7.4}
+            fontSize={8.5}
             fontWeight={700}
             fontFamily={MONO}
             fill={targetTone}
@@ -921,7 +921,7 @@ export function SolarCrossSectionSVG({
       <text
         x={6}
         y={16}
-        fontSize={9.5}
+        fontSize={10.5}
         fontFamily={MONO}
         fill={GREEN}
         fontWeight={700}
@@ -931,7 +931,7 @@ export function SolarCrossSectionSVG({
       >
         {callout}
       </text>
-      <text x={6} y={28} fontSize={6.6} fontFamily={MONO} fill={MUTE}>
+      <text x={6} y={28} fontSize={8.5} fontFamily={MONO} fill={MUTE}>
         {`Москва · солнце 19° · в доме ${floors} ${floorsWord(floors)}`}
       </text>
 
@@ -947,7 +947,7 @@ export function SolarCrossSectionSVG({
         x={160}
         y={231}
         textAnchor="middle"
-        fontSize={6.4}
+        fontSize={8}
         fontWeight={700}
         fontFamily={MONO}
         fill={ACID}
@@ -1016,8 +1016,11 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
           </g>
         );
       })}
-      <text x={27} y={108} fontSize={6} fontFamily={MONO} fill={MUTE}>
-        Схема-оценка: зелёные свободны · красные заняты вечером
+      <text x={27} y={106} fontSize={8} fontFamily={MONO} fill={MUTE}>
+        Схема-оценка: зелёные свободны ·
+      </text>
+      <text x={27} y={116} fontSize={8} fontFamily={MONO} fill={MUTE}>
+        красные заняты вечером
       </text>
 
       {/* Сегментный прибор свободы парковки 1/10 … 10/10. */}
@@ -1046,14 +1049,14 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
       >
         {pressure === null ? "—" : pressure}/10
       </text>
-      <text x={64} y={190} textAnchor="middle" fontSize={6} fontFamily={MONO} fill={MUTE}>
+      <text x={64} y={190} textAnchor="middle" fontSize={8} fontFamily={MONO} fill={MUTE}>
         ОЦЕНКА ПАРКОВКИ
       </text>
       <text
         x={64}
         y={200}
         textAnchor="middle"
-        fontSize={6.6}
+        fontSize={8.5}
         fontWeight={700}
         fontFamily={MONO}
         fill={tone}
@@ -1075,7 +1078,7 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
       >
         ~{cars}
       </text>
-      <text x={252} y={146} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
+      <text x={252} y={146} textAnchor="end" fontSize={8} fontFamily={MONO} fill={MUTE}>
         МАШИН В РАДИУСЕ 200 М
       </text>
       <text
@@ -1089,20 +1092,23 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
       >
         {perCar ?? "—"} м²
       </text>
-      <text x={252} y={184} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
-        ПЛОЩАДЬ НА МАШИНУ · НОРМА 25
+      <text x={252} y={184} textAnchor="end" fontSize={8} fontFamily={MONO} fill={MUTE}>
+        ПЛОЩАДЬ НА МАШИНУ
+      </text>
+      <text x={252} y={193} textAnchor="end" fontSize={8} fontFamily={MONO} fill={MUTE}>
+        НОРМА 25
       </text>
 
       {/* Легенда. */}
       <rect x={27} y={220} width={8} height={8} fill={RED} />
-      <text x={39} y={227} fontSize={6.2} fontFamily={MONO} fill={MUTE}>
+      <text x={39} y={227} fontSize={8} fontFamily={MONO} fill={MUTE}>
         ЗАНЯТО ВЕЧЕРОМ
       </text>
       <rect x={114} y={220} width={8} height={8} fill="rgba(194,255,0,0.18)" stroke={GREEN} strokeWidth={0.6} />
-      <text x={126} y={227} fontSize={6.2} fontFamily={MONO} fill={MUTE}>
+      <text x={126} y={227} fontSize={8} fontFamily={MONO} fill={MUTE}>
         СВОБОДНО
       </text>
-      <text x={252} y={227} textAnchor="end" fontSize={6.2} fontFamily={MONO} fill={MUTE}>
+      <text x={252} y={227} textAnchor="end" fontSize={8} fontFamily={MONO} fill={MUTE}>
         ОЦЕНКА · 200 М
       </text>
 
@@ -1325,9 +1331,9 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
             <text
               key={`l${index}`}
               x={planX(center[0])}
-              y={planY(center[1]) + 2.2}
+              y={planY(center[1]) + 2.8}
               textAnchor="middle"
-              fontSize={5.4}
+              fontSize={8}
               fontWeight={700}
               fontFamily={MONO}
               fill={item.minDistM < 30 ? RED : INK}
@@ -1347,7 +1353,7 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
           const text = isRoad ? "УЛИЦА / ДОРОГА" : "ДВОР";
           const fill = isRoad ? RED : "#3E6B00";
           const common = {
-            fontSize: 6.3,
+            fontSize: 8.5,
             fontWeight: 700,
             fontFamily: MONO,
             fill,
@@ -1405,7 +1411,7 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
               x={planX(value)}
               y={PLAN_C + PLAN_HALF + 10}
               textAnchor="middle"
-              fontSize={5.6}
+              fontSize={8}
               fontFamily={MONO}
               fill={MUTE}
             >
@@ -1416,7 +1422,7 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
                 x={PLAN_C - PLAN_HALF - 4}
                 y={planY(value) + 2}
                 textAnchor="end"
-                fontSize={5.6}
+                fontSize={8}
                 fontFamily={MONO}
                 fill={MUTE}
               >
@@ -1428,19 +1434,19 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
 
         {/* Север и масштабная линейка 50 м. */}
         <g fontFamily={MONO} fill={MUTE}>
-          <text x={PLAN_C + PLAN_HALF - 8} y={PLAN_C - PLAN_HALF + 12} textAnchor="end" fontSize={6.4} fontWeight={700}>
+          <text x={PLAN_C + PLAN_HALF - 8} y={PLAN_C - PLAN_HALF + 12} textAnchor="end" fontSize={8.5} fontWeight={700}>
             СЕВЕР ↑
           </text>
           <line x1={PLAN_C - PLAN_HALF + 8} y1={PLAN_C + PLAN_HALF - 8} x2={PLAN_C - PLAN_HALF + 58} y2={PLAN_C + PLAN_HALF - 8} stroke={INK} strokeWidth={1.4} />
           <line x1={PLAN_C - PLAN_HALF + 8} y1={PLAN_C + PLAN_HALF - 11} x2={PLAN_C - PLAN_HALF + 8} y2={PLAN_C + PLAN_HALF - 5} stroke={INK} strokeWidth={1} />
           <line x1={PLAN_C - PLAN_HALF + 58} y1={PLAN_C + PLAN_HALF - 11} x2={PLAN_C - PLAN_HALF + 58} y2={PLAN_C + PLAN_HALF - 5} stroke={INK} strokeWidth={1} />
-          <text x={PLAN_C - PLAN_HALF + 33} y={PLAN_C + PLAN_HALF - 12} textAnchor="middle" fontSize={5.6}>
+          <text x={PLAN_C - PLAN_HALF + 33} y={PLAN_C + PLAN_HALF - 12} textAnchor="middle" fontSize={8}>
             50 М
           </text>
         </g>
 
         {!hasData && (
-          <text x={PLAN_C} y={PLAN_C + 32} textAnchor="middle" fontSize={7} fontFamily={MONO} fill={MUTE}>
+          <text x={PLAN_C} y={PLAN_C + 32} textAnchor="middle" fontSize={8.5} fontFamily={MONO} fill={MUTE}>
             Данных о дворе пока нет
           </text>
         )}
@@ -1454,7 +1460,7 @@ export function SitePlanSVG({ site }: { site: SyntheticIndices["site"] }) {
       </svg>
 
       <div
-        className="mt-2 border-t pt-2 text-[10.5px] leading-snug"
+        className="mt-2 border-t pt-2 text-[11px] leading-snug"
         style={{ borderColor: "rgba(17,18,16,0.14)", color: SOFT_INK }}
       >
         <div className="flex flex-wrap gap-x-3.5 gap-y-1.5">
@@ -1541,7 +1547,7 @@ export function WalkAccessSVG({ detour }: { detour: SyntheticIndices["detour"] }
           strokeWidth={1}
           strokeDasharray="4 4"
         />
-        <text x={140} y={44} textAnchor="middle" fontSize={8} fontFamily={MONO} fill={MUTE}>
+        <text x={140} y={44} textAnchor="middle" fontSize={9.5} fontFamily={MONO} fill={MUTE}>
           Маршруты для этого дома не рассчитаны
         </text>
       </svg>
@@ -1550,8 +1556,8 @@ export function WalkAccessSVG({ detour }: { detour: SyntheticIndices["detour"] }
 
   const maxMinutes = Math.max(...rows.map((item) => item.row.minutes), 1);
   const scaleMax = Math.max(20, Math.ceil(maxMinutes / 5) * 5);
-  const barX = 88;
-  const barW = 134;
+  const barX = 92;
+  const barW = 100;
   const top = 12;
   const rowH = 23;
   const chartBottom = top + rows.length * rowH;
@@ -1580,7 +1586,7 @@ export function WalkAccessSVG({ detour }: { detour: SyntheticIndices["detour"] }
             <text
               x={6}
               y={y + 9}
-              fontSize={6.8}
+              fontSize={8}
               fontFamily={MONO}
               fill={SOFT_INK}
               fontWeight={700}
@@ -1594,7 +1600,7 @@ export function WalkAccessSVG({ detour }: { detour: SyntheticIndices["detour"] }
               x={274}
               y={y + 9}
               textAnchor="end"
-              fontSize={7.1}
+              fontSize={8.5}
               fontWeight={700}
               fontFamily={MONO}
               fill={tone}
@@ -1625,16 +1631,16 @@ export function WalkAccessSVG({ detour }: { detour: SyntheticIndices["detour"] }
               stroke="rgba(17,18,16,0.35)"
               strokeWidth={0.7}
             />
-            <text x={x} y={chartBottom + 16} textAnchor="middle" fontSize={5.6} fontFamily={MONO} fill={MUTE}>
+            <text x={x} y={chartBottom + 16} textAnchor="middle" fontSize={8.5} fontFamily={MONO} fill={MUTE}>
               {minute}
             </text>
           </g>
         );
       })}
-      <text x={barX + barW + 4} y={chartBottom + 16} fontSize={5.6} fontFamily={MONO} fill={MUTE}>
+      <text x={barX + barW + 10} y={chartBottom + 16} fontSize={8.5} fontFamily={MONO} fill={MUTE}>
         МИН
       </text>
-      <text x={6} y={chartBottom + 16} fontSize={5.6} fontFamily={MONO} fill={MUTE}>
+      <text x={6} y={chartBottom + 16} fontSize={8.5} fontFamily={MONO} fill={MUTE}>
         ГРАФ УЛИЦ
       </text>
 
@@ -1642,7 +1648,7 @@ export function WalkAccessSVG({ detour }: { detour: SyntheticIndices["detour"] }
         x={140}
         y={chartBottom + 30}
         textAnchor="middle"
-        fontSize={5.8}
+        fontSize={8.5}
         fontFamily={MONO}
         fill={MUTE}
       >
@@ -1688,7 +1694,7 @@ export function VsTugOfWarSVG({ rows }: { rows: TugRow[] }) {
               <span className="text-[11px] leading-snug md:text-[12px]">{row.label}</span>
               {row.favor !== null && row.favor !== "tie" && (
                 <span
-                  className="shrink-0 px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.08em]"
+                  className="shrink-0 px-1 py-0.5 text-[11px] font-semibold uppercase tracking-[0.04em]"
                   style={{ background: row.favor === "A" ? ACID : INK, color: row.favor === "A" ? INK : PAPER, fontFamily: MONO }}
                 >
                   ДОМ {row.favor}

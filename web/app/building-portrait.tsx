@@ -632,8 +632,8 @@ function RectPortrait({
             y={labelPt[1] - 14}
             textAnchor="middle"
             fontFamily={MONO}
-            fontSize="10.5"
-            letterSpacing="0.06em"
+            fontSize="11"
+            letterSpacing="0.04em"
             fill={LIME}
             fillOpacity="0.8"
           >
@@ -656,8 +656,8 @@ function RectPortrait({
           x="22"
           y="611"
           fontFamily={MONO}
-          fontSize="9.5"
-          letterSpacing="0.08em"
+          fontSize="11"
+          letterSpacing="0.04em"
           fill={MUTED}
           fillOpacity="0.85"
         >
@@ -671,7 +671,7 @@ function RectPortrait({
             y="620"
             textAnchor="end"
             fontFamily={MONO}
-            fontSize="8.5"
+            fontSize="11"
             letterSpacing="0.04em"
             fill="#6B6B6B"
           >
@@ -1212,8 +1212,8 @@ function FootprintPortrait({
           y={roofTopY - 12}
           textAnchor="middle"
           fontFamily={MONO}
-          fontSize="10.5"
-          letterSpacing="0.06em"
+          fontSize="11"
+          letterSpacing="0.04em"
           fill={LIME}
           fillOpacity="0.8"
         >
@@ -1235,8 +1235,8 @@ function FootprintPortrait({
         x="22"
         y="611"
         fontFamily={MONO}
-        fontSize="9.5"
-        letterSpacing="0.08em"
+        fontSize="11"
+        letterSpacing="0.04em"
         fill={MUTED}
         fillOpacity="0.85"
       >
@@ -1248,7 +1248,7 @@ function FootprintPortrait({
           y="620"
           textAnchor="end"
           fontFamily={MONO}
-          fontSize="8.5"
+          fontSize="11"
           letterSpacing="0.04em"
           fill="#6B6B6B"
         >
