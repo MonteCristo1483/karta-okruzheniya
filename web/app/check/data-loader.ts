@@ -38,6 +38,11 @@ import {
 import { assetUrl } from "../asset-base";
 import { decompressGzip } from "./gzip";
 import { FetchTimeoutError, fetchWithTimeout, withDeadline } from "./http";
+import {
+  decodeReportBreakdownPayload,
+  decodeReportBuildingsPayload,
+  REPORT_BREAKDOWN_SHARDS,
+} from "./report-payload";
 import type {
   SyntheticCrashes,
   SyntheticIndices,
@@ -434,6 +439,15 @@ type DistrictIndex = {
 const districtIndexCache = new Map<number, Promise<DistrictIndex>>();
 const loadedDistrictIndexes = new Map<number, DistrictIndex>();
 const districtGeojsonCache = new Map<number, Promise<RawBuildingFeature[]>>();
+const districtReportCache = new Map<number, Promise<RawBuildingFeature[]>>();
+// Шард breakdown report-payload: при ошибке null → fallback на geojson.
+const reportBreakdownCache = new Map<string, Promise<Record<string, unknown> | null>>();
+type DistrictBuildingsSource = "report" | "geojson";
+type LoadedDistrictBuildings = {
+  features: RawBuildingFeature[];
+  source: DistrictBuildingsSource;
+};
+const districtBuildingsCache = new Map<number, Promise<LoadedDistrictBuildings>>();
 const DISTRICT_SCAN_CONCURRENCY = 6;
 const DOSSIER_TIMEOUT_MS = 20_000;
 
@@ -524,6 +538,108 @@ function loadDistrictGeojson(districtId: number): Promise<RawBuildingFeature[]> 
     if (districtGeojsonCache.get(districtId) === pending) districtGeojsonCache.delete(districtId);
   });
   return pending;
+}
+
+function loadDistrictReport(districtId: number): Promise<RawBuildingFeature[]> {
+  const cached = districtReportCache.get(districtId);
+  if (cached) return cached;
+  const pending = fetchGzipJson<unknown>(
+    assetUrl(`data/report/${districtId}/buildings.json.gz`),
+  ).then((payload) => decodeReportBuildingsPayload(payload, districtId));
+  districtReportCache.set(districtId, pending);
+  pending.catch(() => {
+    if (districtReportCache.get(districtId) === pending) {
+      districtReportCache.delete(districtId);
+    }
+  });
+  return pending;
+}
+
+/**
+ * Геометрия района: сначала компактный report-payload, а при 404/ошибке/
+ * невалидном payload — прежний districts/<id>/buildings.geojson.
+ * Результат (включая выбор источника) кэшируется на район.
+ */
+function loadDistrictBuildings(districtId: number): Promise<LoadedDistrictBuildings> {
+  const cached = districtBuildingsCache.get(districtId);
+  if (cached) return cached;
+  const pending = loadDistrictReport(districtId)
+    .then((features) => ({ features, source: "report" as const }))
+    .catch(() =>
+      loadDistrictGeojson(districtId).then((features) => ({
+        features,
+        source: "geojson" as const,
+      })),
+    );
+  districtBuildingsCache.set(districtId, pending);
+  pending.catch(() => {
+    if (districtBuildingsCache.get(districtId) === pending) {
+      districtBuildingsCache.delete(districtId);
+    }
+  });
+  return pending;
+}
+
+function loadReportBreakdownShard(
+  districtId: number,
+  shard: number,
+): Promise<Record<string, unknown> | null> {
+  const key = `${districtId}/${shard}`;
+  const cached = reportBreakdownCache.get(key);
+  if (cached) return cached;
+  const pending = fetchGzipJson<unknown>(
+    assetUrl(`data/report/${districtId}/breakdown/${shard}.json.gz`),
+  )
+    .then((payload) => decodeReportBreakdownPayload(payload, shard))
+    .catch(() => null);
+  reportBreakdownCache.set(key, pending);
+  return pending;
+}
+
+/**
+ * Находит дом в геометрии района и (для report-payload) подставляет его
+ * breakdown из шарда. Если дома нет в payload или шард недоступен/невалиден —
+ * честный fallback на geojson, без запроса к нему при успешном payload.
+ */
+async function loadGeoFeatureForDossier(
+  districtId: number,
+  id: number,
+): Promise<{ features: RawBuildingFeature[]; feature: RawBuildingFeature }> {
+  const features = await loadDistrictGeojson(districtId);
+  const feature = features.find((item) => item.properties.id === id);
+  if (!feature) throw new BuildingLoadError("not-found", "Дом не найден");
+  return { features, feature };
+}
+
+async function loadDistrictFeatureForDossier(
+  districtId: number,
+  id: number,
+): Promise<{ features: RawBuildingFeature[]; feature: RawBuildingFeature }> {
+  const loaded = await loadDistrictBuildings(districtId);
+  const feature = loaded.features.find((item) => item.properties.id === id);
+  if (loaded.source === "geojson") {
+    if (!feature) throw new BuildingLoadError("not-found", "Дом не найден");
+    return { features: loaded.features, feature };
+  }
+  if (!feature) return loadGeoFeatureForDossier(districtId, id);
+  if (!isResidentialFlag(feature.properties.is_home)) {
+    return { features: loaded.features, feature };
+  }
+  const shardRows = await loadReportBreakdownShard(
+    districtId,
+    id % REPORT_BREAKDOWN_SHARDS,
+  );
+  const key = String(id);
+  if (shardRows && Object.prototype.hasOwnProperty.call(shardRows, key)) {
+    return {
+      features: loaded.features,
+      feature: {
+        ...feature,
+        properties: { ...feature.properties, breakdown: shardRows[key] },
+      },
+    };
+  }
+  return loadGeoFeatureForDossier(districtId, id);
 }
 
 function bboxContains(
@@ -837,9 +953,10 @@ async function loadBuildingDossierInner(id: number): Promise<BuildingDossier> {
   const districtData = await findDistrictForBuilding(id);
   const row = districtData.rowById.get(id);
   if (!row) throw new BuildingLoadError("not-found", "Дом не найден");
-  const features = await loadDistrictGeojson(districtData.info.id);
-  const feature = features.find((item) => item.properties.id === id);
-  if (!feature) throw new BuildingLoadError("not-found", "Дом не найден");
+  const { features, feature } = await loadDistrictFeatureForDossier(
+    districtData.info.id,
+    id,
+  );
   if (!isResidentialFlag(feature.properties.is_home)) {
     throw new BuildingLoadError("non-residential", "Нежилое");
   }

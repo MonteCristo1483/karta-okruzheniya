@@ -22,11 +22,17 @@ function watchErrors(page: Page): string[] {
 
 test("Поделиться: /r/?b=<id> показывает заключение на месте", async ({ page }) => {
   const errors = watchErrors(page);
+  const requests: string[] = [];
+  page.on("request", (req) => requests.push(req.url()));
   await page.goto(`r/?b=${ID}`);
 
   await expect(page.getByTestId("share-conclusion")).toBeVisible({
     timeout: 25_000,
   });
+  expect(requests.filter((url) => /\/buildings\.geojson$/.test(url))).toEqual([]);
+  expect(
+    requests.some((url) => url.includes(`/data/report/1255704/buildings.json.gz`)),
+  ).toBe(true);
   const url = new URL(page.url());
   expect(url.pathname).toMatch(/\/r\/$/);
   expect(url.searchParams.get("b")).toBe(String(ID));
