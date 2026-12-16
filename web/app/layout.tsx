@@ -41,7 +41,20 @@ export const metadata: Metadata = {
   title: "Карта окружения — Москва",
   description: DESCRIPTION,
   manifest: "/karta-okruzheniya/manifest.json",
-  icons: { icon: "/karta-okruzheniya/icon.svg" },
+  icons: {
+    icon: [
+      { url: "/karta-okruzheniya/icon.svg", type: "image/svg+xml" },
+      { url: "/karta-okruzheniya/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/karta-okruzheniya/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [
+      {
+        url: "/karta-okruzheniya/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
   openGraph: {
     type: "website",
     locale: "ru_RU",
