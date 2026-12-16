@@ -123,6 +123,23 @@ jobs:
             python3 pipeline/check_golden.py web/public/data
           fi
 
+      # Компактный report-payload (R3-A1) и удаление тяжёлых geojson из
+      # публикуемых данных. Validate/Check golden уже прошли выше и читали
+      # исходные geojson — порядок важен. Клиент грузит report/, а
+      # buildings.geojson в dist больше не попадает (бюджет gh-pages).
+      - name: Build report payload
+        run: |
+          test -f web/public/data/districts/manifest.json
+          python3 pipeline/build_report_payload.py --data-dir web/public/data --remove-geojson
+          test -d web/public/data/report
+          test -f web/public/data/report/380708/buildings.json.gz
+          remaining=$(find web/public/data/districts -name buildings.geojson -print)
+          if [ -n "$remaining" ]; then
+            echo "::error::buildings.geojson остались после генерации payload:"
+            echo "$remaining" | head -n 5
+            exit 1
+          fi
+
       - name: Detect bundled city tiles
         id: bundled-tiles
         run: |
@@ -182,6 +199,26 @@ jobs:
         working-directory: web
         run: npm run build
 
+      # Проверка dist до публикации: payload на месте, тяжёлые geojson
+      # не просочились, размер в пределах бюджета (baseline ~650 МБ,
+      # ожидаемо ~250–380 МБ после удаления geojson; порог 420 МБ).
+      - name: Verify dist payload and size
+        run: |
+          test -d web/dist/data/report
+          test -f web/dist/data/report/380708/buildings.json.gz
+          test -d web/dist/data/districts
+          if find web/dist/data/districts -name buildings.geojson -print -quit | grep -q .; then
+            echo "::error::buildings.geojson попали в dist/data/districts"
+            find web/dist/data/districts -name buildings.geojson | head -n 5
+            exit 1
+          fi
+          du -sm web/dist
+          du -sm web/dist/data/report
+          size_mb=$(du -sm web/dist | cut -f1)
+          if [ "$size_mb" -gt 420 ]; then
+            echo "::error::web/dist ${size_mb} МБ > 420 МБ (порог R3-A3)"
+            exit 1
+          fi
 
       - name: Disable Jekyll
         run: touch web/dist/.nojekyll
@@ -245,3 +282,39 @@ jobs:
           done
           echo "::error::tiles smoke test: expected 206, got '$code'"
           exit 1
+
+      # Проверка новых URL после публикации: report payload отдаётся 200,
+      # старый geojson — 404. Предупреждение/continue-on-error: сайт уже
+      # опубликован, а gh-pages/CDN обновляются с задержкой до пары минут.
+      - name: Smoke test report payload
+        continue-on-error: true
+        run: |
+          base="https://montecristo1483.github.io/karta-okruzheniya/data"
+          report_url="$base/report/380708/buildings.json.gz"
+          legacy_url="$base/districts/380708/buildings.geojson"
+          report_code=""
+          for attempt in 1 2 3; do
+            report_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
+              -H 'Cache-Control: no-cache' "$report_url" || true)
+            echo "report attempt $attempt: HTTP $report_code"
+            if [ "$report_code" = "200" ]; then
+              break
+            fi
+            sleep 20
+          done
+          if [ "$report_code" != "200" ]; then
+            echo "::error::report payload: expected 200 для $report_url, got '$report_code'"
+            exit 1
+          fi
+          legacy_code=""
+          for attempt in 1 2 3; do
+            legacy_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
+              -H 'Cache-Control: no-cache' "$legacy_url" || true)
+            echo "legacy attempt $attempt: HTTP $legacy_code"
+            if [ "$legacy_code" = "404" ]; then
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::warning::старый $legacy_url всё ещё отдаётся (HTTP $legacy_code) — проверьте очистку gh-pages/CDN"
+          exit 0
