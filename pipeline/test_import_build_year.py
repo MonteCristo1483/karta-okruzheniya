@@ -55,6 +55,128 @@ class TestYearFallback(unittest.TestCase):
         )
 
 
+class TestOsmYearTags(unittest.TestCase):
+    def test_source_constants(self):
+        self.assertEqual(iby.SOURCE_OSM_START_DATE, "osm_start_date")
+        self.assertEqual(iby.SOURCE_OSM_YEAR, "osm_year")
+        self.assertEqual(
+            [key for key, _source in iby.OSM_YEAR_KEYS],
+            [
+                "building:year_built",
+                "year_of_construction",
+                "construction_date",
+                "start_date",
+            ],
+        )
+
+    def test_value_parsing(self):
+        self.assertEqual(iby.parse_osm_year_value("1970"), 1970)
+        self.assertEqual(iby.parse_osm_year_value("1969-10-31"), 1969)
+        self.assertEqual(iby.parse_osm_year_value("1980s"), 1980)
+        self.assertEqual(iby.parse_osm_year_value(1974), 1974)
+        self.assertIsNone(iby.parse_osm_year_value("19560"))
+        self.assertIsNone(iby.parse_osm_year_value("XV-XVIII вв."))
+        self.assertIsNone(iby.parse_osm_year_value("1600"))
+        self.assertIsNone(iby.parse_osm_year_value("2101"))
+        self.assertIsNone(iby.parse_osm_year_value(""))
+        self.assertIsNone(iby.parse_osm_year_value(None))
+        self.assertIsNone(iby.parse_osm_year_value(True))
+
+    def test_priority_and_sources(self):
+        self.assertEqual(
+            iby.parse_osm_year(
+                {
+                    "building:year_built": "1990",
+                    "start_date": "1950",
+                }
+            ),
+            (1990, iby.SOURCE_OSM_YEAR),
+        )
+        self.assertEqual(
+            iby.parse_osm_year(
+                {
+                    "year_of_construction": "1966",
+                    "construction_date": "1960",
+                    "start_date": "1950",
+                }
+            ),
+            (1966, iby.SOURCE_OSM_YEAR),
+        )
+        self.assertEqual(
+            iby.parse_osm_year(
+                {
+                    "construction_date": "1957",
+                    "start_date": "1950",
+                }
+            ),
+            (1957, iby.SOURCE_OSM_YEAR),
+        )
+        self.assertEqual(
+            iby.parse_osm_year({"start_date": "2016-03-30"}),
+            (2016, iby.SOURCE_OSM_START_DATE),
+        )
+
+    def test_invalid_higher_priority_falls_back(self):
+        self.assertEqual(
+            iby.parse_osm_year(
+                {
+                    "building:year_built": "XV-XVIII вв.",
+                    "year_of_construction": "19560",
+                    "construction_date": "C19",
+                    "start_date": "1968",
+                }
+            ),
+            (1968, iby.SOURCE_OSM_START_DATE),
+        )
+        self.assertEqual(iby.parse_osm_year({}), (None, None))
+        self.assertEqual(iby.parse_osm_year(None), (None, None))
+        self.assertEqual(iby.parse_osm_year(["start_date"]), (None, None))
+
+
+class _FakeCursor:
+    def __init__(self, rows):
+        self.rows = rows
+        self.executed = []
+        self.inserted = []
+
+    def execute(self, sql, params=None):
+        self.executed.append((sql, params))
+
+    def fetchall(self):
+        return self.rows
+
+    def executemany(self, sql, rows):
+        self.inserted.extend(rows)
+
+
+class TestApplyOsmYears(unittest.TestCase):
+    def test_inserts_only_valid_homes(self):
+        cur = _FakeCursor(
+            [
+                (101, {"start_date": "1968"}),
+                (102, {"building:year_built": "1990", "start_date": "1950"}),
+                (103, {"start_date": "XV в."}),
+                (104, None),
+                (105, {"year_of_construction": "19560"}),
+            ]
+        )
+        stats = iby.apply_osm_years(cur)
+        self.assertEqual(stats["matched"], 2)
+        self.assertEqual(stats[iby.SOURCE_OSM_START_DATE], 1)
+        self.assertEqual(stats[iby.SOURCE_OSM_YEAR], 1)
+        self.assertEqual(
+            cur.inserted,
+            [
+                (101, 1968, iby.SOURCE_OSM_START_DATE),
+                (102, 1990, iby.SOURCE_OSM_YEAR),
+            ],
+        )
+        self.assertTrue(any("DELETE FROM building_year_match" in sql for sql, _ in cur.executed))
+        self.assertTrue(
+            any("LEFT JOIN building_year_match" in sql for sql, _ in cur.executed)
+        )
+
+
 class TestHousesSelection(unittest.TestCase):
     def test_all_registry_houses_including_type2(self):
         registry = [
@@ -85,6 +207,13 @@ class TestSqlSchema(unittest.TestCase):
 
     def test_years_table_has_source(self):
         self.assertIn("year_source", iby.CREATE_YEARS)
+
+    def test_osm_sources_do_not_overwrite_gis(self):
+        self.assertNotIn(iby.SOURCE_OSM_YEAR, iby.CREATE_MATCH)
+        self.assertNotIn(iby.SOURCE_OSM_START_DATE, iby.CREATE_MATCH)
+        self.assertIn("LEFT JOIN building_year_match", iby.APPLY_OSM_QUERY)
+        self.assertIn("b.is_home", iby.APPLY_OSM_QUERY)
+        self.assertIn("y.osm_id IS NULL", iby.APPLY_OSM_QUERY)
 
 
 if __name__ == "__main__":
