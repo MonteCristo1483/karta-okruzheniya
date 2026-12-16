@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Нет сети — Карта окружения</title>
+<link rel="icon" href="/karta-okruzheniya/icon.svg">
+<style>
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 24px;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: linear-gradient(180deg, #f7f2e8 0%, #e9eff5 55%, #d9e6f0 100%);
+    color: #1f2937;
+  }
+  main { max-width: 360px; text-align: center; }
+  .brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #4b5563;
+  }
+  .ring {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    border: 5px solid #6a9d76;
+    box-sizing: border-box;
+  }
+  h1 { margin: 0 0 8px; font-size: 20px; }
+  p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; color: #4b5563; }
+  a {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 12px 20px;
+    border-radius: 12px;
+    background: #059669;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+</style>
+</head>
+<body>
+<main data-testid="offline-fallback">
+  <div class="brand"><span class="ring" aria-hidden="true"></span>Карта окружения</div>
+  <h1>Нет подключения к сети</h1>
+  <p data-offline-route>Карта, красные зоны и загрузка новых данных требуют интернета — офлайн-карты нет.</p>
+  <p>Сохранённые терминал проверки дома и отчёт могут открыться, если вы заходили в них раньше, пока есть сеть.</p>
+  <a href="/karta-okruzheniya/">Открыть сохранённый терминал</a>
+</main>
+<script>
+// Уточняем причину по адресу, который остался в строке браузера.
+(function () {
+  var path = window.location.pathname;
+  var el = document.querySelector("[data-offline-route]");
+  if (!el) return;
+  if (/\/map(\/|$)/.test(path)) {
+    el.textContent = "Карта требует подключения к сети — офлайн-карты нет. Сохранённый отчёт открывается, если вы смотрели его раньше.";
+  } else if (/\/r(\/|$)/.test(path)) {
+    el.textContent = "Ссылка ведёт на карту или отчёт — для перехода нужен интернет.";
+  }
+})();
+</script>
+</body>
+</html>
