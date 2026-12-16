@@ -104,6 +104,13 @@ test("Главная: ?b=1180386050 — карточка парковки чес
     expect(cardText).not.toMatch(/\b10\s+из\s+10\b/i);
     expect(conclusion).toMatch(/нет жилых корпусов/i);
     expect(conclusion).not.toMatch(/\b10\s+из\s+10\b/i);
+  } else if (/нет достоверной оценки/i.test(cardText)) {
+    expect(cardText).not.toMatch(/\b10\s+из\s+10\b/i);
+    expect(cardText).not.toMatch(/свободно/i);
+    expect(cardText).toMatch(/слишком мало данных о застройке|нет данных о высоте/i);
+    expect(conclusion).toMatch(/нет достоверной оценки/i);
+    expect(conclusion).not.toMatch(/\b10\s+из\s+10\b/i);
+    expect(conclusion).not.toMatch(/свободно/i);
   } else {
     const cardScore = cardText.match(/(\d{1,2})\s+из\s+10/i);
     const conclusionScore = conclusion.match(/(\d{1,2})\s+из\s+10/i);
@@ -113,6 +120,45 @@ test("Главная: ?b=1180386050 — карточка парковки чес
     expect(score).toBeGreaterThanOrEqual(1);
     expect(score).toBeLessThanOrEqual(10);
     expect(Number(conclusionScore?.[1])).toBe(score);
+  }
+
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
+
+test("Главная: ?b=2502658094 и контрольные дома — парковка без ложных 10/10, с причиной", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  page.on("pageerror", (err) => errors.push(err.message));
+
+  const cases: { id: number; reason: RegExp }[] = [
+    { id: 2502658094, reason: /нет данных о высоте|слишком мало данных о застройке/i },
+    { id: 49640870, reason: /слишком мало данных о застройке/i },
+    { id: 1240765032, reason: /слишком мало данных о застройке|нет данных о высоте/i },
+  ];
+  for (const item of cases) {
+    await page.goto(`?b=${item.id}`);
+    await expect(page.getByText("01 · Паспорт дома").first()).toBeVisible({
+      timeout: 20_000,
+    });
+    const conclusion = await page.getByTestId("conclusion-parking").innerText();
+    expect(conclusion, `вывод парковки ${item.id}`).toMatch(/нет достоверной оценки/i);
+    expect(conclusion, `причина ${item.id}`).toMatch(item.reason);
+    expect(conclusion).not.toMatch(/\b10\s+из\s+10\b/i);
+    expect(conclusion).not.toMatch(/свободно/i);
+
+    await page.getByRole("button", { name: /Показать все измерения/i }).click();
+    const card = page.getByTestId("parking-card");
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    const cardText = await card.innerText();
+    expect(cardText, `карточка парковки ${item.id}`).toMatch(/нет достоверной оценки/i);
+    expect(cardText, `причина в карточке ${item.id}`).toMatch(item.reason);
+    expect(cardText).not.toMatch(/\b10\s+из\s+10\b/i);
+    expect(cardText).not.toMatch(/свободно/i);
   }
 
   await page.waitForTimeout(500);

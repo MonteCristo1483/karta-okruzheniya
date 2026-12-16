@@ -32,7 +32,7 @@ function squareBuilding(
   id: number,
   dxM: number,
   dyM: number,
-  height: number,
+  height: number | null,
   halfM = 10,
 ): SyntheticBuilding {
   const [lon, lat] = toLonLat(dxM, dyM);
@@ -319,10 +319,12 @@ test("Дом с центром за 200 м не раздувает площад�
 
 test("Формулировки парковки: явная оценка окружения без ложного «во дворе»", () => {
   const target = squareBuilding(1, 0, 0, 30, 10);
+  // Плотное окружение с известными высотами: незастроенной площади меньше 80%.
+  const dense = squareBuilding(2, 120, 0, 30, 100);
   const result = computeSynthetic(
     baseInput({
       rings: target.geometry.coordinates as unknown as [number, number][][],
-      buildings: [target],
+      buildings: [target, dense],
     }),
   );
 
@@ -336,4 +338,86 @@ test("Формулировки парковки: явная оценка окр�
   const note = parkingEstimateNote(result.swarm);
   assert.match(note, /оценк/i);
   assert.doesNotMatch(note, /двор занят застройкой/i);
+});
+
+test("Парковка без высот корпусов: no_estimate и «нет данных о высоте», без 10/10", () => {
+  const target = squareBuilding(1, 0, 0, null, 10);
+  const dense = squareBuilding(2, 120, 0, null, 100);
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      heightM: null,
+      buildings: [target, dense],
+    }),
+  );
+
+  assert.equal(result.swarm.state, "no_estimate");
+  assert.equal(result.swarm.pressure, null);
+  assert.equal(result.swarm.m2PerCar, null);
+  assert.equal(result.swarm.estimated, false);
+  assert.deepEqual(result.swarm.noEstimateReasons, ["no_heights"]);
+  const verdict = parkingVerdict(result.swarm);
+  const note = parkingEstimateNote(result.swarm);
+  for (const text of [verdict, note]) {
+    assert.match(text, /нет достоверной оценки/i);
+    assert.match(text, /нет данных о высоте/i);
+    assert.doesNotMatch(text, /\b10\s+из\s+10\b/);
+  }
+});
+
+test("Парковка при нереалистичной незастроенной площади: no_estimate, без числового балла", () => {
+  const target = squareBuilding(1, 0, 0, 30, 10);
+  const neighbor = squareBuilding(2, 60, 0, 30, 10);
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      buildings: [target, neighbor],
+    }),
+  );
+
+  assert.equal(result.swarm.pressure, null);
+  assert.equal(result.swarm.m2PerCar, null);
+  assert.equal(result.swarm.state, "no_estimate");
+  assert.deepEqual(result.swarm.noEstimateReasons, ["sparse_data"]);
+  const verdict = parkingVerdict(result.swarm);
+  assert.match(verdict, /нет достоверной оценки/i);
+  assert.match(verdict, /слишком мало данных о застройке/i);
+  assert.doesNotMatch(verdict, /\b10\s+из\s+10\b/);
+});
+
+test("Парковка с дублями адресов в радиусе: no_estimate даже при известных высотах", () => {
+  const target = squareBuilding(1, 0, 0, 30, 10);
+  target.properties.address = "Апрельская улица, 1";
+  const dense = squareBuilding(2, 120, 0, 30, 100);
+  dense.properties.address = "р-н Бекасово, ул Апрельская, 1";
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      buildings: [target, dense],
+    }),
+  );
+
+  assert.equal(result.swarm.pressure, null);
+  assert.equal(result.swarm.state, "no_estimate");
+  assert.deepEqual(result.swarm.noEstimateReasons, ["duplicate_addresses"]);
+  assert.match(parkingVerdict(result.swarm), /дубли адресов/i);
+});
+
+test("Парковка с нормальными данными и плотной застройкой: оценка работает как раньше", () => {
+  const target = squareBuilding(1, 0, 0, 30, 10);
+  const dense = squareBuilding(2, 120, 0, 30, 100);
+  const result = computeSynthetic(
+    baseInput({
+      rings: target.geometry.coordinates as unknown as [number, number][][],
+      buildings: [target, dense],
+    }),
+  );
+
+  assert.equal(result.swarm.state, "estimate");
+  assert.equal(result.swarm.estimated, true);
+  assert.deepEqual(result.swarm.noEstimateReasons, []);
+  assert.ok(result.swarm.pressure !== null);
+  assert.ok(result.swarm.m2PerCar !== null);
+  assert.match(parkingVerdict(result.swarm), /Оценка свободы парковки/i);
+  assert.match(parkingEstimateNote(result.swarm), /оценка по контурам/i);
 });

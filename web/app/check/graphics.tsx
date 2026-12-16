@@ -12,7 +12,13 @@
 // 06 VsTugOfWarSVG         — двусторонние шкалы A vs B.
 
 import { useId } from "react";
-import { parkingPressureWord, radarLabel, radarSide, summarizeFacade } from "./synthetic";
+import {
+  parkingPressureWord,
+  parkingStateReason,
+  radarLabel,
+  radarSide,
+  summarizeFacade,
+} from "./synthetic";
 import type { FacadeDir, SyntheticIndices } from "./synthetic";
 
 const INK = "#111210";
@@ -969,15 +975,18 @@ export function SolarCrossSectionSVG({
 
 export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"] }) {
   const pressure = swarm.pressure === null ? null : clamp(Math.round(swarm.pressure), 1, 10);
+  const noEstimate = swarm.state === "no_estimate";
   const occupied = pressure === null ? 0 : Math.round(24 * (1 - pressure / 10));
   const tone = pressure === null ? MUTE : pressure <= 3 ? RED : pressure <= 6 ? INK : GREEN;
-  const freedomWord = parkingPressureWord(pressure);
+  const freedomWord = parkingPressureWord(pressure, swarm.state);
   const cars = swarm.cars.toLocaleString("ru-RU");
   const perCar = swarm.m2PerCar;
   const perCarTone = perCar === null ? MUTE : perCar < 10 ? RED : perCar < 25 ? INK : GREEN;
   const ariaLabel =
     pressure === null
-      ? `Оценка парковки в окружении 200 метров: нет жилых корпусов, машин: ${cars}, площадь на машину не считаем`
+      ? noEstimate
+        ? `Парковка: нет достоверной оценки — ${parkingStateReason(swarm)}. Машин: ${cars}, площадь на машину не считаем`
+        : `Оценка парковки в окружении 200 метров: нет жилых корпусов, машин: ${cars}, площадь на машину не считаем`
       : `Оценка свободы парковки в окружении 200 метров: ${pressure} из 10 (${freedomWord}), машин: ${cars}, ${perCar ?? "—"} м² свободной от застройки площади на машину (эвристика по контурам, не измерение двора)`;
 
   return (
@@ -993,7 +1002,7 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
         const row = Math.floor(index / 6);
         const x = 27 + col * 35;
         const y = 14 + row * 22;
-        const busy = index < occupied;
+        const busy = pressure !== null && index < occupied;
         return (
           <g key={index}>
             <rect
@@ -1002,8 +1011,14 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
               width={30}
               height={16}
               rx={1}
-              fill={busy ? RED : "rgba(194,255,0,0.18)"}
-              stroke={busy ? RED : GREEN}
+              fill={
+                pressure === null
+                  ? "rgba(17,18,16,0.06)"
+                  : busy
+                    ? RED
+                    : "rgba(194,255,0,0.18)"
+              }
+              stroke={pressure === null ? MUTE : busy ? RED : GREEN}
               strokeWidth={0.7}
             />
             {busy && (
@@ -1017,10 +1032,12 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
         );
       })}
       <text x={27} y={106} fontSize={8} fontFamily={MONO} fill={MUTE}>
-        Схема-оценка: зелёные свободны ·
+        {pressure === null
+          ? "Схема-оценка не построена:"
+          : "Схема-оценка: зелёные свободны ·"}
       </text>
       <text x={27} y={116} fontSize={8} fontFamily={MONO} fill={MUTE}>
-        красные заняты вечером
+        {pressure === null ? "нет достоверных данных" : "красные заняты вечером"}
       </text>
 
       {/* Сегментный прибор свободы парковки 1/10 … 10/10. */}
@@ -1052,17 +1069,44 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
       <text x={64} y={190} textAnchor="middle" fontSize={8} fontFamily={MONO} fill={MUTE}>
         ОЦЕНКА ПАРКОВКИ
       </text>
-      <text
-        x={64}
-        y={200}
-        textAnchor="middle"
-        fontSize={8.5}
-        fontWeight={700}
-        fontFamily={MONO}
-        fill={tone}
-      >
-        {freedomWord.toUpperCase()}
-      </text>
+      {noEstimate ? (
+        <>
+          <text
+            x={64}
+            y={200}
+            textAnchor="middle"
+            fontSize={7.5}
+            fontWeight={700}
+            fontFamily={MONO}
+            fill={tone}
+          >
+            НЕТ ДОСТОВЕРНОЙ
+          </text>
+          <text
+            x={64}
+            y={209}
+            textAnchor="middle"
+            fontSize={7.5}
+            fontWeight={700}
+            fontFamily={MONO}
+            fill={tone}
+          >
+            ОЦЕНКИ
+          </text>
+        </>
+      ) : (
+        <text
+          x={64}
+          y={200}
+          textAnchor="middle"
+          fontSize={8.5}
+          fontWeight={700}
+          fontFamily={MONO}
+          fill={tone}
+        >
+          {freedomWord.toUpperCase()}
+        </text>
+      )}
 
       <line x1={132} y1={124} x2={132} y2={186} stroke="rgba(17,18,16,0.14)" strokeWidth={0.8} />
 
@@ -1100,17 +1144,25 @@ export function CourtyardMatrixSVG({ swarm }: { swarm: SyntheticIndices["swarm"]
       </text>
 
       {/* Легенда. */}
-      <rect x={27} y={220} width={8} height={8} fill={RED} />
-      <text x={39} y={227} fontSize={8} fontFamily={MONO} fill={MUTE}>
-        ЗАНЯТО ВЕЧЕРОМ
-      </text>
-      <rect x={114} y={220} width={8} height={8} fill="rgba(194,255,0,0.18)" stroke={GREEN} strokeWidth={0.6} />
-      <text x={126} y={227} fontSize={8} fontFamily={MONO} fill={MUTE}>
-        СВОБОДНО
-      </text>
-      <text x={252} y={227} textAnchor="end" fontSize={8} fontFamily={MONO} fill={MUTE}>
-        ОЦЕНКА · 200 М
-      </text>
+      {pressure === null ? (
+        <text x={27} y={227} fontSize={8} fontFamily={MONO} fill={MUTE}>
+          {noEstimate ? "НЕТ ДОСТОВЕРНОЙ ОЦЕНКИ · 200 М" : "НЕТ ЖИЛЫХ КОРПУСОВ · 200 М"}
+        </text>
+      ) : (
+        <>
+          <rect x={27} y={220} width={8} height={8} fill={RED} />
+          <text x={39} y={227} fontSize={8} fontFamily={MONO} fill={MUTE}>
+            ЗАНЯТО ВЕЧЕРОМ
+          </text>
+          <rect x={114} y={220} width={8} height={8} fill="rgba(194,255,0,0.18)" stroke={GREEN} strokeWidth={0.6} />
+          <text x={126} y={227} fontSize={8} fontFamily={MONO} fill={MUTE}>
+            СВОБОДНО
+          </text>
+          <text x={252} y={227} textAnchor="end" fontSize={8} fontFamily={MONO} fill={MUTE}>
+            ОЦЕНКА · 200 М
+          </text>
+        </>
+      )}
 
       <g stroke={MUTE} strokeWidth={0.7} fill="none" opacity={0.7}>
         <path d="M4 12 V4 H12" />

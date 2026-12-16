@@ -33,6 +33,7 @@ import {
   isNoiseWarn,
   NOISE_FAR_M,
   NOISE_WARN_M,
+  parkingStateReason,
 } from "./synthetic";
 import { assetUrl } from "../asset-base";
 import { decompressGzip } from "./gzip";
@@ -1028,7 +1029,11 @@ export function siteChecks(dossier: BuildingDossier): SiteCheck[] {
   const swarm = synthetic.swarm;
   const parkingCheck =
     swarm.pressure === null
-      ? "Парковка: в радиусе 200 м нет жилых корпусов — оценку парковки не строим. Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов."
+      ? swarm.state === "no_estimate"
+        ? `Парковка: нет достоверной оценки — ${parkingStateReason(
+            swarm,
+          )}. Числовой балл не показываем. Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов.`
+        : "Парковка: в радиусе 200 м нет жилых корпусов — оценку парковки не строим. Приезжайте после 19:00 — посмотрите свободные места, состояние подъезда и лифтов."
       : `Парковка и подъезд: оценка свободы парковки в окружении 200 м — ${Math.round(
           swarm.pressure,
         )} из 10${
