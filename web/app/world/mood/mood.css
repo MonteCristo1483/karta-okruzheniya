@@ -16,6 +16,9 @@
   --mb-amber: #b06a1e;
   --mb-day-sky: #c9cdc4;
   --mb-day-concrete: #7e857f;
+  --mb-sun-sky: #a9c4d2;
+  --mb-sun-green: #4f7a52;
+  --mb-sun-amber: #b5601f;
   --mb-text: #e9e4d9;
   --mb-hairline: rgba(255, 255, 255, 0.1);
   --mb-hairline-strong: rgba(255, 255, 255, 0.18);
@@ -218,6 +221,15 @@
   text-shadow: 0 1px 2px rgba(236, 236, 226, 0.5);
 }
 
+.mb-frame--sunny {
+  background: #c9dbe0;
+}
+
+.mb-frame--sunny .mb-hud {
+  color: rgba(27, 26, 23, 0.82);
+  text-shadow: 0 1px 2px rgba(255, 246, 224, 0.6);
+}
+
 .mb-hud-row {
   position: absolute;
   left: 16px;
@@ -242,6 +254,10 @@
 
 .mb-frame--day .mb-hud-signal {
   color: var(--mb-amber);
+}
+
+.mb-frame--sunny .mb-hud-signal {
+  color: var(--mb-sun-amber);
 }
 
 .mb-tick {
@@ -695,6 +711,97 @@
   color: rgba(233, 228, 217, 0.7);
 }
 
+/* ---------- Состояния времени и погоды ---------- */
+
+.mb-states-block {
+  max-width: 390px;
+  margin: 22px auto 0;
+}
+
+.mb-states-lead {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(233, 228, 217, 0.72);
+}
+
+.mb-states {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mb-state {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--mb-hairline);
+  border-radius: 3px;
+  background: #0d1316;
+}
+
+.mb-state--default {
+  border-color: rgba(181, 96, 31, 0.58);
+}
+
+.mb-state-bar {
+  display: flex;
+  height: 14px;
+  margin-bottom: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.mb-state-bar span {
+  flex: 1;
+}
+
+.mb-state-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mb-state-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #e9e4d9;
+}
+
+.mb-state-badge {
+  flex: none;
+  padding: 1px 4px;
+  border: 1px solid var(--mb-sun-amber);
+  border-radius: 1px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  color: #d89660;
+}
+
+.mb-state-hex {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--mb-fog);
+  overflow-wrap: anywhere;
+}
+
+.mb-state-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(233, 228, 217, 0.64);
+}
+
 /* ---------- Палитра и материалы ---------- */
 
 .mb-sub-title {
@@ -956,11 +1063,18 @@
   overflow-wrap: anywhere;
 }
 
+@media (min-width: 600px) {
+  .mb-states {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* На узких экранах — одна колонка там, где двух тесно */
 @media (max-width: 359px) {
   .mb-swatches,
   .mb-material-list,
-  .mb-rules {
+  .mb-rules,
+  .mb-states {
     grid-template-columns: 1fr;
   }
 }

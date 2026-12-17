@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 // /world/mood — статичный мудборд фундамента «Тягучая ночь / Мгла».
 // Иллюстрации — инлайн SVG/CSS, без WebGL и внешних ассетов.
 
-type FrameId = "night" | "day" | "sheet-dark" | "sheet-light" | "type";
+type FrameId = "night" | "day" | "sunny" | "sheet-dark" | "sheet-light" | "type";
 
 const NIGHT_WINDOWS: Array<[number, number, number]> = [
   [135, 360, 0.75],
@@ -42,6 +42,20 @@ const DAY_WINDOWS: Array<[number, number, number]> = [
   [246, 480, 0.55],
   [186, 492, 0.4],
   [212, 504, 0.45],
+];
+
+const SUNNY_WINDOWS: Array<[number, number, number]> = [
+  [168, 404, 0.45],
+  [184, 428, 0.35],
+  [198, 452, 0.5],
+  [206, 416, 0.35],
+  [224, 450, 0.45],
+  [236, 430, 0.35],
+  [246, 462, 0.45],
+  [186, 476, 0.35],
+  [212, 488, 0.4],
+  [258, 468, 0.4],
+  [264, 506, 0.35],
 ];
 
 function NightScene() {
@@ -284,14 +298,209 @@ function DayScene() {
   );
 }
 
+function SunnyScene() {
+  return (
+    <svg
+      className="mb-scene"
+      viewBox="0 0 390 844"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden
+    >
+      <defs>
+        <linearGradient id="ms-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#97b9cd" />
+          <stop offset="0.34" stopColor="#b6cfd9" />
+          <stop offset="0.54" stopColor="#c9dbe0" />
+          <stop offset="0.68" stopColor="#e7e3d6" />
+          <stop offset="1" stopColor="#e3dac8" />
+        </linearGradient>
+        <linearGradient id="ms-haze" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f4ecda" stopOpacity="0" />
+          <stop offset="0.5" stopColor="#f4ecda" stopOpacity="0.62" />
+          <stop offset="1" stopColor="#f4ecda" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="ms-glass" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#c4d5da" />
+          <stop offset="0.48" stopColor="#8a9ba2" />
+          <stop offset="1" stopColor="#5f7078" />
+        </linearGradient>
+        <linearGradient id="ms-river" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#8fb0ba" />
+          <stop offset="0.5" stopColor="#6b909d" />
+          <stop offset="1" stopColor="#7fa3b0" />
+        </linearGradient>
+        <linearGradient id="ms-road" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#7d8280" />
+          <stop offset="1" stopColor="#5c6264" />
+        </linearGradient>
+        <linearGradient id="ms-sunpath" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffe3ad" stopOpacity="0.85" />
+          <stop offset="0.55" stopColor="#f5cf90" stopOpacity="0.35" />
+          <stop offset="1" stopColor="#f5cf90" stopOpacity="0" />
+        </linearGradient>
+        <radialGradient id="ms-sunglow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#fff4d8" stopOpacity="0.95" />
+          <stop offset="0.35" stopColor="#f8d99c" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#f8d99c" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="ms-vig" cx="0.5" cy="0.44" r="0.8">
+          <stop offset="0.55" stopColor="#3a403f" stopOpacity="0" />
+          <stop offset="1" stopColor="#3a403f" stopOpacity="0.26" />
+        </radialGradient>
+      </defs>
+
+      <rect width="390" height="844" fill="url(#ms-sky)" />
+
+      {/* Солнце и мягкий тёплый ореол */}
+      <circle cx="302" cy="148" r="128" fill="url(#ms-sunglow)" />
+      <circle cx="302" cy="148" r="19" fill="#fff7e2" opacity="0.95" />
+
+      {/* Лёгкие облака и дымка у горизонта */}
+      <g fill="#f7f4ea">
+        <ellipse cx="82" cy="116" rx="58" ry="11" opacity="0.55" />
+        <ellipse cx="138" cy="102" rx="34" ry="8" opacity="0.42" />
+        <ellipse cx="58" cy="244" rx="48" ry="8" opacity="0.32" />
+        <ellipse cx="250" cy="218" rx="70" ry="9" opacity="0.34" />
+        <ellipse cx="318" cy="244" rx="44" ry="7" opacity="0.28" />
+      </g>
+      <rect x="0" y="296" width="390" height="176" fill="url(#ms-haze)" opacity="0.55" />
+
+      {/* Дальний план в светлой дымке */}
+      <g fill="#aebfc3" opacity="0.65">
+        <rect x="0" y="470" width="48" height="110" />
+        <rect x="46" y="448" width="34" height="132" />
+        <rect x="292" y="460" width="40" height="120" />
+        <rect x="330" y="482" width="60" height="98" />
+      </g>
+
+      {/* Башни Москва-Сити: стекло с отражениями неба */}
+      <g fill="url(#ms-glass)">
+        <rect x="122" y="398" width="26" height="182" />
+        <rect x="160" y="336" width="3" height="44" fill="#74868e" />
+        <path d="M154 580 L154 396 L162 380 L176 376 L178 330 L184 314 L190 330 L192 376 L204 380 L212 396 L212 580 Z" />
+        <path d="M214 580 L214 414 L220 406 L224 364 L230 350 L236 364 L240 406 L246 414 L246 580 Z" />
+        <rect x="248" y="426" width="28" height="154" />
+        <rect x="256" y="402" width="14" height="24" />
+      </g>
+      {/* Солнечные грани и стеклянные блики */}
+      <g fill="#e9f0ea" opacity="0.5">
+        <rect x="144" y="398" width="3" height="182" />
+        <rect x="207" y="396" width="4" height="184" />
+        <rect x="241" y="414" width="4" height="166" />
+        <rect x="271" y="426" width="4" height="154" />
+      </g>
+      <g fill="#f8e2b6" opacity="0.72">
+        <rect x="209" y="396" width="1.3" height="184" />
+        <rect x="243" y="414" width="1.3" height="166" />
+        <rect x="273" y="426" width="1.3" height="154" />
+      </g>
+      <g fill="#e4efef" opacity="0.2">
+        <path d="M176 376 L192 376 L212 502 L196 502 Z" />
+        <path d="M230 350 L240 406 L246 522 L236 522 Z" />
+      </g>
+
+      {/* Редкие тёплые окна */}
+      <g fill="#e0b06a">
+        {SUNNY_WINDOWS.map(([x, y, o]) => (
+          <rect key={`${x}-${y}`} x={x} y={y} width="2.4" height="1.8" opacity={o} />
+        ))}
+      </g>
+
+      <rect x="0" y="430" width="390" height="110" fill="url(#ms-haze)" opacity="0.3" />
+
+      {/* Светлый бетон набережной в просвете между парками */}
+      <rect x="150" y="580" width="100" height="54" fill="#b3c2c4" opacity="0.9" />
+      <rect x="150" y="596" width="100" height="1.5" fill="#d8d2c2" opacity="0.7" />
+
+      {/* Зелёные парки и хвоя по краям */}
+      <path
+        d="M0 700 L0 500 L10 532 L22 468 L34 534 L48 482 L62 544 L78 498 L92 552 L110 516 L126 568 L146 532 L160 594 L188 560 L194 590 L194 700 Z"
+        fill="#3f6e54"
+      />
+      <path
+        d="M390 700 L390 486 L378 520 L364 466 L350 528 L334 480 L320 540 L306 500 L292 548 L276 512 L260 558 L244 526 L228 574 L212 540 L194 598 L194 700 Z"
+        fill="#3f6e54"
+      />
+      <path
+        d="M0 724 L0 548 L14 590 L30 538 L46 614 L62 558 L78 630 L96 580 L112 648 L132 604 L150 674 L172 630 L190 700 L190 724 Z"
+        fill="#4f7a52"
+      />
+      <path
+        d="M390 724 L390 548 L376 592 L360 540 L346 616 L330 558 L314 630 L296 578 L280 650 L262 604 L242 674 L222 628 L202 700 L202 724 Z"
+        fill="#4f7a52"
+      />
+      <path
+        d="M0 748 L0 628 L12 668 L26 616 L40 678 L54 640 L66 706 L80 672 L92 736 L100 748 Z"
+        fill="#3a6448"
+        opacity="0.92"
+      />
+      <path
+        d="M390 748 L390 628 L378 668 L364 616 L350 678 L336 640 L324 706 L310 672 L298 736 L290 748 Z"
+        fill="#3a6448"
+        opacity="0.92"
+      />
+      {/* Солнечные блики на листве */}
+      <g fill="#7ba368" opacity="0.35">
+        <path d="M22 468 L34 534 L48 482 L62 544 L54 512 L42 476 L32 506 Z" />
+        <path d="M364 466 L350 528 L334 480 L320 540 L330 506 L342 474 L356 512 Z" />
+        <path d="M14 590 L30 538 L46 614 L38 572 L28 548 Z" />
+        <path d="M376 592 L360 540 L346 616 L354 572 L366 550 Z" />
+      </g>
+
+      {/* Набережная и река */}
+      <rect x="0" y="632" width="390" height="1.4" fill="#6b7679" opacity="0.7" />
+      <rect x="0" y="634" width="390" height="4" fill="#ded7c6" />
+      <rect x="0" y="638" width="390" height="82" fill="url(#ms-river)" />
+
+      {/* Отражения башен в воде */}
+      <g fill="#b9cdd1" opacity="0.34">
+        <path d="M154 640 L212 640 L206 704 L160 704 Z" />
+        <path d="M214 640 L246 640 L242 700 L218 700 Z" />
+        <rect x="126" y="640" width="18" height="52" opacity="0.7" />
+      </g>
+      <g fill="#e0b06a" opacity="0.22">
+        <rect x="180" y="644" width="4" height="42" />
+        <rect x="228" y="644" width="4" height="36" />
+        <rect x="134" y="646" width="3" height="30" />
+      </g>
+
+      {/* Солнечная дорожка и блики на реке */}
+      <path d="M286 640 L312 640 L356 718 L236 718 Z" fill="url(#ms-sunpath)" opacity="0.82" />
+      <g fill="#fff1cf">
+        <ellipse cx="299" cy="649" rx="14" ry="1.6" opacity="0.85" />
+        <ellipse cx="300" cy="661" rx="18" ry="1.8" opacity="0.75" />
+        <ellipse cx="301" cy="675" rx="22" ry="2" opacity="0.65" />
+        <ellipse cx="302" cy="692" rx="28" ry="2.2" opacity="0.55" />
+        <ellipse cx="303" cy="708" rx="34" ry="2.4" opacity="0.45" />
+      </g>
+
+      {/* Асфальт/набережная с длинными тенями и бликами */}
+      <rect x="0" y="718" width="390" height="2" fill="#d5d0c1" opacity="0.65" />
+      <rect x="0" y="720" width="390" height="124" fill="url(#ms-road)" />
+      <path d="M188 720 L238 720 L122 844 L44 844 Z" fill="#2f373a" opacity="0.16" />
+      <path d="M92 720 L126 720 L58 844 L0 844 L0 814 Z" fill="#2f373a" opacity="0.12" />
+      <path d="M246 720 L330 720 L390 786 L390 844 L328 844 Z" fill="#f6e2bd" opacity="0.16" />
+      <ellipse cx="94" cy="778" rx="54" ry="6" fill="#cfe0e2" opacity="0.28" />
+      <ellipse cx="92" cy="777" rx="30" ry="3" fill="#f6d8a0" opacity="0.35" />
+      <ellipse cx="300" cy="812" rx="58" ry="6" fill="#cfe0e2" opacity="0.24" />
+      <ellipse cx="302" cy="811" rx="32" ry="3" fill="#f6d8a0" opacity="0.3" />
+      <rect x="0" y="768" width="390" height="1" fill="#4c5457" opacity="0.35" />
+
+      <rect width="390" height="844" fill="url(#ms-vig)" />
+    </svg>
+  );
+}
+
 function Hud({
   phase,
   time,
   signal,
+  label = "МГЛА",
 }: {
   phase: string;
   time: string;
   signal: string;
+  label?: string;
 }) {
   return (
     <div className="mb-hud" aria-hidden>
@@ -300,7 +509,7 @@ function Hud({
       <span className="mb-tick mb-tick--bl" />
       <span className="mb-tick mb-tick--br" />
       <div className="mb-hud-row mb-hud-row--top">
-        <span>МГЛА // {phase}</span>
+        <span>{label} // {phase}</span>
         <span>{time}</span>
       </div>
       <div className="mb-hud-row mb-hud-row--bottom">
@@ -325,7 +534,7 @@ function Frame({
   title: string;
   caption: string;
   children: ReactNode;
-  tone?: "night" | "day" | "type" | "sheet-dark" | "sheet-light";
+  tone?: "night" | "day" | "sunny" | "type" | "sheet-dark" | "sheet-light";
   testid?: string;
 }) {
   return (
@@ -463,6 +672,76 @@ const DAY_SWATCHES: Array<[string, string]> = [
   ["warm window", "#d8a45c"],
 ];
 
+const SUNNY_SWATCHES: Array<[string, string]> = [
+  ["air sky", "#a9c4d2"],
+  ["light sky", "#c9dbe2"],
+  ["horizon haze", "#e8e3d2"],
+  ["sun warm", "#f2c37a"],
+  ["glass", "#8a9ba2"],
+  ["glass light", "#bfd0d5"],
+  ["park green", "#4f7a52"],
+  ["pine green", "#2f5440"],
+  ["river", "#7fa3b0"],
+  ["warm window", "#e0b06a"],
+  ["ink", "#1b1a17"],
+  ["signal terracotta", "#b5601f"],
+];
+
+type WeatherState = {
+  id: string;
+  name: string;
+  note: string;
+  colors: string[];
+  hex: string;
+  fallback?: boolean;
+};
+
+const WEATHER_STATES: WeatherState[] = [
+  {
+    id: "sunny",
+    name: "Ясный день",
+    note: "Дефолт: воздушное небо, тёплый свет, зелень, блики; сигнал — янтарь/терракота.",
+    colors: ["#a9c4d2", "#e8e3d2", "#4f7a52", "#b5601f"],
+    hex: "#a9c4d2 · #4f7a52 · #b5601f",
+    fallback: true,
+  },
+  {
+    id: "golden",
+    name: "Золотой час",
+    note: "Опционально: низкое солнце, длинные тени, тёплый контражур.",
+    colors: ["#c98f5c", "#f0c48a", "#6a5a55", "#b06a1e"],
+    hex: "#c98f5c · #f0c48a · #b06a1e",
+  },
+  {
+    id: "overcast",
+    name: "Пасмурный день",
+    note: "Погодное настроение: overcast, мгла, хвоя, мокрый бетон.",
+    colors: ["#c9cdc4", "#aeb6ad", "#2f4038", "#b06a1e"],
+    hex: "#c9cdc4 · #2f4038 · #b06a1e",
+  },
+  {
+    id: "clear-night",
+    name: "Ночь ясная",
+    note: "Чистое тёмное небо, холодный свет, циан — сигнал.",
+    colors: ["#0b1a26", "#23425a", "#9fb6c2", "#58d6d8"],
+    hex: "#0b1a26 · #23425a · #58d6d8",
+  },
+  {
+    id: "night-fog",
+    name: "Ночь-мгла",
+    note: "Погодное настроение: туман, мокрый асфальт, максимум контраста.",
+    colors: ["#070d12", "#0f2a33", "#93a7ad", "#58d6d8"],
+    hex: "#070d12 · #0f2a33 · #58d6d8",
+  },
+  {
+    id: "rain",
+    name: "Дождь",
+    note: "Опционально: серо-стальной город, отражения, приглушённый свет.",
+    colors: ["#66727a", "#8e9aa0", "#2f4038", "#c9995a"],
+    hex: "#66727a · #2f4038 · #c9995a",
+  },
+];
+
 const MATERIALS: Array<[string, string, string]> = [
   ["matte-graphite", "Матовый графит", "ночь · досье-пластина, без блика"],
   ["metal", "Металл", "ночь · гравировка, шлифовка, язычок"],
@@ -472,12 +751,13 @@ const MATERIALS: Array<[string, string, string]> = [
 
 const DOS: string[] = [
   "90–95% кадра — мир; UI только по краям и в физической шторке.",
-  "Один сигнал на состояние: cyan ночью, янтарь днём.",
+  "Один сигнал на состояние: cyan ночью, янтарь/терракота днём и на солнце.",
   "Тёплые окна — нерегулярные кластеры, редкие.",
   "Шторка — матовая пластина или бумага, с язычком и штампом.",
   "Туман, глубина, силуэты башен и хвои, медленная камера.",
   "Типографика: display-якорь + mono; текст ≥ 11px, тач ≥ 44px.",
-  "День — пасмурный, мокрый, молочно-серо-зелёный.",
+  "Дефолт — ясный день: свет, зелень, жизнь; мрак и туман — по погоде/выбору.",
+  "Солнце тёплое и воздушное: длинные тени, зелень, блики — без глянца.",
 ];
 
 const DONTS: string[] = [
@@ -486,14 +766,17 @@ const DONTS: string[] = [
   "Диорамная игрушечность и мультяшные окна.",
   "LED-сетка окон, равномерная заливка, LOD-скачки.",
   "Пересвет, два и более акцента, панели поверх мира.",
-  "Дневной режим «солнце + голубое небо».",
+  "Вечный нуар: мрак и туман по умолчанию, а не как погодное состояние.",
+  "Глянцевое/кислотное солнце, «рекламная открытка», пересвет.",
   "Третий шрифт в основе, текст мелче 11px.",
 ];
 
 const CHECKLIST: string[] = [
   "Мир занимает 90–95% кадра; 390×844 без горизонтального скролла.",
-  "Ночь: мгла, башни, мокрые отражения, редкие окна, cyan — один сигнал.",
-  "День: overcast, хвоя, мокрый бетон, янтарь — сигнал; не солнечно.",
+  "Ночь-мгла: мгла, башни, мокрые отражения, редкие окна, cyan — один сигнал.",
+  "Пасмурный день: overcast, хвоя, мокрый бетон, янтарь — сигнал (погода, не дефолт).",
+  "Ясный день (дефолт): светлое небо, тёплый свет, зелень, блики на реке, янтарь/терракота.",
+  "Система состояний: ясный день, золотой час, пасмурный, ночь ясная, ночь-мгла, дождь.",
   "Неон только в мире/отражениях, очень сдержанно.",
   "Шторка: два варианта (графит/металл, бумага/картон), без blur/стекла.",
   "Анатомия шторки: язычок, штамп ДЕЛО // 28121119, секции, CTA, OSM.",
@@ -514,10 +797,11 @@ export default function MoodBoard() {
           НОЧЬ
         </h1>
         <p className="mb-lead">
-          Один язык — два состояния. Тихий тягучий мир: ночью холодная мгла и мокрый
-          асфальт, днём северный overcast, туман и тёмная хвоя. Мир занимает 90–95%
-          кадра, UI подчинён. Лайм убран, стекло запрещено: шторка — физическая
-          досье-пластина или бумажная папка.
+          Один язык — состояния времени и погоды. Дефолт — ясный день: воздушное небо,
+          тёплый свет, зелень и жизнь. Мгла и туман — погодные настроения, а не
+          постоянный мир: ночью холодная мгла и мокрый асфальт, пасмурный день —
+          северный overcast. Мир занимает 90–95% кадра, UI подчинён. Лайм убран,
+          стекло запрещено: шторка — физическая досье-пластина или бумажная папка.
         </p>
         <p className="mb-meta">
           Ветка exp/immersive-world · baseline world-baseline-m2a1 · 390×844 mobile-first ·
@@ -525,7 +809,8 @@ export default function MoodBoard() {
         </p>
         <nav className="mb-nav" aria-label="Разделы мудборда">
           <a href="#frame-night">Ночь</a>
-          <a href="#frame-day">День</a>
+          <a href="#frame-day">Пасмурно</a>
+          <a href="#frame-sunny">Солнце</a>
           <a href="#frame-sheet-dark">Шторка 1</a>
           <a href="#frame-sheet-light">Шторка 2</a>
           <a href="#frame-type">Типографика</a>
@@ -574,8 +859,8 @@ export default function MoodBoard() {
           <Frame
             id="day"
             index="B"
-            title="Кадр «День»"
-            caption="Пасмурное небо, туман, хвоя по краям, мокрый бетон, редкие тёплые окна и фонарь; янтарный сигнал точечно; тихо и тревожно."
+            title="Кадр «Пасмурный день»"
+            caption="Пасмурное небо, туман, хвоя по краям, мокрый бетон, редкие тёплые окна и фонарь; янтарный сигнал точечно; тихо и тревожно. Погодное настроение, не дефолт."
             tone="day"
           >
             <DayScene />
@@ -584,23 +869,85 @@ export default function MoodBoard() {
         </div>
       </section>
 
-      <section className="mb-section" aria-labelledby="mb-s-sheet">
+      <section className="mb-section" aria-labelledby="mb-s-sunny">
         <div className="mb-section-head">
           <span className="mb-section-num">03</span>
+          <h2 id="mb-s-sunny" className="mb-section-title">
+            Ясный день — солнце и жизнь
+          </h2>
+        </div>
+        <p className="mb-section-lead">
+          Позитивный дефолт продукта: воздушное чуть прохладное небо с лёгкими облаками
+          и дымкой у горизонта, тёплый солнечный свет и длинные тени, стекло башен с
+          отражениями неба, зелёные парки и хвоя, солнечная дорожка на реке, блики на
+          асфальте, редкие тёплые окна. Без кислотного голубого, «рекламного глянца» и
+          мультяшности; сигнал — тёплый янтарь/терракота на тёмных чернилах.
+        </p>
+        <div id="frame-sunny">
+          <Frame
+            id="sunny"
+            index="C"
+            title="Кадр «Ясный день / Солнце»"
+            caption="Светлое небо, солнце и тёплый ореол, стекло с отражениями неба, зелёные парки и хвоя, солнечная дорожка на реке, длинные мягкие тени, редкие тёплые окна; HUD — тёмные чернила и терракотовый сигнал."
+            tone="sunny"
+          >
+            <SunnyScene />
+            <Hud label="ЯСНО" phase="ДЕНЬ" time="10:20" signal="ЯНТАРЬ" />
+          </Frame>
+        </div>
+
+        <div className="mb-states-block" data-testid="mood-states">
+          <h3 className="mb-sub-title">Состояния времени и погоды</h3>
+          <p className="mb-section-lead mb-states-lead">
+            Синхронизация с реальной погодой/временем Москвы — позже и опционально
+            (ручной переключатель + фолбэк); в статичном мудборде сетевых вызовов нет.
+            Дефолт всегда позитивный — ясный день; мрак и туман — только по погоде/выбору.
+          </p>
+          <ul className="mb-states">
+            {WEATHER_STATES.map((state) => (
+              <li
+                key={state.id}
+                className={`mb-state${state.fallback ? " mb-state--default" : ""}`}
+                data-testid="mood-state"
+                data-state={state.id}
+              >
+                <span className="mb-state-bar" aria-hidden>
+                  {state.colors.map((color) => (
+                    <span key={color} style={{ background: color }} />
+                  ))}
+                </span>
+                <span className="mb-state-head">
+                  <strong className="mb-state-name">{state.name}</strong>
+                  {state.fallback ? (
+                    <span className="mb-state-badge">ДЕФОЛТ</span>
+                  ) : null}
+                </span>
+                <code className="mb-state-hex">{state.hex}</code>
+                <span className="mb-state-note">{state.note}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="mb-section" aria-labelledby="mb-s-sheet">
+        <div className="mb-section-head">
+          <span className="mb-section-num">04</span>
           <h2 id="mb-s-sheet" className="mb-section-title">
             Шторка — физический предмет
           </h2>
         </div>
         <p className="mb-section-lead">
-          Два варианта одной анатомии: тёмная досье-пластина для ночи и светлая
+          Два варианта одной анатомии: тёмная досье-пластина для ночи/мглы и светлая
           бумага/картон для дня. Без стекла, blur, полупрозрачных карточек и пилюль:
-          язычок, кант, штамп, hairline-секции, тяжёлый выезд.
+          язычок, кант, штамп, hairline-секции, тяжёлый выезд. Вопрос выбора открыт:
+          переключать тёмную/светлую по состоянию или всегда светлая бумага-«документ».
         </p>
 
         <div id="frame-sheet-dark">
           <Frame
             id="sheet-dark"
-            index="C"
+            index="D"
             title="Шторка 1 — тёмная досье-пластина"
             caption="Матовый графит/металл, без блюра; язычок, штамп ДЕЛО // 28121119, крупный display-якорь, mono-секции; cyan-сигнал точечно; балл 5.9, минусы, проверка, CTA, OSM."
             tone="sheet-dark"
@@ -615,7 +962,7 @@ export default function MoodBoard() {
         <div id="frame-sheet-light">
           <Frame
             id="sheet-light"
-            index="D"
+            index="E"
             title="Шторка 2 — светлая бумага/картон"
             caption="Та же анатомия на тёплой бумаге: тёмные чернила, янтарный сигнал, штамп и линии; физическая папка-досье, сгиб и кант."
             tone="sheet-light"
@@ -630,7 +977,7 @@ export default function MoodBoard() {
 
       <section className="mb-section" aria-labelledby="mb-s-type">
         <div className="mb-section-head">
-          <span className="mb-section-num">04</span>
+          <span className="mb-section-num">05</span>
           <h2 id="mb-s-type" className="mb-section-title">
             Типографика — три treatment'а
           </h2>
@@ -643,7 +990,7 @@ export default function MoodBoard() {
         <div id="frame-type">
           <Frame
             id="type"
-            index="E"
+            index="F"
             title="Варианты якоря"
             caption="A — плотный Unbounded (база); B — условный condensed для крупных титров; C — тяжёлый гротеск-кандидат (Manrope), в базу не берём."
             tone="type"
@@ -684,7 +1031,7 @@ export default function MoodBoard() {
 
       <section className="mb-section" id="palette" aria-labelledby="mb-s-palette">
         <div className="mb-section-head">
-          <span className="mb-section-num">05</span>
+          <span className="mb-section-num">06</span>
           <h2 id="mb-s-palette" className="mb-section-title">
             Палитра, материалы, правила
           </h2>
@@ -708,9 +1055,22 @@ export default function MoodBoard() {
         </div>
 
         <div className="mb-palette-group">
-          <h3 className="mb-sub-title">Day</h3>
+          <h3 className="mb-sub-title">Day (пасмурный)</h3>
           <ul className="mb-swatches">
             {DAY_SWATCHES.map(([name, hex]) => (
+              <li key={name} className="mb-swatch">
+                <span className="mb-chip" style={{ background: hex }} aria-hidden />
+                <span className="mb-swatch-name">{name}</span>
+                <code className="mb-swatch-hex">{hex}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="mb-palette-group" data-testid="mood-palette-sunny">
+          <h3 className="mb-sub-title">Sunny day (дефолт)</h3>
+          <ul className="mb-swatches">
+            {SUNNY_SWATCHES.map(([name, hex]) => (
               <li key={name} className="mb-swatch">
                 <span className="mb-chip" style={{ background: hex }} aria-hidden />
                 <span className="mb-swatch-name">{name}</span>
