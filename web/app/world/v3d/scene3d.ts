@@ -497,6 +497,35 @@ export type Scene3dOptions = {
   onPick?: (hit: Scene3dPick | null) => void;
   /** Стартовый вид: центр в метрах сцены и высота кадра. */
   view?: Partial<Scene3dView>;
+  /**
+   * Lab-1a (opt-in): ракурс ортокамеры. Без опции — изометрия Фазы 2
+   * (подъём 35.264°, азимут 45°) байт в байт. Азимут 0° — вид с юга (+z)
+   * на север; elevationDeg — подъём камеры над горизонтом; targetY — высота
+   * точки взгляда (она проецируется в центр кадра); distance — отступ камеры.
+   */
+  camera?: {
+    elevationDeg: number;
+    azimuthDeg: number;
+    targetY?: number;
+    distance?: number;
+  };
+  /**
+   * Lab-1a (opt-in): пороги LOD «плоский план → экструзия» по высоте кадра, м.
+   * Без опции — LOD_HEIGHT (2000/700), кадр P2 не меняется.
+   */
+  lodHeights?: { far: number; near: number };
+  /**
+   * Lab-1a (opt-in): хук перед renderer.render — удерживать прозрачный фон
+   * (scene.background = null / clearAlpha 0) и масштаб силуэта тайлов.
+   */
+  onFrame?: (ctx: {
+    scene: THREE.Scene;
+    camera: THREE.OrthographicCamera;
+    renderer: THREE.WebGLRenderer;
+    lod: LodUniforms;
+    width: number;
+    height: number;
+  }) => void;
 };
 
 export type Scene3dHandle = {
@@ -850,15 +879,40 @@ export async function mountScene3d(
   /** Обновить HUD сразу после смены вида: иначе кадр снимает старые числа. */
   let forceStats = false;
 
-  const cameraDir = isoDirection();
+  /**
+   * Lab-1a (opt-in): направление камеры из elevation/azimuth. Без опции —
+   * ровно `isoDirection()` Фазы 2; targetY/distance без опции — 0 / CAM_DIST.
+   */
+  const cameraDir = (() => {
+    const opt = options.camera;
+    if (!opt) return isoDirection();
+    const elevation = THREE.MathUtils.degToRad(opt.elevationDeg);
+    const azimuth = THREE.MathUtils.degToRad(opt.azimuthDeg);
+    if (!Number.isFinite(elevation) || !Number.isFinite(azimuth)) return isoDirection();
+    return new THREE.Vector3(
+      Math.cos(elevation) * Math.sin(azimuth),
+      Math.sin(elevation),
+      Math.cos(elevation) * Math.cos(azimuth),
+    ).normalize();
+  })();
+  const cameraTargetY = Number.isFinite(options.camera?.targetY)
+    ? (options.camera?.targetY as number)
+    : 0;
+  const cameraDistance = Number.isFinite(options.camera?.distance)
+    ? (options.camera?.distance as number)
+    : CAM_DIST;
+  const lodHeights = options.lodHeights ?? LOD_HEIGHT;
+  const onFrame = options.onFrame;
   const tmpVec = new THREE.Vector3();
   const tmpForward = new THREE.Vector3();
   /** Экранная вертикаль камеры в мире — для подъёма цели над центром кадра. */
   const cameraUp = new THREE.Vector3();
 
   const applyCamera = () => {
-    camera.position.set(view.cx, 0, view.cz).addScaledVector(cameraDir, CAM_DIST);
-    camera.lookAt(view.cx, 0, view.cz);
+    camera.position
+      .set(view.cx, cameraTargetY, view.cz)
+      .addScaledVector(cameraDir, cameraDistance);
+    camera.lookAt(view.cx, cameraTargetY, view.cz);
     camera.updateMatrixWorld(true);
     if (view.liftShare > 0) {
       // Сдвиг камеры вдоль её экранной вертикали: направление взгляда и
@@ -1536,7 +1590,7 @@ export async function mountScene3d(
    * (защита heightMix > 0.9 — дальний план shadow pass не платит).
    */
   const shadowWanted = (): boolean =>
-    shadowsEnabled && smoothstep(LOD_HEIGHT.far, LOD_HEIGHT.near, view.height) > 0.9;
+    shadowsEnabled && smoothstep(lodHeights.far, lodHeights.near, view.height) > 0.9;
 
   /**
    * Теневая камера по видимой земле: покрывает кадр, а не весь город.
@@ -1639,7 +1693,7 @@ export async function mountScene3d(
   };
 
   const updateLod = () => {
-    const heightMix = smoothstep(LOD_HEIGHT.far, LOD_HEIGHT.near, view.height);
+    const heightMix = smoothstep(lodHeights.far, lodHeights.near, view.height);
     // Окна — по фактической ячейке на экране, но шаг крупнеет, пока она не
     // станет читаемой: на телефоне 2.54 px → ×2 → 5.2 px и окна ВКЛ.
     windowPx = windowCellPx();
@@ -2302,6 +2356,9 @@ export async function mountScene3d(
     // DOM не трогает. Позиции — тем же `projectToScreen`, что у ANNOTATIONS.
     poiLabels?.update(camera, width, height, view.height, viewChanged);
     updateSelectionLabel();
+    // Lab-1a (opt-in): хук перед отрисовкой — прозрачный фон/масштаб силуэта.
+    // Без опции ветка не выполняется, кадр P2 не меняется.
+    if (onFrame) onFrame({ scene, camera, renderer, lod, width, height });
     renderer.render(scene, camera);
     const renderMs = performance.now() - frameStart;
     lastRenderMs = renderMs;

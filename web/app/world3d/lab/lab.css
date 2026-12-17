@@ -1,0 +1,713 @@
+/* /world3d/lab — Lab-1a: look-dev «Тягучая ночь / Мгла» на движке v3d.
+   Локальные токены состояний (globals.css не меняется). Небо, туман,
+   вода/набережная/отражения, виньетка и HUD — CSS-слои вокруг прозрачного
+   canvas; без blur/backdrop-filter/стекла и без новых картинок. */
+
+.lab-page {
+  margin: 0;
+  background: #070d12;
+  color: #e9e4d9;
+  font-family: var(--font-ui), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.lab-root {
+  /* Дефолт — night-fog (эксперимент «Тягучая ночь / Мгла»). */
+  --lab-horizon: 68%;
+  --lab-sky: linear-gradient(
+    180deg,
+    #05090d 0%,
+    #0a1319 34%,
+    #13252d 58%,
+    #1f3941 74%,
+    #182d34 100%
+  );
+  --lab-fog: #9fb4ba;
+  --lab-fog-a-op: 0.16;
+  --lab-fog-b-op: 0.14;
+  --lab-fog-c-op: 0.1;
+  --lab-haze: #9fb4ba;
+  --lab-haze-high-op: 0.16;
+  --lab-haze-mid-op: 0.26;
+  --lab-haze-low-op: 0.12;
+  --lab-cloud: #93a7ad;
+  --lab-cloud-op: 0.16;
+  --lab-sun-core: #dbe8ee;
+  --lab-sun-glow: #9fb4ba;
+  --lab-sun-op: 0;
+  --lab-neon-cyan: #58d6d8;
+  --lab-neon-mag: #b05a8a;
+  --lab-neon-op: 0.85;
+  --lab-quay: #0a1217;
+  --lab-quay-hi: #1c2d34;
+  --lab-water-gradient: linear-gradient(180deg, #0d1d25 0%, #081218 100%);
+  --lab-water-line: #1c2d34;
+  --lab-refl: rgba(19, 42, 51, 0.55);
+  --lab-refl-dim: rgba(19, 42, 51, 0.32);
+  --lab-refl-warm: rgba(217, 163, 92, 0.5);
+  --lab-neon-cyan-refl: rgba(88, 214, 216, 0.55);
+  --lab-neon-mag-refl: rgba(176, 90, 138, 0.45);
+  --lab-sunpath: none;
+  --lab-road-gradient: linear-gradient(180deg, #0a0f12 0%, #06090b 100%);
+  --lab-road-line: #162026;
+  --lab-road-streak: #93a7ad;
+  --lab-road-streak-op: 0.08;
+  --lab-vig: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(3, 6, 8, 0) 45%,
+    rgba(3, 6, 8, 0.62) 100%
+  );
+  --lab-hud: rgba(196, 210, 213, 0.82);
+  --lab-hud-signal: #58d6d8;
+  --lab-hud-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --lab-ui-accent: #58d6d8;
+
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  min-height: 520px;
+  overflow: hidden;
+  background: #070d12;
+  isolation: isolate;
+  -webkit-font-smoothing: antialiased;
+  touch-action: none;
+}
+
+.lab-root *,
+.lab-root *::before,
+.lab-root *::after {
+  box-sizing: border-box;
+}
+
+.lab-root[data-state="sunny"] {
+  --lab-horizon: 73%;
+  --lab-sky: linear-gradient(
+    180deg,
+    #97b9cd 0%,
+    #b6cfd9 34%,
+    #c9dbe0 54%,
+    #e7e3d6 68%,
+    #e3dac8 100%
+  );
+  --lab-fog: #eef1e8;
+  --lab-fog-a-op: 0.04;
+  --lab-fog-b-op: 0.07;
+  --lab-fog-c-op: 0.06;
+  --lab-haze: #f4ecda;
+  --lab-haze-high-op: 0.22;
+  --lab-haze-mid-op: 0.34;
+  --lab-haze-low-op: 0.14;
+  --lab-cloud: #f7f4ea;
+  --lab-cloud-op: 0.55;
+  --lab-sun-core: #fff7e2;
+  --lab-sun-glow: #f8d99c;
+  --lab-sun-op: 1;
+  --lab-neon-op: 0;
+  --lab-quay: #ded7c6;
+  --lab-quay-hi: #f2ecdc;
+  --lab-water-gradient: linear-gradient(
+    180deg,
+    #8fb0ba 0%,
+    #6b909d 50%,
+    #7fa3b0 100%
+  );
+  --lab-water-line: #6b7679;
+  --lab-refl: rgba(185, 205, 209, 0.34);
+  --lab-refl-dim: rgba(185, 205, 209, 0.2);
+  --lab-refl-warm: rgba(224, 176, 106, 0.22);
+  --lab-neon-cyan-refl: rgba(88, 214, 216, 0);
+  --lab-neon-mag-refl: rgba(176, 90, 138, 0);
+  --lab-sunpath: linear-gradient(
+    180deg,
+    rgba(255, 227, 173, 0.85) 0%,
+    rgba(245, 207, 144, 0.35) 55%,
+    rgba(245, 207, 144, 0) 100%
+  );
+  --lab-road-gradient: linear-gradient(180deg, #7d8280 0%, #5c6264 100%);
+  --lab-road-line: #d5d0c1;
+  --lab-road-streak: #e6eef0;
+  --lab-road-streak-op: 0.18;
+  --lab-vig: radial-gradient(
+    ellipse at 50% 44%,
+    rgba(58, 64, 63, 0) 55%,
+    rgba(58, 64, 63, 0.26) 100%
+  );
+  --lab-hud: rgba(27, 26, 23, 0.82);
+  --lab-hud-signal: #b5601f;
+  --lab-hud-shadow: 0 1px 2px rgba(255, 246, 224, 0.6);
+  --lab-ui-accent: #b5601f;
+}
+
+.lab-root[data-state="overcast"] {
+  --lab-horizon: 69%;
+  --lab-sky: linear-gradient(
+    180deg,
+    #c3cbc1 0%,
+    #d0d4c9 34%,
+    #dbdccf 62%,
+    #d5d8cc 80%,
+    #cfd2c6 100%
+  );
+  --lab-fog: #e4e4d8;
+  --lab-fog-a-op: 0.08;
+  --lab-fog-b-op: 0.14;
+  --lab-fog-c-op: 0.12;
+  --lab-haze: #e4e4d8;
+  --lab-haze-high-op: 0.24;
+  --lab-haze-mid-op: 0.38;
+  --lab-haze-low-op: 0.18;
+  --lab-cloud: #e9eae0;
+  --lab-cloud-op: 0.35;
+  --lab-sun-core: #e9eae0;
+  --lab-sun-glow: #dfe1d6;
+  --lab-sun-op: 0;
+  --lab-neon-op: 0;
+  --lab-quay: #a3aaa2;
+  --lab-quay-hi: #c6ccc3;
+  --lab-water-gradient: linear-gradient(
+    180deg,
+    #8f9d99 0%,
+    #6f7e7c 50%,
+    #7e8c89 100%
+  );
+  --lab-water-line: #cfd8d4;
+  --lab-refl: rgba(147, 163, 159, 0.3);
+  --lab-refl-dim: rgba(147, 163, 159, 0.18);
+  --lab-refl-warm: rgba(209, 154, 79, 0.22);
+  --lab-neon-cyan-refl: rgba(88, 214, 216, 0);
+  --lab-neon-mag-refl: rgba(176, 90, 138, 0);
+  --lab-sunpath: none;
+  --lab-road-gradient: linear-gradient(180deg, #7e857f 0%, #5d645f 100%);
+  --lab-road-line: #a3aaa2;
+  --lab-road-streak: #d0d6d0;
+  --lab-road-streak-op: 0.14;
+  --lab-vig: radial-gradient(
+    ellipse at 50% 44%,
+    rgba(47, 51, 44, 0) 50%,
+    rgba(47, 51, 44, 0.38) 100%
+  );
+  --lab-hud: rgba(27, 26, 23, 0.78);
+  --lab-hud-signal: #b06a1e;
+  --lab-hud-shadow: 0 1px 2px rgba(236, 236, 226, 0.5);
+  --lab-ui-accent: #b06a1e;
+}
+
+/* ---------- Слои кадра: небо → canvas → оверлеи → HUD ---------- */
+
+.lab-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--lab-sky);
+}
+
+.lab-host {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.lab-overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Солнце и облака — простые радиальные градиенты, без blur. */
+.lab-sun {
+  position: absolute;
+  left: 44%;
+  top: 2%;
+  width: 66%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--lab-sun-core) 0%,
+    var(--lab-sun-core) 7%,
+    var(--lab-sun-glow) 8%,
+    transparent 62%
+  );
+  opacity: var(--lab-sun-op);
+}
+
+.lab-cloud {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    var(--lab-cloud) 0%,
+    transparent 70%
+  );
+  opacity: var(--lab-cloud-op);
+}
+
+.lab-cloud--a {
+  left: 4%;
+  top: 8%;
+  width: 34%;
+  height: 5%;
+}
+
+.lab-cloud--b {
+  left: 46%;
+  top: 19%;
+  width: 42%;
+  height: 5%;
+}
+
+.lab-cloud--c {
+  left: 8%;
+  top: 23%;
+  width: 30%;
+  height: 4%;
+}
+
+/* Дальние неоновые вывески — только как источник/отблеск в мире, не UI. */
+.lab-neon-source {
+  position: absolute;
+  border-radius: 1px;
+  opacity: var(--lab-neon-op);
+}
+
+.lab-neon-source--cyan {
+  left: 11%;
+  top: 62.5%;
+  width: 5.5%;
+  height: 3px;
+  background: var(--lab-neon-cyan);
+}
+
+.lab-neon-source--mag {
+  left: 82%;
+  top: 61.5%;
+  width: 2.5%;
+  height: 2.5px;
+  background: var(--lab-neon-mag);
+  opacity: calc(var(--lab-neon-op) * 0.7);
+}
+
+/* Верхняя мгла и подсветка горизонта за башнями. */
+.lab-haze {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--lab-haze) 50%,
+    transparent 100%
+  );
+}
+
+.lab-haze--high {
+  top: 14%;
+  height: 16%;
+  opacity: var(--lab-haze-high-op);
+}
+
+.lab-haze--mid {
+  top: 38%;
+  height: 24%;
+  opacity: var(--lab-haze-mid-op);
+}
+
+.lab-haze--low {
+  top: 58%;
+  height: 12%;
+  opacity: var(--lab-haze-low-op);
+}
+
+/* Набережная, вода, отражения, мокрый асфальт — нижняя треть кадра. */
+.lab-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--lab-horizon);
+  bottom: 0;
+}
+
+.lab-quay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 7%;
+  background: var(--lab-quay);
+  border-top: 1px solid var(--lab-quay-hi);
+}
+
+.lab-water {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7%;
+  height: 43%;
+  background: var(--lab-water-gradient);
+  border-top: 1px solid var(--lab-water-line);
+  overflow: hidden;
+}
+
+.lab-refl {
+  position: absolute;
+  top: 0;
+  background: linear-gradient(180deg, var(--lab-refl) 0%, transparent 100%);
+}
+
+.lab-refl--a {
+  left: 33%;
+  width: 9%;
+  height: 78%;
+}
+
+.lab-refl--b {
+  left: 45%;
+  width: 13%;
+  height: 98%;
+}
+
+.lab-refl--c {
+  left: 59%;
+  width: 14%;
+  height: 88%;
+}
+
+.lab-refl--d {
+  left: 4%;
+  width: 7%;
+  height: 62%;
+  background: linear-gradient(
+    180deg,
+    var(--lab-refl-dim) 0%,
+    transparent 100%
+  );
+}
+
+.lab-refl-warm {
+  position: absolute;
+  left: 32%;
+  top: 0;
+  width: 18%;
+  height: 86%;
+  background: linear-gradient(
+    180deg,
+    var(--lab-refl-warm) 0%,
+    transparent 100%
+  );
+}
+
+.lab-refl-cyan {
+  position: absolute;
+  left: 10%;
+  top: 0;
+  width: 4.5%;
+  height: 70%;
+  background: linear-gradient(
+    180deg,
+    var(--lab-neon-cyan-refl) 0%,
+    transparent 100%
+  );
+}
+
+.lab-refl-mag {
+  position: absolute;
+  left: 82%;
+  top: 0;
+  width: 3%;
+  height: 48%;
+  background: linear-gradient(
+    180deg,
+    var(--lab-neon-mag-refl) 0%,
+    transparent 100%
+  );
+}
+
+.lab-sunpath {
+  position: absolute;
+  left: 66%;
+  top: 0;
+  width: 24%;
+  height: 80%;
+  background: var(--lab-sunpath);
+  clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+}
+
+.lab-road {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: 0;
+  background: var(--lab-road-gradient);
+  border-top: 1px solid var(--lab-road-line);
+  overflow: hidden;
+}
+
+.lab-road-streak {
+  position: absolute;
+  height: 2px;
+  background: var(--lab-road-streak);
+  opacity: var(--lab-road-streak-op);
+}
+
+.lab-road-streak--a {
+  left: 9%;
+  top: 30%;
+  width: 31%;
+}
+
+.lab-road-streak--b {
+  left: 55%;
+  top: 55%;
+  width: 36%;
+}
+
+.lab-road-streak--c {
+  left: 16%;
+  top: 78%;
+  width: 24%;
+}
+
+/* Слои мглы поверх башен: растворяют низ силуэтов. */
+.lab-fog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--lab-fog) 50%,
+    transparent 100%
+  );
+}
+
+.lab-fog--a {
+  top: 32%;
+  height: 14%;
+  opacity: var(--lab-fog-a-op);
+}
+
+.lab-fog--b {
+  top: 48%;
+  height: 12%;
+  opacity: var(--lab-fog-b-op);
+}
+
+.lab-fog--c {
+  top: 58%;
+  height: 8%;
+  opacity: var(--lab-fog-c-op);
+}
+
+.lab-vignette {
+  position: absolute;
+  inset: 0;
+  background: var(--lab-vig);
+}
+
+/* ---------- HUD: 4 засечки 10×10 + 2 mono-строки 11px ---------- */
+
+.lab-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--lab-hud);
+  text-shadow: var(--lab-hud-shadow);
+}
+
+.lab-hud-row {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.lab-hud-row--top {
+  top: 14px;
+}
+
+.lab-hud-row--bottom {
+  bottom: 12px;
+}
+
+.lab-hud-signal {
+  color: var(--lab-hud-signal);
+}
+
+.lab-tick {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 0 solid currentColor;
+  opacity: 0.75;
+}
+
+.lab-tick--tl {
+  top: 8px;
+  left: 8px;
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+
+.lab-tick--tr {
+  top: 8px;
+  right: 8px;
+  border-top-width: 1px;
+  border-right-width: 1px;
+}
+
+.lab-tick--bl {
+  bottom: 8px;
+  left: 8px;
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+}
+
+.lab-tick--br {
+  bottom: 8px;
+  right: 8px;
+  border-bottom-width: 1px;
+  border-right-width: 1px;
+}
+
+/* ---------- Загрузка/ошибка ---------- */
+
+.lab-status,
+.lab-error {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 8px;
+  max-width: min(320px, calc(100% - 32px));
+  padding: 12px 14px;
+  border: 1px solid rgba(147, 167, 173, 0.3);
+  border-radius: 2px;
+  background: rgba(7, 13, 18, 0.92);
+  color: #d6d9d3;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.lab-status {
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.lab-status__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #58d6d8;
+}
+
+.lab-error {
+  border-color: rgba(194, 64, 43, 0.7);
+}
+
+.lab-error__title {
+  color: #e9e4d9;
+  font-weight: 600;
+}
+
+.lab-error__text {
+  color: #93a7ad;
+  overflow-wrap: anywhere;
+}
+
+.lab-retry {
+  justify-self: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid #58d6d8;
+  border-radius: 2px;
+  background: transparent;
+  color: #58d6d8;
+  font: 600 11px/1 var(--font-mono), ui-monospace, monospace;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+/* ---------- Кнопки состояний — под кадром, не часть 390×844 ---------- */
+
+.lab-review {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 28px;
+  background: #070d12;
+}
+
+.lab-review-note {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  color: #93a7ad;
+  text-align: center;
+}
+
+.lab-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 390px;
+}
+
+.lab-state-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+  background: #0d1316;
+  color: #d6d9d3;
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Consolas,
+    monospace;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.lab-state-btn:hover {
+  border-color: var(--lab-ui-accent);
+  color: var(--lab-ui-accent);
+}
+
+.lab-state-btn:focus-visible {
+  outline: 1px solid var(--lab-ui-accent);
+  outline-offset: 2px;
+}
+
+.lab-state-btn--active {
+  border-color: var(--lab-ui-accent);
+  color: var(--lab-ui-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-root * {
+    scroll-behavior: auto;
+  }
+}

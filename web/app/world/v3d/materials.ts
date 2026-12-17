@@ -92,6 +92,13 @@ export type LodUniforms = {
   uNightMix: { value: number };
   /** Множитель краски крыши ночью, линейный: 0,9 от дневного токена. */
   uNightPaint: { value: number };
+  /**
+   * Lab-1a: перекраска зданий настроением без пересборки тайлов — множитель
+   * к базовому цвету (Color) и доля 0…1. По умолчанию mix = 0, шейдер не
+   * меняет ни одного пикселя P2.
+   */
+  uMoodTint: { value: THREE.Color };
+  uMoodTintMix: { value: number };
 };
 
 const VERTEX = /* glsl */ `
@@ -133,6 +140,8 @@ uniform float uWindowInk;
 uniform vec3 uWindowInkColor;
 uniform float uNightMix;
 uniform float uNightPaint;
+uniform vec3 uMoodTint;
+uniform float uMoodTintMix;
 
 varying vec3 vColor;
 varying vec3 vNormal;
@@ -191,6 +200,9 @@ void main() {
   float luma = dot(vColor, vec3(0.2126, 0.7152, 0.0722));
   float painted = 1.0 - smoothstep(0.30, 0.55, luma);
   base = mix(base, vColor * uNightPaint, painted * uNightMix);
+  // Lab-1a: настроенческая перекраска зданий (множитель к базе). При
+  // uMoodTintMix = 0 (дефолт P2) выражение ровно base — кадр не меняется.
+  base = mix(base, base * uMoodTint, uMoodTintMix);
   // Ночью ячейка окна светится: emissive-вклад сверх затемнённой стены.
   // Днём uWindowNight = 0 — выражение ровно ноль и кадр не меняется.
   float glass = clamp((1.0 - cell) / 0.78, 0.0, 1.0) * wall * uWindowNight;
@@ -244,6 +256,8 @@ export function createFillMaterial(windowTexture: THREE.Texture): FillMaterial {
     uWindowInkColor: { value: new THREE.Color(WINDOW_CELL_INK) },
     uNightMix: { value: 0 },
     uNightPaint: { value: 0.9 },
+    uMoodTint: { value: new THREE.Color("#ffffff") },
+    uMoodTintMix: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
