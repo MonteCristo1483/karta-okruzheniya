@@ -16,10 +16,19 @@ export type WorldBuildingInfo = {
   address: string | null;
 };
 
+export type WorldFocusTarget = {
+  id: number;
+  lon: number;
+  lat: number;
+  token: number;
+};
+
 type WorldMapProps = {
   phase: WorldPhase;
   introToken: number;
   selectedId: number | null;
+  focusTarget?: WorldFocusTarget | null;
+  onFocusApplied?: (id: number) => void;
   onLoaded: () => void;
   onSceneReady: () => void;
   onIntroStart: () => void;
@@ -49,6 +58,47 @@ const START_VIEW = {
 };
 const CAMERA_MS = 4700;
 const HOLD_MS = 1100;
+
+// Границы мира: раньше maxBounds был жёстко вокруг Сити, из-за чего поиск
+// дома в другом районе не мог его отцентрировать. Теперь — разумный bbox
+// Москвы с запасом вокруг всех адресов индекса (36.80–37.96 / 55.16–56.02).
+const MAX_BOUNDS: [[number, number], [number, number]] = [
+  [36.7, 55.05],
+  [38.05, 56.1],
+];
+
+// Подлёт камеры к выбранному из поиска дому: близкий zoom, наклон и ракурс
+// как у финального кадра, но без потери контекста района.
+const FOCUS_VIEW = {
+  zoom: 16.2,
+  pitch: 48,
+  bearing: -22,
+};
+const FOCUS_DURATION_MS = 1400;
+
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+
+// Шторка занимает до 56dvh: центрируем дом в видимой полосе между топбаром
+// с поиском и шторкой, поднимая камеру выше неё.
+function focusPadding(): {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+} {
+  const height = window.innerHeight || 844;
+  const bottom = Math.round(
+    Math.min(height * 0.48, Math.max(260, height * 0.45)),
+  );
+  const top = Math.round(Math.min(140, Math.max(72, height * 0.13)));
+  return { top, bottom, left: 0, right: 0 };
+}
 
 // Один протокол pmtiles на вкладку. Регистрируем лениво — только на клиенте.
 let protocolReady = false;
@@ -432,6 +482,8 @@ export default function WorldMap({
   phase,
   introToken,
   selectedId,
+  focusTarget,
+  onFocusApplied,
   onLoaded,
   onSceneReady,
   onIntroStart,
@@ -444,6 +496,7 @@ export default function WorldMap({
   const [loaded, setLoaded] = useState(false);
 
   const callbacksRef = useRef({
+    onFocusApplied,
     onLoaded,
     onSceneReady,
     onIntroStart,
@@ -453,6 +506,7 @@ export default function WorldMap({
   });
   useEffect(() => {
     callbacksRef.current = {
+      onFocusApplied,
       onLoaded,
       onSceneReady,
       onIntroStart,
@@ -469,6 +523,7 @@ export default function WorldMap({
 
   const timersRef = useRef<number[]>([]);
   const appliedTokenRef = useRef(-1);
+  const appliedFocusTokenRef = useRef<number | null>(null);
   const selectedStateRef = useRef<number | null>(null);
 
   const stopTimers = () => {
@@ -504,10 +559,7 @@ export default function WorldMap({
         minZoom: 12.4,
         maxZoom: 18,
         maxPitch: 70,
-        maxBounds: [
-          [37.475, 55.708],
-          [37.605, 55.792],
-        ],
+        maxBounds: MAX_BOUNDS,
         attributionControl: false,
       });
     } catch (err) {
@@ -533,6 +585,20 @@ export default function WorldMap({
       setLoaded(true);
     });
     map.on("idle", markReady);
+    // Диагностика камеры для e2e: актуальный центр/зум после каждого moveend.
+    const syncCamera = () => {
+      try {
+        const center = map.getCenter();
+        container.dataset.mapCenter = `${center.lng.toFixed(5)},${center.lat.toFixed(5)}`;
+        container.dataset.mapZoom = map.getZoom().toFixed(2);
+        container.dataset.mapPitch = map.getPitch().toFixed(1);
+      } catch {
+        // Диагностические атрибуты не критичны для сцены.
+      }
+    };
+    map.on("moveend", syncCamera);
+    map.on("load", syncCamera);
+    syncCamera();
     map.on("error", (event) => {
       const message =
         (event as unknown as { error?: Error }).error?.message ?? "map error";
@@ -590,6 +656,7 @@ export default function WorldMap({
       setInteractive(map, false);
       map.stop();
       map.jumpTo(START_VIEW);
+      delete map.getContainer().dataset.focusDone;
       callbacksRef.current.onIntroStart();
 
       const easeTimer = window.setTimeout(() => {
@@ -614,9 +681,58 @@ export default function WorldMap({
     stopTimers();
     map.stop();
     map.jumpTo(FINAL_VIEW);
+    delete map.getContainer().dataset.focusDone;
     setInteractive(map, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, phase, introToken]);
+
+  // Подлёт к дому, выбранному в поиске: только в мире, после загрузки сцены.
+  // map.stop() глушит интро/предыдущий перелёт; padding поднимает дом выше
+  // открытой шторки; reduce-motion — мгновенный jumpTo.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded || phase !== "world" || !focusTarget) return;
+    const token = focusTarget.token;
+    if (appliedFocusTokenRef.current === token) return;
+    appliedFocusTokenRef.current = token;
+
+    stopTimers();
+    map.stop();
+    setInteractive(map, true);
+
+    const container = map.getContainer();
+    container.dataset.focusDone = "0";
+    const padding = focusPadding();
+    const target = {
+      center: [focusTarget.lon, focusTarget.lat] as [number, number],
+      zoom: FOCUS_VIEW.zoom,
+      pitch: FOCUS_VIEW.pitch,
+      bearing: FOCUS_VIEW.bearing,
+      padding,
+    };
+
+    if (prefersReducedMotion()) {
+      map.jumpTo(target);
+      container.dataset.focusDone = "1";
+      callbacksRef.current.onFocusApplied?.(focusTarget.id);
+      return;
+    }
+
+    const onMoveEnd = () => {
+      if (mapRef.current !== map) return;
+      if (appliedFocusTokenRef.current !== token) return;
+      if (phaseRef.current !== "world") return;
+      container.dataset.focusDone = "1";
+      callbacksRef.current.onFocusApplied?.(focusTarget.id);
+    };
+    map.once("moveend", onMoveEnd);
+    map.flyTo({
+      ...target,
+      duration: FOCUS_DURATION_MS,
+      essential: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, phase, focusTarget]);
 
   // Подсветка выбранного здания через feature-state.
   useEffect(() => {

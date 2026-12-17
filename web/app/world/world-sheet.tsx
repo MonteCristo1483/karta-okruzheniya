@@ -254,7 +254,7 @@ export default function WorldSheet({
       data-testid="world-sheet"
     >
       <div className="world-sheet-handle" aria-hidden />
-      <p className="world-sheet-eyebrow">РАЗБОР ДОМА // V2</p>
+      <p className="world-sheet-eyebrow">РАЗБОР ДОМА // M1 · V2</p>
       <div className="world-sheet-head">
         <h2 id="world-sheet-title" className="world-sheet-title">
           Разбор дома

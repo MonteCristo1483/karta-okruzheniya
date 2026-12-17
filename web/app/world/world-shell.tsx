@@ -2,7 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { WorldBuildingInfo, WorldPhase } from "./world-map";
+import type {
+  WorldBuildingInfo,
+  WorldFocusTarget,
+  WorldPhase,
+} from "./world-map";
+import WorldSearch from "./world-search";
 import WorldSheet from "./world-sheet";
 import {
   WORLD_NO_ID_ISSUE,
@@ -10,7 +15,7 @@ import {
   parseWorldBuildingId,
 } from "./world-conclusion";
 import type { WorldSheetDetail } from "./world-conclusion";
-import type { BuildingDossier } from "../check/data-loader";
+import type { BuildingDossier, SearchEntry } from "../check/data-loader";
 import type { Conclusion } from "../conclusion";
 import "./world.css";
 
@@ -63,12 +68,16 @@ export default function WorldShell() {
   const [detail, setDetail] = useState<WorldSheetDetail | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [focusTarget, setFocusTarget] = useState<WorldFocusTarget | null>(null);
+  const [focusedId, setFocusedId] = useState<number | null>(null);
+  const [searchResetToken, setSearchResetToken] = useState(0);
 
   // seq-guard: быстрый повторный тап/закрытие/повтор интро не дают
   // устаревшему ответу загрузки перезаписать состояние шторки.
   const seqRef = useRef(0);
   const cacheRef = useRef<Map<number, CachedConclusion>>(new Map());
   const deepLinkCheckedRef = useRef(false);
+  const focusTokenRef = useRef(0);
 
   useEffect(() => {
     const seen = readIntroSeen();
@@ -89,6 +98,7 @@ export default function WorldShell() {
     setSheet(null);
     setDetail(null);
     setSelectedId(null);
+    setSearchResetToken((token) => token + 1);
   }, []);
 
   const openBuilding = useCallback((info: WorldBuildingInfo) => {
@@ -156,17 +166,37 @@ export default function WorldShell() {
     setDetail(null);
     setSelectedId(null);
     setError(null);
+    setFocusTarget(null);
+    setFocusedId(null);
+    setSearchResetToken((token) => token + 1);
     setIntroStarted(false);
     setIntroToken((token) => token + 1);
     setPhase("intro");
   }, []);
   const handleBuildingTap = useCallback(
     (info: WorldBuildingInfo | null) => {
-      if (info) openBuilding(info);
-      else closeSheet();
+      if (info) {
+        setSearchResetToken((token) => token + 1);
+        openBuilding(info);
+      } else closeSheet();
     },
     [openBuilding, closeSheet],
   );
+  // Выбор из поиска: шторка сразу в loading, камера получает цель подлёта.
+  const handleSearchSelect = useCallback(
+    (entry: SearchEntry) => {
+      focusTokenRef.current += 1;
+      setFocusTarget({
+        id: entry.id,
+        lon: entry.lon,
+        lat: entry.lat,
+        token: focusTokenRef.current,
+      });
+      openBuilding({ id: entry.id, address: entry.address });
+    },
+    [openBuilding],
+  );
+  const handleFocusApplied = useCallback((id: number) => setFocusedId(id), []);
   const retryLoad = useCallback(() => {
     if (!sheet || sheet.id === null) return;
     openBuilding({ id: sheet.id, address: sheet.address });
@@ -191,6 +221,7 @@ export default function WorldShell() {
       data-map-loaded={mapLoaded ? "1" : "0"}
       data-scene-ready={sceneReady ? "1" : "0"}
       data-sheet-open={sheet ? "1" : "0"}
+      data-focused-id={focusedId !== null ? String(focusedId) : ""}
       data-testid="world-root"
     >
       <div className="world-backdrop" aria-hidden />
@@ -199,6 +230,8 @@ export default function WorldShell() {
           phase={phase}
           introToken={introToken}
           selectedId={selectedId}
+          focusTarget={focusTarget}
+          onFocusApplied={handleFocusApplied}
           onLoaded={handleLoaded}
           onSceneReady={handleSceneReady}
           onIntroStart={handleIntroStart}
@@ -222,7 +255,7 @@ export default function WorldShell() {
           СЕКТОР // МОСКВА-СИТИ
         </span>
         <span className="world-hud-label world-hud-label--proto">
-          M0 // ПРОТОТИП
+          M1 // ПРОТОТИП
         </span>
         <span className="world-hud-label world-hud-label--data">
           ДАННЫЕ // 15.12.2026
@@ -241,7 +274,7 @@ export default function WorldShell() {
           </div>
           <div className="world-intro-bit world-intro-poster">
             <span className="world-intro-title">МОСКВА-СИТИ</span>
-            <span className="world-intro-sub">НОЧНАЯ ДИОРАМА // M0</span>
+            <span className="world-intro-sub">НОЧНАЯ ДИОРАМА // M1</span>
           </div>
         </div>
       ) : null}
@@ -267,7 +300,7 @@ export default function WorldShell() {
         <>
           <header className="world-topbar">
             <div className="world-brand" aria-label="Мир: Москва-Сити">
-              <span className="world-brand-eyebrow">МИР // M0</span>
+              <span className="world-brand-eyebrow">МИР // M1</span>
               <span className="world-brand-title">МОСКВА</span>
             </div>
             <button
@@ -279,6 +312,11 @@ export default function WorldShell() {
               ↺ Повторить интро
             </button>
           </header>
+
+          <WorldSearch
+            onSelect={handleSearchSelect}
+            resetToken={searchResetToken}
+          />
 
           {sheet && detail ? (
             <WorldSheet

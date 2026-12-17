@@ -198,3 +198,175 @@ test("Мир: deep-link ?b=28121119 показывает V2-разбор жил�
 
   expect(errors).toEqual([]);
 });
+
+test("Мир M1b: ленивый поиск адреса, дропдаун, подлёт камеры и разбор дома", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = watchErrors(page);
+  const root = page.getByTestId("world-root");
+  const map = page.getByTestId("world-map");
+  const indexRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/data/index.json.gz")) {
+      indexRequests.push(request.url());
+    }
+  });
+
+  await markIntroSeen(page);
+  await page.goto("world/");
+  await expect(root).toHaveAttribute("data-phase", "world");
+  await expect(root).toHaveAttribute("data-scene-ready", "1", {
+    timeout: 20_000,
+  });
+  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+    timeout: 20_000,
+  });
+  // До фокуса/ввода поиска индекс адресов не запрашивается.
+  await page.waitForTimeout(400);
+  expect(indexRequests).toEqual([]);
+  await expect(map).toHaveAttribute("data-map-zoom", /15\./);
+
+  const initialCenter = await map.getAttribute("data-map-center");
+  const input = page.getByTestId("world-search-input");
+  await expect(page.getByTestId("world-search")).toBeVisible();
+  await expect(input).toHaveAttribute("aria-label", "Поиск дома по адресу");
+  await expect(input).toHaveAttribute("autocomplete", "off");
+  await expect(input).toHaveAttribute("inputmode", "search");
+  const inputStyle = await input.evaluate((element) => {
+    const style = window.getComputedStyle(element);
+    return {
+      fontSize: Number.parseFloat(style.fontSize),
+      userSelect: style.userSelect,
+    };
+  });
+  expect(inputStyle.fontSize).toBeGreaterThanOrEqual(16);
+  expect(inputStyle.userSelect).not.toBe("none");
+
+  // Ввод адреса: индекс грузится лениво, один раз, результаты видны.
+  await input.fill("Пресненская 12");
+  await expect(page.getByTestId("world-search-results")).toBeVisible();
+  await expect(
+    page.locator('[data-testid="world-search-result"][data-result-id="28121119"]'),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("world-search-result").first()).toContainText(
+    "Пресненская набережная, 12",
+  );
+  expect(indexRequests.length).toBe(1);
+
+  await page.getByTestId("world-search-result").first().click();
+
+  // Дропдаун закрылся, шторка сразу открыта в состоянии загрузки разбора.
+  await expect(page.getByTestId("world-search-results")).toHaveCount(0);
+  await expect(root).toHaveAttribute("data-sheet-open", "1");
+  const sheet = page.getByTestId("world-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(page.getByTestId("world-sheet-address")).toContainText(
+    "Пресненская набережная, 12",
+  );
+
+  // Камера подлетела к дому (zoom 16.x, центр/наклон изменились).
+  await expect(root).toHaveAttribute("data-focused-id", "28121119", {
+    timeout: 20_000,
+  });
+  await expect(map).toHaveAttribute("data-focus-done", "1", {
+    timeout: 20_000,
+  });
+  const focusedZoom = Number(await map.getAttribute("data-map-zoom"));
+  expect(focusedZoom).toBeGreaterThan(15.8);
+  expect(focusedZoom).toBeLessThan(17);
+  expect(await map.getAttribute("data-map-center")).not.toBe(initialCenter);
+
+  // Реальный V2-разбор дома из поиска.
+  await expect(page.getByTestId("world-sheet-score")).toContainText("5.9", {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("world-sheet-reliability")).toContainText(
+    "авторская эвристика · учтено 5 из 7 · не входит",
+  );
+  await expect(page.getByTestId("world-sheet-minuses")).toContainText(
+    "Главные минусы",
+  );
+  await expect(page.getByTestId("world-sheet-unknown")).toContainText(
+    "Что мы не знаем об этом доме",
+  );
+  await expect(page.getByTestId("world-sheet-full-report")).toHaveAttribute(
+    "href",
+    "/karta-okruzheniya/r/?b=28121119",
+  );
+
+  // Закрытие шторки сбрасывает поиск; можно искать дом за пределами Сити.
+  await page.getByTestId("world-sheet-close").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(root).toHaveAttribute("data-sheet-open", "0");
+  await expect(input).toHaveValue("");
+
+  await input.fill("Крылатские Холмы 34");
+  const krylatskoe = page.locator(
+    '[data-testid="world-search-result"][data-result-id="107001"]',
+  );
+  await expect(krylatskoe).toBeVisible({ timeout: 20_000 });
+  await krylatskoe.click();
+  await expect(root).toHaveAttribute("data-focused-id", "107001", {
+    timeout: 20_000,
+  });
+  await expect(map).toHaveAttribute("data-focus-done", "1", {
+    timeout: 20_000,
+  });
+  // maxBounds расширены до Москвы: центр уехал за старый bbox Сити (lon<37.475).
+  await expect
+    .poll(async () => Number(await map.getAttribute("data-map-zoom")), {
+      timeout: 20_000,
+    })
+    .toBeGreaterThan(15.8);
+  const center = (await map.getAttribute("data-map-center")) ?? "";
+  const lon = Number(center.split(",")[0]);
+  expect(lon).toBeGreaterThan(37.39);
+  expect(lon).toBeLessThan(37.43);
+  // Индекс уже в кэше модуля — повторный запрос не нужен.
+  expect(indexRequests.length).toBe(1);
+
+  expect(errors).toEqual([]);
+});
+
+test("Мир M1b: ошибка загрузки индекса адресов показывает «Повторить» и восстанавливается", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const root = page.getByTestId("world-root");
+  let failedOnce = false;
+  await page.route("**/data/index.json.gz", async (route) => {
+    if (!failedOnce) {
+      failedOnce = true;
+      await route.fulfill({
+        status: 500,
+        contentType: "text/plain",
+        body: "index unavailable",
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await markIntroSeen(page);
+  await page.goto("world/");
+  await expect(root).toHaveAttribute("data-phase", "world");
+  await expect(root).toHaveAttribute("data-scene-ready", "1", {
+    timeout: 20_000,
+  });
+
+  const input = page.getByTestId("world-search-input");
+  await input.fill("Пресненская 12");
+  const errorBox = page.getByTestId("world-search-error");
+  await expect(errorBox).toBeVisible({ timeout: 20_000 });
+  await expect(errorBox).toContainText("HTTP 500");
+  const retry = page.getByTestId("world-search-retry");
+  await expect(retry).toBeVisible();
+  await expect(retry).toContainText("Повторить");
+
+  await retry.click();
+  await expect(
+    page.locator('[data-testid="world-search-result"][data-result-id="28121119"]'),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(errorBox).toHaveCount(0);
+});
