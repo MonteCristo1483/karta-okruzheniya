@@ -121,9 +121,16 @@ test("Мир: тап по зданию открывает шторку, нежи
 test("Мир: deep-link ?b=28121119 показывает V2-разбор жилого дома и ведёт в /r/", async ({
   page,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const errors = watchErrors(page);
   const root = page.getByTestId("world-root");
+  const map = page.getByTestId("world-map");
+  const indexRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/data/index.json.gz")) {
+      indexRequests.push(request.url());
+    }
+  });
 
   await markIntroSeen(page);
   await page.goto("world/?b=28121119");
@@ -139,6 +146,18 @@ test("Мир: deep-link ?b=28121119 показывает V2-разбор жил�
     { timeout: 25_000 },
   );
   await expect(sheet).toContainText("ID дома: 28121119");
+
+  // Подлёт к дому по координатам из dossier.building.center, без индекса поиска.
+  await expect(root).toHaveAttribute("data-focused-id", "28121119", {
+    timeout: 20_000,
+  });
+  await expect(map).toHaveAttribute("data-focus-done", "1", {
+    timeout: 20_000,
+  });
+  const focusedZoom = Number(await map.getAttribute("data-map-zoom"));
+  expect(focusedZoom).toBeGreaterThan(15.8);
+  expect(focusedZoom).toBeLessThan(17);
+  expect(indexRequests).toEqual([]);
 
   await expect(page.getByTestId("world-sheet-score")).toContainText("5.9", {
     timeout: 30_000,
@@ -188,6 +207,9 @@ test("Мир: deep-link ?b=28121119 показывает V2-разбор жил�
   await page.getByTestId("world-skip").click();
   await expect(root).toHaveAttribute("data-phase", "world");
   await expect(sheet).toHaveCount(0);
+  await expect(root).toHaveAttribute("data-sheet-open", "0");
+  await expect(root).toHaveAttribute("data-focused-id", "");
+  expect(indexRequests).toEqual([]);
 
   // Полный разбор по той же ссылке открывается на существующей странице /r/.
   await page.goto("r/?b=28121119");

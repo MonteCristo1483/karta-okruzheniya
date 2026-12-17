@@ -58,6 +58,23 @@ type CachedConclusion = {
   conclusion: Conclusion;
 };
 
+// Координаты из dossier.building.center ([lon, lat]): отсекаем NaN/мусор,
+// оставляя запас вокруг bbox Москвы (maxBounds сцены — 36.7–38.05 / 55.05–56.1).
+function isValidWorldCenter(
+  center: [number, number] | null | undefined,
+): center is [number, number] {
+  if (!center || center.length < 2) return false;
+  const [lon, lat] = center;
+  return (
+    Number.isFinite(lon) &&
+    Number.isFinite(lat) &&
+    lon >= 36.5 &&
+    lon <= 38.3 &&
+    lat >= 54.9 &&
+    lat <= 56.3
+  );
+}
+
 export default function WorldShell() {
   const [phase, setPhase] = useState<WorldPhase>("boot");
   const [introToken, setIntroToken] = useState(0);
@@ -101,54 +118,79 @@ export default function WorldShell() {
     setSearchResetToken((token) => token + 1);
   }, []);
 
-  const openBuilding = useCallback((info: WorldBuildingInfo) => {
-    const seq = ++seqRef.current;
-    setSheet(info);
-    setSelectedId(info.id);
-    if (info.id === null) {
-      setDetail({ kind: "issue", issue: WORLD_NO_ID_ISSUE });
-      return;
-    }
-    const id = info.id;
-    const cached = cacheRef.current.get(id);
-    if (cached) {
-      setSheet((prev) =>
-        prev && prev.id === id && !prev.address
-          ? { ...prev, address: cached.conclusion.address }
-          : prev,
-      );
-      setDetail({ kind: "ready", conclusion: cached.conclusion });
-      return;
-    }
-    setDetail({ kind: "loading" });
-    void (async () => {
-      try {
-        // Тяжёлые модули грузим только при первом выборе дома/по ?b=.
-        const [loader, conclusionModule] = await Promise.all([
-          import("../check/data-loader"),
-          import("../conclusion"),
-        ]);
-        if (seqRef.current !== seq) return;
-        const dossier = await loader.loadBuildingDossier(id);
-        if (seqRef.current !== seq) return;
-        const conclusion = conclusionModule.buildConclusion(dossier);
-        cacheRef.current.set(id, { dossier, conclusion });
-        if (seqRef.current !== seq) return;
+  // Подлёт по координатам из dossier.building.center (не из index.json.gz).
+  const focusOnDossierCenter = useCallback(
+    (id: number, center: [number, number] | null | undefined) => {
+      if (!isValidWorldCenter(center)) return;
+      focusTokenRef.current += 1;
+      setFocusTarget({
+        id,
+        lon: center[0],
+        lat: center[1],
+        token: focusTokenRef.current,
+      });
+    },
+    [],
+  );
+
+  const openBuilding = useCallback(
+    (info: WorldBuildingInfo, options?: { focus?: boolean }) => {
+      const shouldFocus = options?.focus === true;
+      const seq = ++seqRef.current;
+      setSheet(info);
+      setSelectedId(info.id);
+      if (info.id === null) {
+        setDetail({ kind: "issue", issue: WORLD_NO_ID_ISSUE });
+        return;
+      }
+      const id = info.id;
+      const cached = cacheRef.current.get(id);
+      if (cached) {
         setSheet((prev) =>
           prev && prev.id === id && !prev.address
-            ? { ...prev, address: conclusion.address }
+            ? { ...prev, address: cached.conclusion.address }
             : prev,
         );
-        setDetail({ kind: "ready", conclusion });
-      } catch (loadError: unknown) {
-        if (seqRef.current !== seq) return;
-        setDetail({
-          kind: "issue",
-          issue: describeWorldLoadError(loadError),
-        });
+        setDetail({ kind: "ready", conclusion: cached.conclusion });
+        if (shouldFocus) {
+          focusOnDossierCenter(id, cached.dossier.building.center);
+        }
+        return;
       }
-    })();
-  }, []);
+      setDetail({ kind: "loading" });
+      void (async () => {
+        try {
+          // Тяжёлые модули грузим только при первом выборе дома/по ?b=.
+          const [loader, conclusionModule] = await Promise.all([
+            import("../check/data-loader"),
+            import("../conclusion"),
+          ]);
+          if (seqRef.current !== seq) return;
+          const dossier = await loader.loadBuildingDossier(id);
+          if (seqRef.current !== seq) return;
+          const conclusion = conclusionModule.buildConclusion(dossier);
+          cacheRef.current.set(id, { dossier, conclusion });
+          if (seqRef.current !== seq) return;
+          setSheet((prev) =>
+            prev && prev.id === id && !prev.address
+              ? { ...prev, address: conclusion.address }
+              : prev,
+          );
+          setDetail({ kind: "ready", conclusion });
+          if (shouldFocus) {
+            focusOnDossierCenter(id, dossier.building.center);
+          }
+        } catch (loadError: unknown) {
+          if (seqRef.current !== seq) return;
+          setDetail({
+            kind: "issue",
+            issue: describeWorldLoadError(loadError),
+          });
+        }
+      })();
+    },
+    [focusOnDossierCenter],
+  );
 
   const handleIntroComplete = useCallback(() => {
     markIntroSeen();
@@ -204,14 +246,15 @@ export default function WorldShell() {
   const handleError = useCallback((message: string) => setError(message), []);
 
   // Deep-link /world/?b=<id>: открываем шторку после готовности сцены,
-  // не вмешиваясь в интро и повторный запуск интро.
+  // не вмешиваясь в интро и повторный запуск интро. Подлёт — по координатам
+  // из загруженного dossier.building.center (индекс поиска не грузим).
   useEffect(() => {
     if (deepLinkCheckedRef.current) return;
     if (phase !== "world" || !sceneReady) return;
     deepLinkCheckedRef.current = true;
     const raw = new URLSearchParams(window.location.search).get("b");
     const id = parseWorldBuildingId(raw);
-    if (id !== null) openBuilding({ id, address: null });
+    if (id !== null) openBuilding({ id, address: null }, { focus: true });
   }, [phase, sceneReady, openBuilding]);
 
   return (
