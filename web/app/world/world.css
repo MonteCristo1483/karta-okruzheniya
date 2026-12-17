@@ -1,0 +1,342 @@
+/* /world — ночная диорама Москва-Сити (M0).
+   Слой карты и служебный HUD; общие токены/шрифты берём из globals.css. */
+
+.world-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #04080f;
+  color: #f4eee4;
+  font-family: var(--font-ui);
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.world-backdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(115% 70% at 50% 42%, #0d1d33 0%, #07111f 42%, #03070d 78%, #010307 100%);
+}
+
+.world-map-layer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1100ms ease-out;
+}
+
+.world-root[data-map-loaded="1"] .world-map-layer {
+  opacity: 1;
+}
+
+.world-root[data-sheet-open="1"] .world-attribution {
+  opacity: 0;
+}
+
+.world-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.world-map canvas.maplibregl-canvas {
+  filter: saturate(1.05) contrast(1.05);
+}
+
+.world-map-placeholder {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(80% 55% at 50% 46%, rgba(34, 62, 96, 0.35) 0%, rgba(4, 8, 15, 0) 70%);
+}
+
+/* Виньетка + дымка у земли: глубина кадра, не перекрывает интерактив. */
+.world-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 88% 78% at 50% 46%, rgba(2, 6, 12, 0) 48%, rgba(1, 4, 9, 0.58) 100%),
+    linear-gradient(180deg, rgba(2, 5, 10, 0.5) 0%, rgba(2, 5, 10, 0) 18%, rgba(2, 5, 10, 0) 58%, rgba(3, 7, 14, 0.42) 82%, rgba(2, 5, 10, 0.86) 100%);
+}
+
+/* Кинематографичная пелена интро: тьма → проявление города. */
+.world-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  background: #010307;
+  animation: world-veil 5900ms ease-out forwards;
+}
+
+@keyframes world-veil {
+  0% { opacity: 1; }
+  16% { opacity: 0.92; }
+  38% { opacity: 0.42; }
+  62% { opacity: 0.12; }
+  100% { opacity: 0; }
+}
+
+.world-skip {
+  position: absolute;
+  z-index: 30;
+  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  right: 16px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid rgba(244, 238, 228, 0.28);
+  border-radius: 999px;
+  background: rgba(6, 12, 22, 0.55);
+  color: #f4eee4;
+  font: 500 13px/1 var(--font-ui);
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.world-skip:active {
+  background: rgba(12, 22, 38, 0.75);
+}
+
+.world-error {
+  position: absolute;
+  z-index: 35;
+  left: 16px;
+  right: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 44px);
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 190, 140, 0.35);
+  border-radius: 14px;
+  background: rgba(9, 16, 28, 0.86);
+  color: #ffd9bd;
+  font: 500 13px/1.35 var(--font-ui);
+  text-align: center;
+}
+
+.world-topbar {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 0;
+  pointer-events: none;
+  animation: world-ui-in 700ms ease-out both;
+}
+
+.world-topbar > * {
+  pointer-events: auto;
+}
+
+@keyframes world-ui-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.world-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+}
+
+.world-brand-title {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: #fbf6ee;
+}
+
+.world-brand-sub {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.22em;
+  color: rgba(244, 238, 228, 0.62);
+}
+
+.world-repeat {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid rgba(244, 238, 228, 0.22);
+  border-radius: 999px;
+  background: rgba(6, 12, 22, 0.5);
+  color: rgba(244, 238, 228, 0.9);
+  font: 500 12px/1 var(--font-ui);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.world-repeat:active {
+  background: rgba(12, 22, 38, 0.72);
+}
+
+.world-attribution {
+  position: absolute;
+  z-index: 18;
+  left: 12px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  font: 400 10px/1.2 var(--font-ui);
+  color: rgba(244, 238, 228, 0.5);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+
+.world-attribution a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  pointer-events: auto;
+}
+
+/* Нижняя шторка-каркас разбора дома. */
+.world-sheet {
+  position: absolute;
+  z-index: 40;
+  left: 8px;
+  right: 8px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  max-height: 56dvh;
+  overflow-y: auto;
+  padding: 8px 16px 16px;
+  border: 1px solid rgba(244, 238, 228, 0.13);
+  border-radius: 22px;
+  background: rgba(8, 14, 25, 0.88);
+  box-shadow: 0 -18px 60px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: world-sheet-in 280ms cubic-bezier(0.22, 0.8, 0.32, 1) both;
+  pointer-events: auto;
+}
+
+@keyframes world-sheet-in {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.world-sheet-handle {
+  width: 38px;
+  height: 4px;
+  margin: 2px auto 12px;
+  border-radius: 999px;
+  background: rgba(244, 238, 228, 0.22);
+}
+
+.world-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.world-sheet-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: #fbf6ee;
+}
+
+.world-sheet-close {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(111, 231, 210, 0.35);
+  border-radius: 999px;
+  background: rgba(111, 231, 210, 0.1);
+  color: #8df0de;
+  font: 500 12px/1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.world-sheet-close:active {
+  background: rgba(111, 231, 210, 0.18);
+}
+
+.world-sheet-address {
+  margin: 0 0 4px;
+  font: 600 15px/1.3 var(--font-ui);
+  color: #f4eee4;
+}
+
+.world-sheet-meta {
+  margin: 0 0 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: rgba(244, 238, 228, 0.5);
+}
+
+.world-sheet-stub {
+  margin: 0 0 8px;
+  padding: 12px 13px;
+  border: 1px dashed rgba(244, 238, 228, 0.22);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.03);
+  font: 500 14px/1.4 var(--font-ui);
+  color: rgba(244, 238, 228, 0.92);
+}
+
+.world-sheet-note {
+  margin: 0 0 10px;
+  font: 400 12px/1.45 var(--font-ui);
+  color: rgba(244, 238, 228, 0.6);
+}
+
+.world-sheet-source {
+  margin: 0;
+  font: 400 10px/1.3 var(--font-ui);
+  color: rgba(244, 238, 228, 0.42);
+}
+
+@media (min-width: 768px) {
+  .world-sheet {
+    left: 50%;
+    right: auto;
+    width: min(420px, calc(100vw - 32px));
+    transform: translateX(-50%);
+  }
+
+  @keyframes world-sheet-in {
+    from { opacity: 0; transform: translate(-50%, 22px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .world-map-layer,
+  .world-topbar,
+  .world-sheet,
+  .world-veil {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .world-veil {
+    display: none;
+  }
+}
