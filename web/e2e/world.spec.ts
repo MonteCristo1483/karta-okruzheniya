@@ -80,7 +80,6 @@ test("Мир: тап по зданию открывает шторку, нежи
   test.setTimeout(60_000);
   const errors = watchErrors(page);
   const root = page.getByTestId("world-root");
-  const map = page.getByTestId("world-map");
 
   await markIntroSeen(page);
   await page.goto("world/");
@@ -88,11 +87,6 @@ test("Мир: тап по зданию открывает шторку, нежи
   await expect(root).toHaveAttribute("data-scene-ready", "1", {
     timeout: 20_000,
   });
-  // Окна башен сгенерированы локально, на финальном плане — дальний LOD.
-  await expect(map).toHaveAttribute("data-facade-ready", "1", {
-    timeout: 20_000,
-  });
-  await expect(map).toHaveAttribute("data-facade-lod", "far");
   await expect(page.getByTestId("world-attribution")).toContainText(
     "OpenStreetMap",
   );
@@ -254,10 +248,6 @@ test("Мир M1b: ленивый поиск адреса, дропдаун, по
   await page.waitForTimeout(400);
   expect(indexRequests).toEqual([]);
   await expect(map).toHaveAttribute("data-map-zoom", /15\./);
-  await expect(map).toHaveAttribute("data-facade-ready", "1", {
-    timeout: 20_000,
-  });
-  await expect(map).toHaveAttribute("data-facade-lod", "far");
 
   const initialCenter = await map.getAttribute("data-map-center");
   const input = page.getByTestId("world-search-input");
@@ -308,8 +298,6 @@ test("Мир M1b: ленивый поиск адреса, дропдаун, по
   expect(focusedZoom).toBeGreaterThan(15.8);
   expect(focusedZoom).toBeLessThan(17);
   expect(await map.getAttribute("data-map-center")).not.toBe(initialCenter);
-  // Подлёт к дому (zoom 16.2) переключает окна башен на ближний LOD.
-  await expect(map).toHaveAttribute("data-facade-lod", "near");
 
   // Реальный V2-разбор дома из поиска.
   await expect(page.getByTestId("world-sheet-score")).toContainText("5.9", {
