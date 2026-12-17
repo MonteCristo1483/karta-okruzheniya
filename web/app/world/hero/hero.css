@@ -1,0 +1,945 @@
+/* /world/hero — H1: кадр из реальных данных Пресни/Сити в языке мудборда
+   /world/mood. Токены локальные, globals.css не меняется. Только SVG/CSS:
+   без WebGL, blur, стекла, внешних картинок и шрифтов. */
+
+.hero-page {
+  margin: 0;
+  min-height: 100vh;
+  background: #0a0f12;
+}
+
+.hero-root {
+  /* Структурные значения по умолчанию (перекрываются палитрой состояния). */
+  --h-haze-op: 0.55;
+  --h-fog-high: 0.04;
+  --h-fog-mid: 0.1;
+  --h-fog-low: 0.2;
+  --h-edge-op: 0.4;
+  --h-edge-warm-op: 0.4;
+  --h-pine-light-op: 0.25;
+  --h-refl-op: 0.34;
+  --h-refl-warm-op: 0.22;
+  --h-neon-op: 0;
+  --h-sunpath-op: 0.7;
+  --h-sun-op: 0;
+  --h-sun-golden-op: 0;
+  --h-clouds-soft-op: 0;
+  --h-clouds-heavy-op: 0;
+  --h-stars-op: 0;
+  --h-moon-op: 0;
+  --h-lamp-op: 0.3;
+  --h-lamp-cone-op: 0.1;
+  --h-water-line-op: 0.4;
+  --h-shadow-op: 0.12;
+  --h-sunlit-op: 0;
+  --h-puddle-op: 0.24;
+  --h-puddle-warm-op: 0.2;
+  --h-road-streak-op: 0.14;
+  --h-rain-op: 0;
+  --h-vig-op: 0.3;
+
+  position: relative;
+  width: 100%;
+  overflow-x: clip;
+  background: #0a0f12;
+  color: #e9e4d9;
+  font-family: var(--font-ui), system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hero-root *,
+.hero-root *::before,
+.hero-root *::after {
+  box-sizing: border-box;
+}
+
+/* ---------- Палитры состояний (sunny — дефолт) ---------- */
+
+.hero-root,
+.hero-root[data-state="sunny"] {
+  --h-sky-0: #97b9cd;
+  --h-sky-1: #b6cfd9;
+  --h-sky-2: #c9dbe0;
+  --h-sky-3: #e7e3d6;
+  --h-sky-4: #e3dac8;
+  --h-haze: #f4ecda;
+  --h-haze-op: 0.55;
+  --h-fog: #eef1e8;
+  --h-fog-high: 0.03;
+  --h-fog-mid: 0.08;
+  --h-fog-low: 0.18;
+  --h-land: #b9c5c2;
+  --h-far: #aebfc3;
+  --h-bld-0: #c4d5da;
+  --h-bld-1: #8a9ba2;
+  --h-bld-2: #5f7078;
+  --h-water-0: #8fb0ba;
+  --h-water-1: #6b909d;
+  --h-water-2: #7fa3b0;
+  --h-road-0: #7d8280;
+  --h-road-1: #5c6264;
+  --h-quay: #ded7c6;
+  --h-quay-hi: #f2ecdc;
+  --h-post: #4b5558;
+  --h-pine-far: #3f6e54;
+  --h-pine-mid: #4f7a52;
+  --h-pine-near: #3a6448;
+  --h-pine-light: #7ba368;
+  --h-pine-light-op: 0.35;
+  --h-win: #e0b06a;
+  --h-edge: #e9f0ea;
+  --h-edge-op: 0.5;
+  --h-edge-warm: #f8e2b6;
+  --h-edge-warm-op: 0.72;
+  --h-refl-tower: #b9cdd1;
+  --h-refl-op: 0.34;
+  --h-refl-warm: #e0b06a;
+  --h-refl-warm-op: 0.22;
+  --h-refl-cyan: #58d6d8;
+  --h-refl-mag: #b05a8a;
+  --h-neon-cyan: #58d6d8;
+  --h-neon-mag: #b05a8a;
+  --h-neon-op: 0;
+  --h-sunpath-0: #ffe3ad;
+  --h-sunpath-1: #f5cf90;
+  --h-sunpath-op: 0.82;
+  --h-sun-core: #fff7e2;
+  --h-sun-glow: #ffecbc;
+  --h-sun-op: 1;
+  --h-sun-golden-op: 0;
+  --h-cloud: #f7f4ea;
+  --h-clouds-soft-op: 1;
+  --h-clouds-heavy-op: 0;
+  --h-star: #dbe8ee;
+  --h-stars-op: 0;
+  --h-moon: #dbe8ee;
+  --h-moon-op: 0;
+  --h-bridge: #6b7c80;
+  --h-lamp: #e0a24e;
+  --h-lamp-op: 0.15;
+  --h-lamp-cone-op: 0.08;
+  --h-water-line: #d7e7ea;
+  --h-water-line-op: 0.5;
+  --h-shadow: #2f373a;
+  --h-shadow-op: 0.16;
+  --h-sunlit-op: 0.16;
+  --h-puddle: #cfe0e2;
+  --h-puddle-op: 0.28;
+  --h-puddle-warm: #f6d8a0;
+  --h-puddle-warm-op: 0.35;
+  --h-road-streak: #e6eef0;
+  --h-road-streak-op: 0.18;
+  --h-rain: #c7d8de;
+  --h-rain-op: 0;
+  --h-vig: #3a403f;
+  --h-vig-op: 0.26;
+  --hero-hud: rgba(27, 26, 23, 0.82);
+  --hero-hud-signal: #b5601f;
+  --hero-hud-shadow: 0 1px 2px rgba(255, 246, 224, 0.6);
+  --hero-ui-accent: #e0a35c;
+}
+
+.hero-root[data-state="golden"] {
+  --h-sky-0: #6b6680;
+  --h-sky-1: #9c7d84;
+  --h-sky-2: #c98f5c;
+  --h-sky-3: #f0c48a;
+  --h-sky-4: #e9b57e;
+  --h-haze: #f6d29c;
+  --h-haze-op: 0.6;
+  --h-fog: #f0c9a0;
+  --h-fog-high: 0.03;
+  --h-fog-mid: 0.14;
+  --h-fog-low: 0.28;
+  --h-land: #8c7a6f;
+  --h-far: #b58a72;
+  --h-bld-0: #8a6f62;
+  --h-bld-1: #5b4a48;
+  --h-bld-2: #3a3034;
+  --h-water-0: #c99b72;
+  --h-water-1: #8a6f6c;
+  --h-water-2: #6a5a60;
+  --h-road-0: #625459;
+  --h-road-1: #3d363b;
+  --h-quay: #d9b48c;
+  --h-quay-hi: #f2d3a8;
+  --h-post: #4a3d42;
+  --h-pine-far: #4a4f3f;
+  --h-pine-mid: #394334;
+  --h-pine-near: #2b342a;
+  --h-pine-light: #a88a54;
+  --h-pine-light-op: 0.3;
+  --h-win: #f0c48a;
+  --h-edge: #f6d7a6;
+  --h-edge-op: 0.38;
+  --h-edge-warm: #ffd79a;
+  --h-edge-warm-op: 0.65;
+  --h-refl-tower: #d6a87e;
+  --h-refl-op: 0.42;
+  --h-refl-warm: #f0c48a;
+  --h-refl-warm-op: 0.4;
+  --h-refl-cyan: #58d6d8;
+  --h-refl-mag: #b05a8a;
+  --h-neon-cyan: #58d6d8;
+  --h-neon-mag: #b05a8a;
+  --h-neon-op: 0;
+  --h-sunpath-0: #ffdfae;
+  --h-sunpath-1: #f0b270;
+  --h-sunpath-op: 0.85;
+  --h-sun-core: #fff1d2;
+  --h-sun-glow: #f8c078;
+  --h-sun-op: 0;
+  --h-sun-golden-op: 1;
+  --h-cloud: #f7d9b0;
+  --h-clouds-soft-op: 0.9;
+  --h-clouds-heavy-op: 0.06;
+  --h-star: #dbe8ee;
+  --h-stars-op: 0;
+  --h-moon: #dbe8ee;
+  --h-moon-op: 0;
+  --h-bridge: #6b5656;
+  --h-lamp: #ffcf8a;
+  --h-lamp-op: 0.45;
+  --h-lamp-cone-op: 0.16;
+  --h-water-line: #f4d2a6;
+  --h-water-line-op: 0.5;
+  --h-shadow: #2a2024;
+  --h-shadow-op: 0.22;
+  --h-sunlit-op: 0.18;
+  --h-puddle: #f0c48a;
+  --h-puddle-op: 0.25;
+  --h-puddle-warm: #ffd89a;
+  --h-puddle-warm-op: 0.45;
+  --h-road-streak: #f5d0a0;
+  --h-road-streak-op: 0.22;
+  --h-rain: #c7d8de;
+  --h-rain-op: 0;
+  --h-vig: #3a2a2a;
+  --h-vig-op: 0.32;
+  --hero-hud: rgba(244, 231, 214, 0.9);
+  --hero-hud-signal: #e8a15a;
+  --hero-hud-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --hero-ui-accent: #e8a15a;
+}
+
+.hero-root[data-state="overcast"] {
+  --h-sky-0: #c3cbc1;
+  --h-sky-1: #d0d4c9;
+  --h-sky-2: #dbdccf;
+  --h-sky-3: #d5d8cc;
+  --h-sky-4: #cfd2c6;
+  --h-haze: #e4e4d8;
+  --h-haze-op: 0.65;
+  --h-fog: #e4e4d8;
+  --h-fog-high: 0.08;
+  --h-fog-mid: 0.22;
+  --h-fog-low: 0.38;
+  --h-land: #aab3ab;
+  --h-far: #a4afa8;
+  --h-bld-0: #9aa6a0;
+  --h-bld-1: #7c8883;
+  --h-bld-2: #5f6a66;
+  --h-water-0: #8f9d99;
+  --h-water-1: #6f7e7c;
+  --h-water-2: #7e8c89;
+  --h-road-0: #7e857f;
+  --h-road-1: #5d645f;
+  --h-quay: #a3aaa2;
+  --h-quay-hi: #c6ccc3;
+  --h-post: #333b37;
+  --h-pine-far: #3d4f45;
+  --h-pine-mid: #2f4038;
+  --h-pine-near: #1c2a25;
+  --h-pine-light: #6f8a6e;
+  --h-pine-light-op: 0.18;
+  --h-win: #d8a45c;
+  --h-edge: #d5ddd6;
+  --h-edge-op: 0.2;
+  --h-edge-warm: #d8a45c;
+  --h-edge-warm-op: 0.12;
+  --h-refl-tower: #93a39f;
+  --h-refl-op: 0.3;
+  --h-refl-warm: #d19a4f;
+  --h-refl-warm-op: 0.22;
+  --h-refl-cyan: #58d6d8;
+  --h-refl-mag: #b05a8a;
+  --h-neon-cyan: #58d6d8;
+  --h-neon-mag: #b05a8a;
+  --h-neon-op: 0;
+  --h-sunpath-0: #e4e4d8;
+  --h-sunpath-1: #d8d9cd;
+  --h-sunpath-op: 0;
+  --h-sun-core: #e9eae0;
+  --h-sun-glow: #dfe1d6;
+  --h-sun-op: 0;
+  --h-sun-golden-op: 0;
+  --h-cloud: #e9eae0;
+  --h-clouds-soft-op: 0.2;
+  --h-clouds-heavy-op: 0.35;
+  --h-star: #dbe8ee;
+  --h-stars-op: 0;
+  --h-moon: #dbe8ee;
+  --h-moon-op: 0;
+  --h-bridge: #6b7672;
+  --h-lamp: #d19a4f;
+  --h-lamp-op: 0.55;
+  --h-lamp-cone-op: 0.18;
+  --h-water-line: #cfd8d4;
+  --h-water-line-op: 0.4;
+  --h-shadow: #3c423f;
+  --h-shadow-op: 0.1;
+  --h-sunlit-op: 0;
+  --h-puddle: #b7c0b6;
+  --h-puddle-op: 0.26;
+  --h-puddle-warm: #d19a4f;
+  --h-puddle-warm-op: 0.12;
+  --h-road-streak: #d0d6d0;
+  --h-road-streak-op: 0.14;
+  --h-rain: #c7d8de;
+  --h-rain-op: 0;
+  --h-vig: #2f332c;
+  --h-vig-op: 0.38;
+  --hero-hud: rgba(27, 26, 23, 0.78);
+  --hero-hud-signal: #b06a1e;
+  --hero-hud-shadow: 0 1px 2px rgba(236, 236, 226, 0.5);
+  --hero-ui-accent: #d9904f;
+}
+
+.hero-root[data-state="clear-night"] {
+  --h-sky-0: #050b14;
+  --h-sky-1: #0b1a26;
+  --h-sky-2: #122b3d;
+  --h-sky-3: #23425a;
+  --h-sky-4: #1a3348;
+  --h-haze: #3d667c;
+  --h-haze-op: 0.35;
+  --h-fog: #9fb6c2;
+  --h-fog-high: 0.02;
+  --h-fog-mid: 0.06;
+  --h-fog-low: 0.16;
+  --h-land: #0a1820;
+  --h-far: #0a1b28;
+  --h-bld-0: #16344b;
+  --h-bld-1: #0b1f2f;
+  --h-bld-2: #06121c;
+  --h-water-0: #0f2433;
+  --h-water-1: #081822;
+  --h-water-2: #0b1d2a;
+  --h-road-0: #0c1218;
+  --h-road-1: #06090d;
+  --h-quay: #1c2d34;
+  --h-quay-hi: #2a4654;
+  --h-post: #16242b;
+  --h-pine-far: #102029;
+  --h-pine-mid: #12231f;
+  --h-pine-near: #0a1614;
+  --h-pine-light: #4a6d7a;
+  --h-pine-light-op: 0.1;
+  --h-win: #d9a35c;
+  --h-edge: #9fb6c2;
+  --h-edge-op: 0.16;
+  --h-edge-warm: #58d6d8;
+  --h-edge-warm-op: 0.08;
+  --h-refl-tower: #1c3d52;
+  --h-refl-op: 0.45;
+  --h-refl-warm: #d9a35c;
+  --h-refl-warm-op: 0.34;
+  --h-refl-cyan: #58d6d8;
+  --h-refl-mag: #b05a8a;
+  --h-neon-cyan: #58d6d8;
+  --h-neon-mag: #b05a8a;
+  --h-neon-op: 0.85;
+  --h-sunpath-0: #9fd8e4;
+  --h-sunpath-1: #5fa6bc;
+  --h-sunpath-op: 0.16;
+  --h-sun-core: #dbe8ee;
+  --h-sun-glow: #b9d9e8;
+  --h-sun-op: 0;
+  --h-sun-golden-op: 0;
+  --h-cloud: #a9c0cc;
+  --h-clouds-soft-op: 0;
+  --h-clouds-heavy-op: 0.06;
+  --h-star: #dbe8ee;
+  --h-stars-op: 0.85;
+  --h-moon: #dbe8ee;
+  --h-moon-op: 0.8;
+  --h-bridge: #16262f;
+  --h-lamp: #e0a24e;
+  --h-lamp-op: 0.75;
+  --h-lamp-cone-op: 0.2;
+  --h-water-line: #7fa6b8;
+  --h-water-line-op: 0.38;
+  --h-shadow: #020508;
+  --h-shadow-op: 0.28;
+  --h-sunlit-op: 0;
+  --h-puddle: #1a3040;
+  --h-puddle-op: 0.3;
+  --h-puddle-warm: #d9a35c;
+  --h-puddle-warm-op: 0.15;
+  --h-road-streak: #58d6d8;
+  --h-road-streak-op: 0.1;
+  --h-rain: #c7d8de;
+  --h-rain-op: 0;
+  --h-vig: #030608;
+  --h-vig-op: 0.55;
+  --hero-hud: rgba(196, 210, 213, 0.84);
+  --hero-hud-signal: #58d6d8;
+  --hero-hud-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --hero-ui-accent: #7fe7ff;
+}
+
+.hero-root[data-state="night-fog"] {
+  --h-sky-0: #05090d;
+  --h-sky-1: #0a1319;
+  --h-sky-2: #13252d;
+  --h-sky-3: #1f3941;
+  --h-sky-4: #182d34;
+  --h-haze: #9fb4ba;
+  --h-haze-op: 0.55;
+  --h-fog: #9fb4ba;
+  --h-fog-high: 0.28;
+  --h-fog-mid: 0.5;
+  --h-fog-low: 0.6;
+  --h-land: #0a1418;
+  --h-far: #0a161d;
+  --h-bld-0: #0a151b;
+  --h-bld-1: #060e13;
+  --h-bld-2: #04090d;
+  --h-water-0: #0d1d25;
+  --h-water-1: #081218;
+  --h-water-2: #0a171e;
+  --h-road-0: #0a0f12;
+  --h-road-1: #06090b;
+  --h-quay: #1c2d34;
+  --h-quay-hi: #2a414a;
+  --h-post: #16242b;
+  --h-pine-far: #12231f;
+  --h-pine-mid: #0e1b18;
+  --h-pine-near: #08120f;
+  --h-pine-light: #5c7478;
+  --h-pine-light-op: 0.12;
+  --h-win: #d9a35c;
+  --h-edge: #93a7ad;
+  --h-edge-op: 0.06;
+  --h-edge-warm: #58d6d8;
+  --h-edge-warm-op: 0.04;
+  --h-refl-tower: #132a33;
+  --h-refl-op: 0.55;
+  --h-refl-warm: #d9a35c;
+  --h-refl-warm-op: 0.5;
+  --h-refl-cyan: #58d6d8;
+  --h-refl-mag: #b05a8a;
+  --h-neon-cyan: #58d6d8;
+  --h-neon-mag: #b05a8a;
+  --h-neon-op: 0.85;
+  --h-sunpath-0: #9fb4ba;
+  --h-sunpath-1: #6f868d;
+  --h-sunpath-op: 0;
+  --h-sun-core: #dbe8ee;
+  --h-sun-glow: #9fb4ba;
+  --h-sun-op: 0;
+  --h-sun-golden-op: 0;
+  --h-cloud: #93a7ad;
+  --h-clouds-soft-op: 0;
+  --h-clouds-heavy-op: 0.14;
+  --h-star: #dbe8ee;
+  --h-stars-op: 0;
+  --h-moon: #dbe8ee;
+  --h-moon-op: 0;
+  --h-bridge: #172b33;
+  --h-lamp: #e0a24e;
+  --h-lamp-op: 0.75;
+  --h-lamp-cone-op: 0.22;
+  --h-water-line: #587680;
+  --h-water-line-op: 0.3;
+  --h-shadow: #020406;
+  --h-shadow-op: 0.3;
+  --h-sunlit-op: 0;
+  --h-puddle: #162a33;
+  --h-puddle-op: 0.3;
+  --h-puddle-warm: #d9a35c;
+  --h-puddle-warm-op: 0.16;
+  --h-road-streak: #58d6d8;
+  --h-road-streak-op: 0.08;
+  --h-rain: #c7d8de;
+  --h-rain-op: 0;
+  --h-vig: #030608;
+  --h-vig-op: 0.62;
+  --hero-hud: rgba(196, 210, 213, 0.82);
+  --hero-hud-signal: #58d6d8;
+  --hero-hud-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --hero-ui-accent: #58d6d8;
+}
+
+.hero-root[data-state="rain"] {
+  --h-sky-0: #49545c;
+  --h-sky-1: #5f6b73;
+  --h-sky-2: #7a868d;
+  --h-sky-3: #909ca1;
+  --h-sky-4: #7d888e;
+  --h-haze: #a7b2b6;
+  --h-haze-op: 0.5;
+  --h-fog: #9aa7ad;
+  --h-fog-high: 0.18;
+  --h-fog-mid: 0.35;
+  --h-fog-low: 0.45;
+  --h-land: #5b676d;
+  --h-far: #697980;
+  --h-bld-0: #6d7c83;
+  --h-bld-1: #4a5960;
+  --h-bld-2: #334147;
+  --h-water-0: #5f7078;
+  --h-water-1: #43545c;
+  --h-water-2: #50626a;
+  --h-road-0: #3a444a;
+  --h-road-1: #242c31;
+  --h-quay: #7a868b;
+  --h-quay-hi: #a3afb3;
+  --h-post: #2a3338;
+  --h-pine-far: #2d3e37;
+  --h-pine-mid: #2f4038;
+  --h-pine-near: #1c2a25;
+  --h-pine-light: #7d9797;
+  --h-pine-light-op: 0.14;
+  --h-win: #c9995a;
+  --h-edge: #aab7bc;
+  --h-edge-op: 0.22;
+  --h-edge-warm: #c9995a;
+  --h-edge-warm-op: 0.1;
+  --h-refl-tower: #7a8f96;
+  --h-refl-op: 0.4;
+  --h-refl-warm: #c9995a;
+  --h-refl-warm-op: 0.35;
+  --h-refl-cyan: #58d6d8;
+  --h-refl-mag: #b05a8a;
+  --h-neon-cyan: #58d6d8;
+  --h-neon-mag: #b05a8a;
+  --h-neon-op: 0.15;
+  --h-sunpath-0: #b9c6ca;
+  --h-sunpath-1: #8b989e;
+  --h-sunpath-op: 0;
+  --h-sun-core: #dbe4e8;
+  --h-sun-glow: #aab7bc;
+  --h-sun-op: 0;
+  --h-sun-golden-op: 0;
+  --h-cloud: #6f7c83;
+  --h-clouds-soft-op: 0;
+  --h-clouds-heavy-op: 0.5;
+  --h-star: #dbe8ee;
+  --h-stars-op: 0;
+  --h-moon: #dbe8ee;
+  --h-moon-op: 0;
+  --h-bridge: #4a5960;
+  --h-lamp: #e0b070;
+  --h-lamp-op: 0.6;
+  --h-lamp-cone-op: 0.18;
+  --h-water-line: #b4c2c6;
+  --h-water-line-op: 0.35;
+  --h-shadow: #10161a;
+  --h-shadow-op: 0.22;
+  --h-sunlit-op: 0;
+  --h-puddle: #a9b8bd;
+  --h-puddle-op: 0.3;
+  --h-puddle-warm: #c9995a;
+  --h-puddle-warm-op: 0.16;
+  --h-road-streak: #b9c6ca;
+  --h-road-streak-op: 0.24;
+  --h-rain: #cfdbe0;
+  --h-rain-op: 0.5;
+  --h-vig: #1c2428;
+  --h-vig-op: 0.42;
+  --hero-hud: rgba(232, 236, 236, 0.88);
+  --hero-hud-signal: #c9995a;
+  --hero-hud-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --hero-ui-accent: #c98a55;
+}
+
+/* ---------- Кадр 390×844 ---------- */
+
+.hero-frame {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  aspect-ratio: 390 / 844;
+  margin: 0 auto;
+  overflow: hidden;
+  background: #0a0f12;
+}
+
+.hero-scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- SVG-слои ---------- */
+
+.hero-stars {
+  opacity: var(--h-stars-op);
+}
+
+.hero-star {
+  fill: var(--h-star);
+}
+
+.hero-moon {
+  opacity: var(--h-moon-op);
+}
+
+.hero-moon-core {
+  fill: var(--h-moon);
+}
+
+.hero-sun-sunny {
+  opacity: var(--h-sun-op);
+}
+
+.hero-sun-golden {
+  opacity: var(--h-sun-golden-op);
+}
+
+.hero-sun-core {
+  fill: var(--h-sun-core);
+}
+
+.hero-clouds-soft {
+  opacity: var(--h-clouds-soft-op);
+}
+
+.hero-clouds-heavy {
+  opacity: var(--h-clouds-heavy-op);
+}
+
+.hero-cloud {
+  fill: var(--h-cloud);
+}
+
+.hero-haze {
+  opacity: var(--h-haze-op);
+}
+
+.hero-fog-band--high {
+  opacity: var(--h-fog-high);
+}
+
+.hero-fog-band--mid {
+  opacity: var(--h-fog-mid);
+}
+
+.hero-fog-band--low {
+  opacity: var(--h-fog-low);
+}
+
+.hero-bld--far {
+  fill: var(--h-far);
+}
+
+.hero-edge {
+  fill: var(--h-edge);
+  opacity: var(--h-edge-op);
+}
+
+.hero-edge-warm {
+  fill: var(--h-edge-warm);
+  opacity: var(--h-edge-warm-op);
+}
+
+.hero-win {
+  fill: var(--h-win);
+}
+
+.hero-pine--far {
+  fill: var(--h-pine-far);
+}
+
+.hero-pine--mid {
+  fill: var(--h-pine-mid);
+}
+
+.hero-pine--near {
+  fill: var(--h-pine-near);
+}
+
+.hero-pine-light {
+  fill: var(--h-pine-light);
+  opacity: var(--h-pine-light-op);
+}
+
+.hero-quay {
+  fill: var(--h-quay);
+}
+
+.hero-quay-hi {
+  fill: var(--h-quay-hi);
+}
+
+.hero-water-line {
+  fill: var(--h-water-line);
+  opacity: var(--h-water-line-op);
+}
+
+.hero-refl-shape {
+  opacity: var(--h-refl-op);
+}
+
+.hero-refl-shape--minor {
+  opacity: calc(var(--h-refl-op) * 0.55);
+}
+
+.hero-warm-band {
+  opacity: var(--h-refl-warm-op);
+}
+
+.hero-neon {
+  opacity: var(--h-neon-op);
+}
+
+.hero-neon-cyan {
+  fill: var(--h-neon-cyan);
+}
+
+.hero-neon-mag {
+  fill: var(--h-neon-mag);
+}
+
+.hero-neon-glow {
+  opacity: 0.1;
+}
+
+.hero-sunpath {
+  opacity: var(--h-sunpath-op);
+}
+
+.hero-sunpath--golden {
+  display: none;
+}
+
+.hero-root[data-state="golden"] .hero-sunpath--sunny {
+  display: none;
+}
+
+.hero-root[data-state="golden"] .hero-sunpath--golden {
+  display: block;
+}
+
+.hero-spark {
+  fill: var(--h-sunpath-0);
+}
+
+.hero-bridge {
+  fill: var(--h-bridge);
+}
+
+.hero-lamp-dot {
+  fill: var(--h-lamp);
+  opacity: var(--h-lamp-op);
+}
+
+.hero-post {
+  fill: var(--h-post);
+}
+
+.hero-lamp-cone {
+  opacity: var(--h-lamp-cone-op);
+}
+
+.hero-shadow {
+  fill: var(--h-shadow);
+  opacity: var(--h-shadow-op);
+}
+
+.hero-shadow-light {
+  fill: var(--h-sunpath-0);
+  opacity: var(--h-sunlit-op);
+}
+
+.hero-puddle {
+  fill: var(--h-puddle);
+  opacity: var(--h-puddle-op);
+}
+
+.hero-puddle-warm {
+  fill: var(--h-puddle-warm);
+  opacity: var(--h-puddle-warm-op);
+}
+
+.hero-road-streak {
+  fill: var(--h-road-streak);
+  opacity: var(--h-road-streak-op);
+}
+
+.hero-rain {
+  opacity: var(--h-rain-op);
+}
+
+.hero-rain-line {
+  stroke: var(--h-rain);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+}
+
+/* Меньше тёплых окон и отражений в светлых состояниях: 9–12 вместо ≤28. */
+.hero-root[data-state="sunny"] .hero-win--extra,
+.hero-root[data-state="overcast"] .hero-win--extra,
+.hero-root[data-state="golden"] .hero-win--extra,
+.hero-root[data-state="sunny"] .hero-warm-extra,
+.hero-root[data-state="overcast"] .hero-warm-extra,
+.hero-root[data-state="golden"] .hero-warm-extra {
+  display: none;
+}
+
+/* ---------- HUD: 4 угловые засечки + 2 mono-строки 11px ---------- */
+
+.hero-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--hero-hud);
+  text-shadow: var(--hero-hud-shadow);
+}
+
+.hero-hud-row {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero-hud-row--top {
+  top: 14px;
+}
+
+.hero-hud-row--bottom {
+  bottom: 12px;
+}
+
+.hero-hud-signal {
+  color: var(--hero-hud-signal);
+}
+
+.hero-tick {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 0 solid currentColor;
+  opacity: 0.75;
+}
+
+.hero-tick--tl {
+  top: 8px;
+  left: 8px;
+  border-top-width: 1px;
+  border-left-width: 1px;
+}
+
+.hero-tick--tr {
+  top: 8px;
+  right: 8px;
+  border-top-width: 1px;
+  border-right-width: 1px;
+}
+
+.hero-tick--bl {
+  bottom: 8px;
+  left: 8px;
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+}
+
+.hero-tick--br {
+  bottom: 8px;
+  right: 8px;
+  border-bottom-width: 1px;
+  border-right-width: 1px;
+}
+
+/* ---------- Review-переключатель вне кадра ---------- */
+
+.hero-review {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 32px;
+}
+
+.hero-review-note {
+  margin: 0;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  color: #93a7ad;
+  text-align: center;
+}
+
+.hero-review-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 390px;
+}
+
+.hero-review-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+  background: #0d1316;
+  color: #d6d9d3;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.hero-review-btn:hover {
+  border-color: var(--hero-ui-accent);
+  color: var(--hero-ui-accent);
+}
+
+.hero-review-btn:focus-visible {
+  outline: 1px solid var(--hero-ui-accent);
+  outline-offset: 2px;
+}
+
+.hero-review-btn--active {
+  border-color: var(--hero-ui-accent);
+  color: var(--hero-ui-accent);
+}
+
+@media (min-width: 430px) {
+  .hero-root {
+    padding: 24px 12px 40px;
+  }
+
+  .hero-frame {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+  }
+
+  .hero-review {
+    max-width: 390px;
+    margin: 0 auto;
+    padding: 14px 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-review-btn {
+    transition: none;
+  }
+}
