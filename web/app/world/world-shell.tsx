@@ -120,8 +120,41 @@ export default function WorldShell() {
       </div>
       <div className="world-fx" aria-hidden />
 
+      <div className="world-hud" aria-hidden>
+        <span className="world-hud-corner world-hud-corner--tl" />
+        <span className="world-hud-corner world-hud-corner--tr" />
+        <span className="world-hud-corner world-hud-corner--bl" />
+        <span className="world-hud-corner world-hud-corner--br" />
+        <span className="world-hud-tick world-hud-tick--top" />
+        <span className="world-hud-tick world-hud-tick--bottom" />
+        <span className="world-hud-tick world-hud-tick--left" />
+        <span className="world-hud-tick world-hud-tick--right" />
+        <span className="world-hud-label world-hud-label--sector">
+          СЕКТОР // МОСКВА-СИТИ
+        </span>
+        <span className="world-hud-label world-hud-label--proto">
+          M0 // ПРОТОТИП
+        </span>
+        <span className="world-hud-label world-hud-label--data">
+          ДАННЫЕ // 15.12.2026
+        </span>
+      </div>
+
       {phase === "intro" && introStarted ? (
-        <div key={introToken} className="world-veil" aria-hidden />
+        <div key={introToken} className="world-intro" aria-hidden>
+          <div className="world-veil" />
+          <div className="world-intro-bit world-intro-sector">
+            <span className="world-intro-mark" />
+            СЕКТОР // МОСКВА-СИТИ
+          </div>
+          <div className="world-intro-bit world-intro-coords">
+            55.7492° N / 37.5387° E
+          </div>
+          <div className="world-intro-bit world-intro-poster">
+            <span className="world-intro-title">МОСКВА-СИТИ</span>
+            <span className="world-intro-sub">НОЧНАЯ ДИОРАМА // M0</span>
+          </div>
+        </div>
       ) : null}
 
       {error ? (
@@ -145,8 +178,8 @@ export default function WorldShell() {
         <>
           <header className="world-topbar">
             <div className="world-brand" aria-label="Мир: Москва-Сити">
+              <span className="world-brand-eyebrow">МИР // M0</span>
               <span className="world-brand-title">МОСКВА</span>
-              <span className="world-brand-sub">МИР · СИТИ</span>
             </div>
             <button
               type="button"
@@ -167,6 +200,7 @@ export default function WorldShell() {
               data-testid="world-sheet"
             >
               <div className="world-sheet-handle" aria-hidden />
+              <p className="world-sheet-eyebrow">РАЗБОР ДОМА // M0</p>
               <div className="world-sheet-head">
                 <h2 id="world-sheet-title" className="world-sheet-title">
                   Разбор дома
@@ -193,12 +227,36 @@ export default function WorldShell() {
               <p className="world-sheet-stub">
                 Здесь будет заключение V2: балл, достоверность, главные минусы.
               </p>
+              <div className="world-sheet-fields">
+                <div className="world-sheet-field">
+                  <p className="world-sheet-field-label">
+                    01 // ИНДЕКС ОКРУЖЕНИЯ
+                  </p>
+                  <p className="world-sheet-field-value">M0 · появится на M1</p>
+                </div>
+                <div className="world-sheet-field">
+                  <p className="world-sheet-field-label">
+                    02 // ДОСТОВЕРНОСТЬ
+                  </p>
+                  <p className="world-sheet-field-value">—</p>
+                </div>
+                <div className="world-sheet-field">
+                  <p className="world-sheet-field-label">
+                    03 // ГЛАВНЫЕ МИНУСЫ
+                  </p>
+                  <p className="world-sheet-field-value">M0 · появится на M1</p>
+                </div>
+              </div>
               <p className="world-sheet-note">
                 Каркас M0. Честный разбор дома подключим на следующем шаге — без
                 выдуманных оценок.
               </p>
               <p className="world-sheet-source">
-                Данные: © OpenStreetMap contributors
+                ДАННЫЕ // © OpenStreetMap contributors
+              </p>
+              <p className="world-sheet-disclaimer">
+                Справочная информация по открытым данным, не является замером или
+                оценкой стоимости
               </p>
             </section>
           ) : null}

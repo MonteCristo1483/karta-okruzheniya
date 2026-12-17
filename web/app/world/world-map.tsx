@@ -32,7 +32,7 @@ const BASEMAP_URL = "data/basemap.pmtiles";
 const BUILDINGS_URL = "data/buildings.pmtiles";
 const BUILDINGS_SOURCE_LAYER = "buildings";
 const BUILDING_LAYER_ID = "world-buildings";
-const ACCENT = "#6fe7d2";
+const ACCENT = "#C0FE04";
 
 // Кадр 9:16: финальная «плакатная» точка на башнях Сити и старт сверху/издалека.
 const FINAL_VIEW = {
@@ -123,7 +123,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
   const buildingColor = [
     "case",
     ["to-boolean", ["feature-state", "selected"]],
-    "#2c5d6e",
+    "#3a4046",
     [
       "interpolate",
       ["linear"],
@@ -143,7 +143,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
   const roofColor = [
     "case",
     ["to-boolean", ["feature-state", "selected"]],
-    "#b8efe6",
+    "#faf4ea",
     [
       "interpolate",
       ["linear"],
