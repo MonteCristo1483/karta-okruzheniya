@@ -5,6 +5,13 @@ import * as maplibregl from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { assetUrl } from "../asset-base";
+import {
+  WORLD_FACADE_MIN_HEIGHT,
+  worldFacadeImage,
+  worldFacadeImageSpecs,
+  worldFacadeLodForZoom,
+  worldFacadePatternExpr,
+} from "./world-facade";
 
 // /world M0: лёгкая ночная сцена Москва-Сити на существующих PMTiles.
 // Не импортирует тяжёлый map.tsx — только нужные источники/слои.
@@ -41,6 +48,7 @@ const BASEMAP_URL = "data/basemap.pmtiles";
 const BUILDINGS_URL = "data/buildings.pmtiles";
 const BUILDINGS_SOURCE_LAYER = "buildings";
 const BUILDING_LAYER_ID = "world-buildings";
+const TOWER_LAYER_ID = "world-towers";
 const ACCENT = "#C0FE04";
 
 // Кадр 9:16: финальная «плакатная» точка на башнях Сити и старт сверху/издалека.
@@ -446,7 +454,33 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       type: "fill-extrusion",
       source: "buildings",
       "source-layer": BUILDINGS_SOURCE_LAYER,
+      filter: ["<", ["coalesce", ["get", "height"], 0], WORLD_FACADE_MIN_HEIGHT],
       paint: {
+        "fill-extrusion-color": buildingColor,
+        "fill-extrusion-height": [
+          "max",
+          10,
+          ["coalesce", ["get", "height"], 0],
+        ],
+        "fill-extrusion-base": 0,
+        "fill-extrusion-opacity": 0.96,
+        "fill-extrusion-vertical-gradient": true,
+      },
+    },
+    {
+      // Башни (height >= 120): окна через fill-extrusion-pattern по LOD и
+      // высотным бендам. Моложе/ниже 120 м остаются без окон в world-buildings.
+      id: TOWER_LAYER_ID,
+      type: "fill-extrusion",
+      source: "buildings",
+      "source-layer": BUILDINGS_SOURCE_LAYER,
+      filter: [
+        ">=",
+        ["coalesce", ["get", "height"], 0],
+        WORLD_FACADE_MIN_HEIGHT,
+      ],
+      paint: {
+        // Fallback, пока pattern не выставлен после load.
         "fill-extrusion-color": buildingColor,
         "fill-extrusion-height": [
           "max",
@@ -606,6 +640,12 @@ export default function WorldMap({
   const appliedTokenRef = useRef(-1);
   const appliedFocusTokenRef = useRef<number | null>(null);
   const selectedStateRef = useRef<number | null>(null);
+  const selectedIdRef = useRef<number | null>(selectedId);
+  const facadeSyncRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   const stopTimers = () => {
     for (const id of timersRef.current) window.clearTimeout(id);
@@ -654,6 +694,55 @@ export default function WorldMap({
     mapRef.current = map;
     setInteractive(map, false);
 
+    // Окна башен: картинки генерируем локально после load (без сети),
+    // pattern обновляем только когда камера остановилась и не идёт интро.
+    let facadeReady = false;
+    let appliedFacadeKey = "";
+    const ensureFacadeImages = () => {
+      if (facadeReady) return;
+      for (const spec of worldFacadeImageSpecs(mobile)) {
+        if (map.hasImage(spec.name)) continue;
+        const image = worldFacadeImage(
+          spec.lod,
+          spec.variant,
+          spec.band,
+          spec.size,
+        );
+        map.addImage(spec.name, image, { pixelRatio: spec.pixelRatio });
+      }
+      facadeReady = true;
+      container.dataset.facadeReady = "1";
+    };
+    const syncFacade = () => {
+      if (mapRef.current !== map || !facadeReady) return;
+      if (phaseRef.current !== "world") return;
+      if (map.isMoving()) return;
+      if (!map.getLayer(TOWER_LAYER_ID)) return;
+      const lod = worldFacadeLodForZoom(map.getZoom());
+      const selected = selectedIdRef.current;
+      const key = `${lod}:${selected ?? "none"}`;
+      container.dataset.facadeLod = lod;
+      if (key === appliedFacadeKey) return;
+      try {
+        map.setPaintProperty(
+          TOWER_LAYER_ID,
+          "fill-extrusion-pattern",
+          worldFacadePatternExpr(lod, selected) as never,
+        );
+      } catch {
+        return;
+      }
+      appliedFacadeKey = key;
+      map.triggerRepaint();
+      requestAnimationFrame(() => {
+        if (mapRef.current === map) map.triggerRepaint();
+      });
+      window.setTimeout(() => {
+        if (mapRef.current === map) map.triggerRepaint();
+      }, 250);
+    };
+    facadeSyncRef.current = syncFacade;
+
     let readySent = false;
     const markReady = () => {
       if (readySent || !map) return;
@@ -662,9 +751,22 @@ export default function WorldMap({
     };
 
     map.on("load", () => {
+      try {
+        ensureFacadeImages();
+      } catch (err) {
+        console.warn(
+          "[world] facade images:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+      syncFacade();
       callbacksRef.current.onLoaded();
       setLoaded(true);
     });
+    const onFacadeSettled = () => syncFacade();
+    map.on("zoomend", onFacadeSettled);
+    map.on("moveend", onFacadeSettled);
+    map.on("idle", onFacadeSettled);
     map.on("idle", markReady);
     // Диагностика камеры для e2e: актуальный центр/зум после каждого moveend.
     const syncCamera = () => {
@@ -688,9 +790,12 @@ export default function WorldMap({
 
     map.on("click", (event) => {
       if (!map || phaseRef.current !== "world") return;
-      if (!map.getLayer(BUILDING_LAYER_ID)) return;
+      const clickLayers = [BUILDING_LAYER_ID, TOWER_LAYER_ID].filter((id) =>
+        map.getLayer(id),
+      );
+      if (!clickLayers.length) return;
       const features = map.queryRenderedFeatures(event.point, {
-        layers: [BUILDING_LAYER_ID],
+        layers: clickLayers,
       });
       if (!features.length) {
         callbacksRef.current.onBuildingTap(null);
@@ -717,6 +822,7 @@ export default function WorldMap({
 
     return () => {
       stopTimers();
+      facadeSyncRef.current = null;
       mapRef.current = null;
       selectedStateRef.current = null;
       map.remove();
@@ -757,7 +863,7 @@ export default function WorldMap({
       return;
     }
 
-    // phase === "world": пропуск/завершение интро или повторный визит.
+    // Пропуск/завершение интро или повторный визит.
     appliedTokenRef.current = introToken;
     stopTimers();
     map.stop();
@@ -766,6 +872,13 @@ export default function WorldMap({
     setInteractive(map, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, phase, introToken]);
+
+  // Окна башен: досинхронизировать pattern после готовности сцены, выхода из
+  // интро и смены выбранного дома (в полёте sync сам отложится до moveend).
+  useEffect(() => {
+    if (!loaded) return;
+    facadeSyncRef.current?.();
+  }, [loaded, phase, selectedId]);
 
   // Подлёт к дому, выбранному в поиске: только в мире, после загрузки сцены.
   // map.stop() глушит интро/предыдущий перелёт; padding поднимает дом выше
@@ -850,6 +963,9 @@ export default function WorldMap({
         // Игнорируем: каркас шторки важнее подсветки.
       }
     }
+    // Pattern башен не читает feature-state — переключаем selected-картинку
+    // явно, если камера не в движении (иначе moveend/idle досинхронизирует).
+    facadeSyncRef.current?.();
   }, [selectedId, loaded]);
 
   return (
