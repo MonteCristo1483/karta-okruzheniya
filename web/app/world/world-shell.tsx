@@ -1,8 +1,17 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorldBuildingInfo, WorldPhase } from "./world-map";
+import WorldSheet from "./world-sheet";
+import {
+  WORLD_NO_ID_ISSUE,
+  describeWorldLoadError,
+  parseWorldBuildingId,
+} from "./world-conclusion";
+import type { WorldSheetDetail } from "./world-conclusion";
+import type { BuildingDossier } from "../check/data-loader";
+import type { Conclusion } from "../conclusion";
 import "./world.css";
 
 // Тяжёлый MapLibre грузим лениво (ssr: false): статический экспорт отдаёт
@@ -39,6 +48,11 @@ function prefersReducedMotion(): boolean {
   }
 }
 
+type CachedConclusion = {
+  dossier: BuildingDossier;
+  conclusion: Conclusion;
+};
+
 export default function WorldShell() {
   const [phase, setPhase] = useState<WorldPhase>("boot");
   const [introToken, setIntroToken] = useState(0);
@@ -46,8 +60,15 @@ export default function WorldShell() {
   const [mapLoaded, setMapLoaded] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [sheet, setSheet] = useState<WorldBuildingInfo | null>(null);
+  const [detail, setDetail] = useState<WorldSheetDetail | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // seq-guard: быстрый повторный тап/закрытие/повтор интро не дают
+  // устаревшему ответу загрузки перезаписать состояние шторки.
+  const seqRef = useRef(0);
+  const cacheRef = useRef<Map<number, CachedConclusion>>(new Map());
+  const deepLinkCheckedRef = useRef(false);
 
   useEffect(() => {
     const seen = readIntroSeen();
@@ -62,6 +83,63 @@ export default function WorldShell() {
   const handleLoaded = useCallback(() => setMapLoaded(true), []);
   const handleSceneReady = useCallback(() => setSceneReady(true), []);
   const handleIntroStart = useCallback(() => setIntroStarted(true), []);
+
+  const closeSheet = useCallback(() => {
+    seqRef.current += 1;
+    setSheet(null);
+    setDetail(null);
+    setSelectedId(null);
+  }, []);
+
+  const openBuilding = useCallback((info: WorldBuildingInfo) => {
+    const seq = ++seqRef.current;
+    setSheet(info);
+    setSelectedId(info.id);
+    if (info.id === null) {
+      setDetail({ kind: "issue", issue: WORLD_NO_ID_ISSUE });
+      return;
+    }
+    const id = info.id;
+    const cached = cacheRef.current.get(id);
+    if (cached) {
+      setSheet((prev) =>
+        prev && prev.id === id && !prev.address
+          ? { ...prev, address: cached.conclusion.address }
+          : prev,
+      );
+      setDetail({ kind: "ready", conclusion: cached.conclusion });
+      return;
+    }
+    setDetail({ kind: "loading" });
+    void (async () => {
+      try {
+        // Тяжёлые модули грузим только при первом выборе дома/по ?b=.
+        const [loader, conclusionModule] = await Promise.all([
+          import("../check/data-loader"),
+          import("../conclusion"),
+        ]);
+        if (seqRef.current !== seq) return;
+        const dossier = await loader.loadBuildingDossier(id);
+        if (seqRef.current !== seq) return;
+        const conclusion = conclusionModule.buildConclusion(dossier);
+        cacheRef.current.set(id, { dossier, conclusion });
+        if (seqRef.current !== seq) return;
+        setSheet((prev) =>
+          prev && prev.id === id && !prev.address
+            ? { ...prev, address: conclusion.address }
+            : prev,
+        );
+        setDetail({ kind: "ready", conclusion });
+      } catch (loadError: unknown) {
+        if (seqRef.current !== seq) return;
+        setDetail({
+          kind: "issue",
+          issue: describeWorldLoadError(loadError),
+        });
+      }
+    })();
+  }, []);
+
   const handleIntroComplete = useCallback(() => {
     markIntroSeen();
     setIntroStarted(false);
@@ -73,27 +151,38 @@ export default function WorldShell() {
     setPhase("world");
   }, []);
   const handleRepeat = useCallback(() => {
+    seqRef.current += 1;
     setSheet(null);
+    setDetail(null);
     setSelectedId(null);
     setError(null);
     setIntroStarted(false);
     setIntroToken((token) => token + 1);
     setPhase("intro");
   }, []);
-  const handleBuildingTap = useCallback((info: WorldBuildingInfo | null) => {
-    if (info) {
-      setSheet(info);
-      setSelectedId(info.id);
-    } else {
-      setSheet(null);
-      setSelectedId(null);
-    }
-  }, []);
-  const closeSheet = useCallback(() => {
-    setSheet(null);
-    setSelectedId(null);
-  }, []);
+  const handleBuildingTap = useCallback(
+    (info: WorldBuildingInfo | null) => {
+      if (info) openBuilding(info);
+      else closeSheet();
+    },
+    [openBuilding, closeSheet],
+  );
+  const retryLoad = useCallback(() => {
+    if (!sheet || sheet.id === null) return;
+    openBuilding({ id: sheet.id, address: sheet.address });
+  }, [sheet, openBuilding]);
   const handleError = useCallback((message: string) => setError(message), []);
+
+  // Deep-link /world/?b=<id>: открываем шторку после готовности сцены,
+  // не вмешиваясь в интро и повторный запуск интро.
+  useEffect(() => {
+    if (deepLinkCheckedRef.current) return;
+    if (phase !== "world" || !sceneReady) return;
+    deepLinkCheckedRef.current = true;
+    const raw = new URLSearchParams(window.location.search).get("b");
+    const id = parseWorldBuildingId(raw);
+    if (id !== null) openBuilding({ id, address: null });
+  }, [phase, sceneReady, openBuilding]);
 
   return (
     <main
@@ -191,74 +280,13 @@ export default function WorldShell() {
             </button>
           </header>
 
-          {sheet ? (
-            <section
-              className="world-sheet"
-              role="dialog"
-              aria-modal="false"
-              aria-labelledby="world-sheet-title"
-              data-testid="world-sheet"
-            >
-              <div className="world-sheet-handle" aria-hidden />
-              <p className="world-sheet-eyebrow">РАЗБОР ДОМА // M0</p>
-              <div className="world-sheet-head">
-                <h2 id="world-sheet-title" className="world-sheet-title">
-                  Разбор дома
-                </h2>
-                <button
-                  type="button"
-                  className="world-sheet-close"
-                  data-testid="world-sheet-close"
-                  onClick={closeSheet}
-                >
-                  Назад в мир
-                </button>
-              </div>
-              {sheet.address ? (
-                <p className="world-sheet-address" data-testid="world-sheet-address">
-                  {sheet.address}
-                </p>
-              ) : null}
-              <p className="world-sheet-meta">
-                {sheet.id !== null
-                  ? `ID дома: ${sheet.id}`
-                  : "ID дома в тайлах не указан"}
-              </p>
-              <p className="world-sheet-stub">
-                Здесь будет заключение V2: балл, достоверность, главные минусы.
-              </p>
-              <div className="world-sheet-fields">
-                <div className="world-sheet-field">
-                  <p className="world-sheet-field-label">
-                    01 // ИНДЕКС ОКРУЖЕНИЯ
-                  </p>
-                  <p className="world-sheet-field-value">M0 · появится на M1</p>
-                </div>
-                <div className="world-sheet-field">
-                  <p className="world-sheet-field-label">
-                    02 // ДОСТОВЕРНОСТЬ
-                  </p>
-                  <p className="world-sheet-field-value">—</p>
-                </div>
-                <div className="world-sheet-field">
-                  <p className="world-sheet-field-label">
-                    03 // ГЛАВНЫЕ МИНУСЫ
-                  </p>
-                  <p className="world-sheet-field-value">M0 · появится на M1</p>
-                </div>
-              </div>
-              <p className="world-sheet-note">
-                Каркас M0. Честный разбор дома подключим на следующем шаге — без
-                выдуманных оценок.
-              </p>
-              <p className="world-sheet-source">
-                ДАННЫЕ // © OpenStreetMap contributors
-              </p>
-              <p className="world-sheet-disclaimer">
-                Справочная информация по открытым данным, не является замером или
-                оценкой стоимости
-              </p>
-            </section>
+          {sheet && detail ? (
+            <WorldSheet
+              building={sheet}
+              detail={detail}
+              onClose={closeSheet}
+              onRetry={retryLoad}
+            />
           ) : null}
         </>
       ) : null}
