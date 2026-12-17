@@ -34,12 +34,80 @@ function markIntroSeen(page: Page) {
   });
 }
 
+// Фикстура Open-Meteo: ясный день, −1.2° (никакой реальной сети/флейков).
+// Рассвет/закат далеко от текущей даты, чтобы состояние всегда было sunny.
+const SUNNY_WEATHER_FIXTURE = {
+  current: {
+    temperature_2m: -1.2,
+    weather_code: 0,
+    cloud_cover: 5,
+    is_day: 1,
+    precipitation: 0,
+    wind_speed_10m: 2.1,
+    wind_direction_10m: 180,
+  },
+  daily: {
+    sunrise: ["2026-06-01T04:00"],
+    sunset: ["2026-06-01T21:00"],
+    daylight_duration: [61200],
+  },
+};
+
+async function mockWeather(
+  page: Page,
+  options: {
+    status?: number;
+    body?: unknown;
+    abort?: boolean;
+    onRequest?: () => void;
+  } = {},
+) {
+  await page.route("**/api.open-meteo.com/**", async (route) => {
+    options.onRequest?.();
+    if (options.abort) {
+      await route.abort("aborted");
+      return;
+    }
+    if (options.status && options.status >= 400) {
+      await route.fulfill({
+        status: options.status,
+        contentType: "text/plain",
+        body: "weather unavailable",
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(options.body ?? SUNNY_WEATHER_FIXTURE),
+    });
+  });
+}
+
+function parseRgbColor(value: string): [number, number, number] {
+  const match = value.match(/\d+(?:\.\d+)?/g) ?? [];
+  return [Number(match[0] ?? 0), Number(match[1] ?? 0), Number(match[2] ?? 0)];
+}
+
+function contrastRatio(a: string, b: string): number {
+  const channel = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  const luminance = (rgb: [number, number, number]) =>
+    0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+  const la = luminance(parseRgbColor(a));
+  const lb = luminance(parseRgbColor(b));
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 test("Мир: интро один раз, повторный визит сразу интерактивен, есть «Повторить интро» и «Пропустить»", async ({
   page,
 }) => {
   test.setTimeout(60_000);
   const errors = watchErrors(page);
   const root = page.getByTestId("world-root");
+  await mockWeather(page);
 
   await page.goto("world/");
   await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
@@ -80,6 +148,7 @@ test("Мир: тап по зданию открывает шторку, нежи
   test.setTimeout(60_000);
   const errors = watchErrors(page);
   const root = page.getByTestId("world-root");
+  await mockWeather(page);
 
   await markIntroSeen(page);
   await page.goto("world/");
@@ -131,6 +200,7 @@ test("Мир: deep-link ?b=28121119 показывает V2-разбор жил�
       indexRequests.push(request.url());
     }
   });
+  await mockWeather(page);
 
   await markIntroSeen(page);
   await page.goto("world/?b=28121119");
@@ -194,6 +264,25 @@ test("Мир: deep-link ?b=28121119 показывает V2-разбор жил�
     "Справочная информация по открытым данным, не является замером или оценкой стоимости",
   );
 
+  // Днём шторка — светлая бумага/картон с тёмными чернилами (читаемый контраст),
+  // без стеклянного blur.
+  await expect(root).toHaveAttribute("data-weather-theme", "day");
+  const daySheetTheme = await sheet.evaluate((el) => {
+    const style = window.getComputedStyle(el);
+    return {
+      background: style.backgroundColor,
+      color: style.color,
+      backdrop: style.backdropFilter,
+    };
+  });
+  expect(daySheetTheme.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(daySheetTheme.backdrop === "none" || daySheetTheme.backdrop === "").toBe(
+    true,
+  );
+  expect(
+    contrastRatio(daySheetTheme.background, daySheetTheme.color),
+  ).toBeGreaterThanOrEqual(4.5);
+
   // Закрытие сбрасывает состояние разбора.
   await page.getByTestId("world-sheet-close").click();
   await expect(sheet).toHaveCount(0);
@@ -234,6 +323,7 @@ test("Мир M1b: ленивый поиск адреса, дропдаун, по
       indexRequests.push(request.url());
     }
   });
+  await mockWeather(page);
 
   await markIntroSeen(page);
   await page.goto("world/");
@@ -356,6 +446,7 @@ test("Мир M1b: ошибка загрузки индекса адресов п
 }) => {
   test.setTimeout(60_000);
   const root = page.getByTestId("world-root");
+  await mockWeather(page);
   let failedOnce = false;
   await page.route("**/data/index.json.gz", async (route) => {
     if (!failedOnce) {
@@ -391,4 +482,159 @@ test("Мир M1b: ошибка загрузки индекса адресов п
     page.locator('[data-testid="world-search-result"][data-result-id="28121119"]'),
   ).toBeVisible({ timeout: 20_000 });
   await expect(errorBox).toHaveCount(0);
+});
+
+test("Мир M3a: погода/время — дефолт sunny, HUD-чип, ручной выбор сохраняется, «Авто» возвращает", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const errors = watchErrors(page);
+  const root = page.getByTestId("world-root");
+  let weatherCalls = 0;
+  await mockWeather(page, {
+    onRequest: () => {
+      weatherCalls += 1;
+    },
+  });
+  await markIntroSeen(page);
+  await page.goto("world/");
+  await expect(root).toHaveAttribute("data-phase", "world");
+  await expect(root).toHaveAttribute("data-scene-ready", "1", {
+    timeout: 20_000,
+  });
+  await expect(root).toHaveAttribute("data-weather", "sunny");
+  await expect(root).toHaveAttribute("data-weather-theme", "day");
+  await expect(root).toHaveAttribute("data-weather-source", "live", {
+    timeout: 10_000,
+  });
+  await expect(root).toHaveAttribute("data-weather-manual", "0");
+  expect(weatherCalls).toBe(1);
+
+  const attribution = page.getByTestId("world-attribution");
+  await expect(attribution).toContainText("OpenStreetMap");
+  await expect(attribution).toContainText("PMTiles");
+  await expect(attribution).toContainText("Погода: Open-Meteo (CC BY 4.0)");
+
+  const chip = page.getByTestId("world-weather-chip");
+  await expect(chip).toBeVisible();
+  await expect(chip).toContainText("ПОГОДА // ЯСНО");
+  await expect(chip).toContainText("−1°");
+  const toggle = page.getByTestId("world-weather-toggle");
+  const toggleBox = await toggle.boundingBox();
+  expect(toggleBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  await toggle.click();
+  await expect(page.getByTestId("world-weather-panel")).toBeVisible();
+  await expect(page.getByTestId("world-weather-option")).toHaveCount(6);
+  await expect(page.getByTestId("world-weather-auto")).toBeVisible();
+  const optionBox = await page
+    .getByTestId("world-weather-option")
+    .first()
+    .boundingBox();
+  expect(optionBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+  // Ручной выбор overcast → data-weather/theme меняются и сохраняются.
+  await page
+    .locator('[data-testid="world-weather-option"][data-state="overcast"]')
+    .click();
+  await expect(root).toHaveAttribute("data-weather", "overcast");
+  await expect(root).toHaveAttribute("data-weather-theme", "day");
+  await expect(root).toHaveAttribute("data-weather-manual", "1");
+  await expect(root).toHaveAttribute("data-weather-source", "manual");
+  await expect(page.getByTestId("world-weather-panel")).toHaveCount(0);
+  await expect(chip).toContainText("ПОГОДА // ПАСМУРНО");
+  await expect(chip).toContainText("РУЧН");
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("karta_world_weather_manual"),
+    ),
+  ).toBe("overcast");
+
+  // Ручная ночь → ночная тема и циановый сигнал фундамента (не лайм).
+  await toggle.click();
+  await page
+    .locator('[data-testid="world-weather-option"][data-state="clear-night"]')
+    .click();
+  await expect(root).toHaveAttribute("data-weather", "clear-night");
+  await expect(root).toHaveAttribute("data-weather-theme", "night");
+  const nightSignal = await root.evaluate((el) =>
+    window.getComputedStyle(el).getPropertyValue("--w-signal").trim(),
+  );
+  expect(nightSignal.toLowerCase()).toBe("#7fe7ff");
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("karta_world_weather_manual"),
+    ),
+  ).toBe("clear-night");
+
+  // Reload: ручной выбор не перезаписывается автосинхронизацией, сеть не зовётся.
+  await page.reload();
+  await expect(page.locator("canvas.maplibregl-canvas")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(root).toHaveAttribute("data-phase", "world");
+  await expect(root).toHaveAttribute("data-scene-ready", "1", {
+    timeout: 20_000,
+  });
+  await expect(root).toHaveAttribute("data-weather", "clear-night");
+  await expect(root).toHaveAttribute("data-weather-theme", "night");
+  await expect(root).toHaveAttribute("data-weather-manual", "1");
+  await expect(root).toHaveAttribute("data-weather-source", "manual");
+  await expect(chip).toContainText("ЯСНАЯ НОЧЬ");
+  expect(weatherCalls).toBe(1);
+
+  // Сброс на «Авто»: снова sunny/дневная тема, кэш не требует второго запроса.
+  await toggle.click();
+  await page.getByTestId("world-weather-auto").click();
+  await expect(root).toHaveAttribute("data-weather", "sunny", {
+    timeout: 10_000,
+  });
+  await expect(root).toHaveAttribute("data-weather-theme", "day");
+  await expect(root).toHaveAttribute("data-weather-manual", "0");
+  await expect(root).toHaveAttribute("data-weather-source", "cache");
+  await expect(chip).toContainText("ПОГОДА // ЯСНО");
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("karta_world_weather_manual"),
+    ),
+  ).toBe("auto");
+  expect(weatherCalls).toBe(1);
+  await expect(page.getByTestId("world-weather-panel")).toHaveCount(0);
+
+  expect(errors).toEqual([]);
+});
+
+test("Мир M3a: ошибка Open-Meteo → позитивный фолбэк sunny без ошибок и падений", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const errors = watchErrors(page);
+  const root = page.getByTestId("world-root");
+  let weatherCalls = 0;
+  await mockWeather(page, {
+    abort: true,
+    onRequest: () => {
+      weatherCalls += 1;
+    },
+  });
+  await markIntroSeen(page);
+  await page.goto("world/");
+  await expect(root).toHaveAttribute("data-phase", "world");
+  await expect(root).toHaveAttribute("data-scene-ready", "1", {
+    timeout: 20_000,
+  });
+  await expect.poll(() => weatherCalls, { timeout: 10_000 }).toBe(1);
+  await expect(root).toHaveAttribute("data-weather", "sunny");
+  await expect(root).toHaveAttribute("data-weather-theme", "day");
+  await expect(root).toHaveAttribute("data-weather-source", "fallback");
+  await expect(page.getByTestId("world-repeat-intro")).toBeVisible();
+  await expect(page.getByTestId("world-weather-chip")).toContainText(
+    "ПОГОДА // ЯСНО",
+  );
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("karta_world_weather_cache_v1"),
+    ),
+  ).toBeNull();
+  expect(errors).toEqual([]);
 });

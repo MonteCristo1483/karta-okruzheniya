@@ -5,9 +5,15 @@ import * as maplibregl from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { assetUrl } from "../asset-base";
+import {
+  getWorldScenePalette,
+  type WeatherState,
+  type WorldScenePalette,
+} from "./world-weather";
 
-// /world M0: лёгкая ночная сцена Москва-Сити на существующих PMTiles.
+// /world M0: лёгкая сцена Москва-Сити на существующих PMTiles.
 // Не импортирует тяжёлый map.tsx — только нужные источники/слои.
+// Палитра/свет/небо следуют за погодным состоянием (world-weather.ts).
 
 export type WorldPhase = "boot" | "intro" | "world";
 
@@ -27,6 +33,7 @@ type WorldMapProps = {
   phase: WorldPhase;
   introToken: number;
   selectedId: number | null;
+  weather: WeatherState;
   focusTarget?: WorldFocusTarget | null;
   onFocusApplied?: (id: number) => void;
   onLoaded: () => void;
@@ -41,7 +48,6 @@ const BASEMAP_URL = "data/basemap.pmtiles";
 const BUILDINGS_URL = "data/buildings.pmtiles";
 const BUILDINGS_SOURCE_LAYER = "buildings";
 const BUILDING_LAYER_ID = "world-buildings";
-const ACCENT = "#C0FE04";
 
 // Кадр 9:16: финальная «плакатная» точка на башнях Сити и старт сверху/издалека.
 const FINAL_VIEW = {
@@ -166,52 +172,46 @@ function roadFilter(...classes: string[]): unknown {
   ];
 }
 
-function buildWorldStyle(): maplibregl.StyleSpecification {
+function heightStopsExpression(
+  stops: ReadonlyArray<readonly [number, string]>,
+): unknown[] {
+  const expr: unknown[] = ["interpolate", ["linear"], ["coalesce", ["get", "height"], 0]];
+  for (const [height, color] of stops) {
+    expr.push(height, color);
+  }
+  return expr;
+}
+
+function buildingColorExpression(palette: WorldScenePalette): unknown {
+  return [
+    "case",
+    ["to-boolean", ["feature-state", "selected"]],
+    palette.selectedBuilding,
+    heightStopsExpression(palette.buildingStops),
+  ];
+}
+
+function roofColorExpression(palette: WorldScenePalette): unknown {
+  return [
+    "case",
+    ["to-boolean", ["feature-state", "selected"]],
+    palette.selectedRoof,
+    heightStopsExpression(palette.roofStops),
+  ];
+}
+
+function buildWorldStyle(palette: WorldScenePalette): maplibregl.StyleSpecification {
   const basemapUrl = `pmtiles://${new URL(assetUrl(BASEMAP_URL), window.location.origin).href}`;
   const buildingsUrl = `pmtiles://${new URL(assetUrl(BUILDINGS_URL), window.location.origin).href}`;
 
-  const buildingColor = [
-    "case",
-    ["to-boolean", ["feature-state", "selected"]],
-    "#3a4046",
-    [
-      "interpolate",
-      ["linear"],
-      ["coalesce", ["get", "height"], 0],
-      0,
-      "#0b1322",
-      30,
-      "#101c30",
-      120,
-      "#16263f",
-      260,
-      "#203655",
-      420,
-      "#2d486c",
-    ],
-  ];
-  const roofColor = [
-    "case",
-    ["to-boolean", ["feature-state", "selected"]],
-    "#faf4ea",
-    [
-      "interpolate",
-      ["linear"],
-      ["coalesce", ["get", "height"], 0],
-      120,
-      "#b8793f",
-      240,
-      "#f0b273",
-      420,
-      "#ffe0b0",
-    ],
-  ];
+  const buildingColor = buildingColorExpression(palette);
+  const roofColor = roofColorExpression(palette);
 
   const layers: unknown[] = [
     {
       id: "world-bg",
       type: "background",
-      paint: { "background-color": "#04080f" },
+      paint: { "background-color": palette.bg },
     },
     {
       id: "world-landuse",
@@ -220,7 +220,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       "source-layer": "landuse",
       minzoom: 12,
       filter: ["==", ["get", "layer"], "landuse"],
-      paint: { "fill-color": "#08111d", "fill-opacity": 0.9 },
+      paint: { "fill-color": palette.landuse, "fill-opacity": 0.9 },
     },
     {
       id: "world-green",
@@ -229,7 +229,13 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       "source-layer": "green",
       filter: ["==", ["get", "layer"], "green"],
       paint: {
-        "fill-color": ["match", ["get", "class"], "wood", "#0a1c20", "#0b2022"],
+        "fill-color": [
+          "match",
+          ["get", "class"],
+          "wood",
+          palette.greenWood,
+          palette.greenPark,
+        ],
         "fill-opacity": 0.92,
       },
     },
@@ -240,8 +246,8 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       "source-layer": "water",
       filter: ["==", ["get", "layer"], "water"],
       paint: {
-        "fill-color": "#07182c",
-        "fill-outline-color": "#12304a",
+        "fill-color": palette.water,
+        "fill-outline-color": palette.waterOutline,
       },
     },
     {
@@ -252,7 +258,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       filter: ["==", ["get", "layer"], "river"],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#07182c",
+        "line-color": palette.water,
         "line-width": [
           "interpolate",
           ["linear"],
@@ -280,7 +286,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       filter: ["==", ["get", "layer"], "river"],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#ffb46a",
+        "line-color": palette.riverReflection,
         "line-width": [
           "interpolate",
           ["linear"],
@@ -307,7 +313,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
           17,
           36,
         ],
-        "line-opacity": 0.13,
+        "line-opacity": palette.riverReflectionOpacity,
       },
     },
     {
@@ -318,7 +324,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       filter: ["==", ["get", "layer"], "waterway"],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#12304a",
+        "line-color": palette.waterway,
         "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.8, 16, 2.6],
       },
     },
@@ -332,7 +338,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       filter: roadFilter(...ROAD_MAJOR) as never,
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#ff9c4a",
+        "line-color": palette.roadGlow,
         "line-width": [
           "interpolate",
           ["linear"],
@@ -357,7 +363,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
           18,
           14,
         ],
-        "line-opacity": 0.3,
+        "line-opacity": palette.roadGlowOpacity,
       },
     },
     {
@@ -369,7 +375,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       filter: roadFilter(...ROAD_MINOR) as never,
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#c98b54",
+        "line-color": palette.roadMinor,
         "line-width": [
           "interpolate",
           ["linear"],
@@ -381,7 +387,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
           18,
           3,
         ],
-        "line-opacity": 0.28,
+        "line-opacity": palette.roadMinorOpacity,
       },
     },
     {
@@ -393,7 +399,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       filter: roadFilter(...ROAD_MAJOR) as never,
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#ffc27a",
+        "line-color": palette.roadMajor,
         "line-width": [
           "interpolate",
           ["linear"],
@@ -407,7 +413,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
           18,
           8,
         ],
-        "line-opacity": 0.68,
+        "line-opacity": palette.roadMajorOpacity,
       },
     },
     {
@@ -420,7 +426,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       filter: roadFilter(...ROAD_MAJOR) as never,
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": "#ffe3b8",
+        "line-color": palette.roadCore,
         "line-width": [
           "interpolate",
           ["linear"],
@@ -438,7 +444,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
           18,
           3.2,
         ],
-        "line-opacity": 0.62,
+        "line-opacity": palette.roadCoreOpacity,
       },
     },
     {
@@ -466,7 +472,7 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
       "source-layer": BUILDINGS_SOURCE_LAYER,
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-color": ACCENT,
+        "line-color": palette.outline,
         "line-width": [
           "interpolate",
           ["linear"],
@@ -508,18 +514,18 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
     version: 8,
     light: {
       anchor: "viewport",
-      color: "#ffd0a0",
-      intensity: 0.6,
-      position: [1.4, 235, 38],
+      color: palette.light.color,
+      intensity: palette.light.intensity,
+      position: palette.light.position,
     },
     sky: {
-      "sky-color": "#030710",
-      "horizon-color": "#0e2038",
-      "fog-color": "#0c1b2e",
-      "sky-horizon-blend": 0.5,
-      "horizon-fog-blend": 0.5,
-      "fog-ground-blend": 0.78,
-      "atmosphere-blend": 0.48,
+      "sky-color": palette.sky.skyColor,
+      "horizon-color": palette.sky.horizonColor,
+      "fog-color": palette.sky.fogColor,
+      "sky-horizon-blend": palette.sky.skyHorizonBlend,
+      "horizon-fog-blend": palette.sky.horizonFogBlend,
+      "fog-ground-blend": palette.sky.fogGroundBlend,
+      "atmosphere-blend": palette.sky.atmosphereBlend,
     },
     sources: {
       basemap: {
@@ -537,6 +543,71 @@ function buildWorldStyle(): maplibregl.StyleSpecification {
     },
     layers,
   } as unknown as maplibregl.StyleSpecification;
+}
+
+// Soft-переключение палитры/света/неба при смене погодного состояния.
+// MapLibre 6.17: setLight + setSky (fog-поля входят в sky) + paint-слои.
+function applyWorldWeatherPalette(
+  map: maplibregl.Map,
+  palette: WorldScenePalette,
+): void {
+  const setPaint = (layerId: string, prop: string, value: unknown): void => {
+    try {
+      if (!map.getLayer(layerId)) return;
+      map.setPaintProperty(layerId, prop as never, value as never);
+    } catch {
+      // Палитра не должна ломать сцену.
+    }
+  };
+  setPaint("world-bg", "background-color", palette.bg);
+  setPaint("world-landuse", "fill-color", palette.landuse);
+  setPaint("world-green", "fill-color", [
+    "match",
+    ["get", "class"],
+    "wood",
+    palette.greenWood,
+    palette.greenPark,
+  ]);
+  setPaint("world-water", "fill-color", palette.water);
+  setPaint("world-water", "fill-outline-color", palette.waterOutline);
+  setPaint("world-river", "line-color", palette.water);
+  setPaint("world-river-reflection", "line-color", palette.riverReflection);
+  setPaint("world-river-reflection", "line-opacity", palette.riverReflectionOpacity);
+  setPaint("world-waterway", "line-color", palette.waterway);
+  setPaint("world-roads-glow", "line-color", palette.roadGlow);
+  setPaint("world-roads-glow", "line-opacity", palette.roadGlowOpacity);
+  setPaint("world-roads-minor", "line-color", palette.roadMinor);
+  setPaint("world-roads-minor", "line-opacity", palette.roadMinorOpacity);
+  setPaint("world-roads-major", "line-color", palette.roadMajor);
+  setPaint("world-roads-major", "line-opacity", palette.roadMajorOpacity);
+  setPaint("world-roads-core", "line-color", palette.roadCore);
+  setPaint("world-roads-core", "line-opacity", palette.roadCoreOpacity);
+  setPaint(BUILDING_LAYER_ID, "fill-extrusion-color", buildingColorExpression(palette));
+  setPaint("world-roofs", "fill-extrusion-color", roofColorExpression(palette));
+  setPaint("world-selected-outline", "line-color", palette.outline);
+  try {
+    map.setLight({
+      anchor: "viewport",
+      color: palette.light.color,
+      intensity: palette.light.intensity,
+      position: palette.light.position,
+    });
+  } catch {
+    // Старый/неполный стиль — достаточно paint-слоёв.
+  }
+  try {
+    map.setSky({
+      "sky-color": palette.sky.skyColor,
+      "horizon-color": palette.sky.horizonColor,
+      "fog-color": palette.sky.fogColor,
+      "sky-horizon-blend": palette.sky.skyHorizonBlend,
+      "horizon-fog-blend": palette.sky.horizonFogBlend,
+      "fog-ground-blend": palette.sky.fogGroundBlend,
+      "atmosphere-blend": palette.sky.atmosphereBlend,
+    });
+  } catch {
+    // Небо не критично для интерактива.
+  }
 }
 
 function setInteractive(map: maplibregl.Map, enabled: boolean): void {
@@ -563,6 +634,7 @@ export default function WorldMap({
   phase,
   introToken,
   selectedId,
+  weather,
   focusTarget,
   onFocusApplied,
   onLoaded,
@@ -602,6 +674,11 @@ export default function WorldMap({
     phaseRef.current = phase;
   }, [phase]);
 
+  const weatherRef = useRef<WeatherState>(weather);
+  useEffect(() => {
+    weatherRef.current = weather;
+  }, [weather]);
+
   const timersRef = useRef<number[]>([]);
   const appliedTokenRef = useRef(-1);
   const appliedFocusTokenRef = useRef<number | null>(null);
@@ -632,7 +709,7 @@ export default function WorldMap({
         canvasContextAttributes: {
           antialias: window.devicePixelRatio < 1.5,
         },
-        style: buildWorldStyle(),
+        style: buildWorldStyle(getWorldScenePalette(weatherRef.current)),
         center: FINAL_VIEW.center,
         zoom: FINAL_VIEW.zoom,
         pitch: FINAL_VIEW.pitch,
@@ -723,6 +800,14 @@ export default function WorldMap({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Погодная палитра сцены: применяется после загрузки стиля и при смене
+  // состояния (ясный день/золотой час/пасмурно/ночь/мгла/дождь).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    applyWorldWeatherPalette(map, getWorldScenePalette(weather));
+  }, [weather, loaded]);
 
   // Камера и интро: запускаются после загрузки стиля/источников.
   useEffect(() => {

@@ -17,6 +17,20 @@ import {
 import type { WorldSheetDetail } from "./world-conclusion";
 import type { BuildingDossier, SearchEntry } from "../check/data-loader";
 import type { Conclusion } from "../conclusion";
+import {
+  WEATHER_LABELS,
+  WEATHER_MENU_LABELS,
+  WEATHER_STATES,
+  fallbackWeatherInfo,
+  formatWeatherChip,
+  loadMoscowWeather,
+  manualWeatherInfo,
+  readManualWeather,
+  weatherTheme,
+  writeManualWeather,
+  type WeatherInfo,
+  type WeatherState,
+} from "./world-weather";
 import "./world.css";
 
 // Тяжёлый MapLibre грузим лениво (ssr: false): статический экспорт отдаёт
@@ -88,6 +102,11 @@ export default function WorldShell() {
   const [focusTarget, setFocusTarget] = useState<WorldFocusTarget | null>(null);
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const [searchResetToken, setSearchResetToken] = useState(0);
+  const [weather, setWeather] = useState<WeatherState>("sunny");
+  const [weatherInfo, setWeatherInfo] = useState<WeatherInfo>(() =>
+    fallbackWeatherInfo(),
+  );
+  const [weatherPanelOpen, setWeatherPanelOpen] = useState(false);
 
   // seq-guard: быстрый повторный тап/закрытие/повтор интро не дают
   // устаревшему ответу загрузки перезаписать состояние шторки.
@@ -95,6 +114,9 @@ export default function WorldShell() {
   const cacheRef = useRef<Map<number, CachedConclusion>>(new Map());
   const deepLinkCheckedRef = useRef(false);
   const focusTokenRef = useRef(0);
+  const weatherSeqRef = useRef(0);
+  const weatherRequestedRef = useRef(false);
+  const weatherPanelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const seen = readIntroSeen();
@@ -245,6 +267,72 @@ export default function WorldShell() {
   }, [sheet, openBuilding]);
   const handleError = useCallback((message: string) => setError(message), []);
 
+  // Погода/время: лениво после готовности сцены и phase==="world", чтобы не
+  // блокировать интро/первый кадр. Ручной выбор в localStorage главнее сети.
+  const syncWeather = useCallback(async () => {
+    const seq = ++weatherSeqRef.current;
+    const manual = readManualWeather();
+    if (manual) {
+      setWeather(manual);
+      setWeatherInfo((prev) => manualWeatherInfo(manual, prev.tempC, prev.updatedAt));
+      return;
+    }
+    const info = await loadMoscowWeather();
+    if (weatherSeqRef.current !== seq) return;
+    const manualNow = readManualWeather();
+    if (manualNow) {
+      setWeather(manualNow);
+      setWeatherInfo((prev) =>
+        manualWeatherInfo(manualNow, info.tempC ?? prev.tempC, info.updatedAt),
+      );
+      return;
+    }
+    setWeather(info.state);
+    setWeatherInfo(info);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "world" || !sceneReady) return;
+    if (weatherRequestedRef.current) return;
+    weatherRequestedRef.current = true;
+    void syncWeather();
+  }, [phase, sceneReady, syncWeather]);
+
+  const handleWeatherSelect = useCallback(
+    (next: WeatherState | "auto") => {
+      setWeatherPanelOpen(false);
+      if (next === "auto") {
+        // Сброс ручного режима → снова автосинхронизация (кэш/сеть/фолбэк).
+        weatherSeqRef.current += 1;
+        writeManualWeather("auto");
+        void syncWeather();
+        return;
+      }
+      // Ручной выбор: отменяем возможный авто-ответ и не перезаписываем его.
+      weatherSeqRef.current += 1;
+      writeManualWeather(next);
+      setWeather(next);
+      setWeatherInfo((prev) =>
+        manualWeatherInfo(next, prev.tempC, prev.updatedAt),
+      );
+    },
+    [syncWeather],
+  );
+
+  // Клик/тап вне панели погоды закрывает список, не трогая карту.
+  useEffect(() => {
+    if (!weatherPanelOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const root = weatherPanelRef.current;
+      if (!root) return;
+      if (event.target instanceof Node && root.contains(event.target)) return;
+      setWeatherPanelOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    return () =>
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+  }, [weatherPanelOpen]);
+
   // Deep-link /world/?b=<id>: открываем шторку после готовности сцены,
   // не вмешиваясь в интро и повторный запуск интро. Подлёт — по координатам
   // из загруженного dossier.building.center (индекс поиска не грузим).
@@ -265,6 +353,10 @@ export default function WorldShell() {
       data-scene-ready={sceneReady ? "1" : "0"}
       data-sheet-open={sheet ? "1" : "0"}
       data-focused-id={focusedId !== null ? String(focusedId) : ""}
+      data-weather={weather}
+      data-weather-theme={weatherTheme(weather)}
+      data-weather-source={weatherInfo.source}
+      data-weather-manual={weatherInfo.manual ? "1" : "0"}
       data-testid="world-root"
     >
       <div className="world-backdrop" aria-hidden />
@@ -273,6 +365,7 @@ export default function WorldShell() {
           phase={phase}
           introToken={introToken}
           selectedId={selectedId}
+          weather={weather}
           focusTarget={focusTarget}
           onFocusApplied={handleFocusApplied}
           onLoaded={handleLoaded}
@@ -317,7 +410,7 @@ export default function WorldShell() {
           </div>
           <div className="world-intro-bit world-intro-poster">
             <span className="world-intro-title">МОСКВА-СИТИ</span>
-            <span className="world-intro-sub">НОЧНАЯ ДИОРАМА // M1</span>
+            <span className="world-intro-sub">ЖИВОЙ МИР // M1</span>
           </div>
         </div>
       ) : null}
@@ -361,6 +454,72 @@ export default function WorldShell() {
             resetToken={searchResetToken}
           />
 
+          <div
+            ref={weatherPanelRef}
+            className="world-weather"
+            data-testid="world-weather"
+          >
+            <button
+              type="button"
+              className="world-weather-toggle"
+              data-testid="world-weather-toggle"
+              aria-expanded={weatherPanelOpen}
+              aria-haspopup="listbox"
+              aria-controls="world-weather-panel"
+              aria-label={`Погода и время суток: ${WEATHER_LABELS[weather]}`}
+              onClick={() => setWeatherPanelOpen((open) => !open)}
+            >
+              <span className="world-weather-chip" data-testid="world-weather-chip">
+                {formatWeatherChip(weatherInfo)}
+              </span>
+              <span className="world-weather-caret" aria-hidden>
+                {weatherPanelOpen ? "▴" : "▾"}
+              </span>
+            </button>
+            {weatherPanelOpen ? (
+              <div
+                className="world-weather-panel"
+                id="world-weather-panel"
+                data-testid="world-weather-panel"
+                role="listbox"
+                aria-label="Состояние погоды"
+              >
+                <button
+                  type="button"
+                  className="world-weather-option world-weather-auto"
+                  data-testid="world-weather-auto"
+                  role="option"
+                  aria-selected={!weatherInfo.manual}
+                  onClick={() => handleWeatherSelect("auto")}
+                >
+                  <span>Авто</span>
+                  <span className="world-weather-option-mark" aria-hidden>
+                    {!weatherInfo.manual ? "●" : ""}
+                  </span>
+                </button>
+                {WEATHER_STATES.map((state) => (
+                  <button
+                    key={state}
+                    type="button"
+                    className="world-weather-option"
+                    data-testid="world-weather-option"
+                    data-state={state}
+                    role="option"
+                    aria-selected={
+                      weatherInfo.manual && weather === state
+                    }
+                    onClick={() => handleWeatherSelect(state)}
+                  >
+                    <span>{WEATHER_MENU_LABELS[state]}</span>
+                    <span className="world-weather-option-mark" aria-hidden>
+                      {weatherInfo.manual && weather === state ? "●" : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
           {sheet && detail ? (
             <WorldSheet
               building={sheet}
@@ -381,7 +540,14 @@ export default function WorldShell() {
         >
           OpenStreetMap contributors
         </a>{" "}
-        · PMTiles
+        · PMTiles ·{" "}
+        <a
+          href="https://open-meteo.com/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Погода: Open-Meteo (CC BY 4.0)
+        </a>
       </div>
     </main>
   );

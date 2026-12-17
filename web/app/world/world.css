@@ -1,19 +1,40 @@
-/* /world — ночная диорама Москва-Сити (M0), рестайл под канон Marathon 2026.
-   Отдельный экспериментальный маршрут: тёмная база + acid-лайм + HUD живут
-   только здесь и не перетекают в остальной продукт. Токены локальные. */
+/* /world — immersive-мир Москва-Сити: погодные состояния (world-weather.ts).
+   Ночь — холодный циан, день — тёплый янтарь; без лайма/стекла/blur.
+   Токены локальные и не перетекают в остальной продукт. */
 
 .world-root {
-  --w-ink: #050505;
-  --w-graphite: #1c1c1c;
-  --w-paper: #faf4ea;
+  /* Night palette: «Тягучая ночь / Мгла» (тёмная досье-пластина). */
+  --w-page: #070d12;
+  --w-ink: #070d12;
+  --w-graphite: #11181d;
+  --w-surface: #11181d;
+  --w-surface-2: #0e151a;
+  --w-panel: #11181d;
+  --w-paper: #e9e4d9;
   --w-white: #ffffff;
-  --w-muted: #717171;
-  --w-acid: #c0fe04;
-  --w-alarm: #f24723;
-  --w-hairline: #242424;
-  --w-hairline-soft: rgba(255, 255, 255, 0.14);
-  --w-warm: #ffc27a;
-  --w-copper: #ff9c4a;
+  --w-muted: #93a7ad;
+  --w-fg-rgb: 233, 228, 217;
+  --w-rule-rgb: 255, 255, 255;
+  --w-signal: #7fe7ff;
+  --w-signal-rgb: 127, 231, 255;
+  --w-on-signal: #070d12;
+  --w-alarm: #c2402b;
+  --w-hairline: #1f2a30;
+  --w-hairline-soft: rgba(255, 255, 255, 0.16);
+  --w-warm: #d9a35c;
+  --w-copper: #d9a35c;
+  --w-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+  --w-text-halo: rgba(0, 0, 0, 0.65);
+  --w-backdrop: radial-gradient(
+    115% 70% at 50% 42%,
+    #0d1d33 0%,
+    #07111f 42%,
+    #03070d 78%,
+    #010307 100%
+  );
+  --w-chip-bg: #11181d;
+  --w-sheet-bg: #11181d;
+  --w-sheet-shadow: 0 -14px 44px rgba(0, 0, 0, 0.5);
 
   position: fixed;
   inset: 0;
@@ -21,7 +42,7 @@
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
-  background: var(--w-ink);
+  background: var(--w-page);
   color: var(--w-paper);
   font-family: var(--font-ui);
   touch-action: none;
@@ -30,11 +51,47 @@
   -webkit-user-select: none;
 }
 
+/* Day palette: светлая бумага/картон, тёмные чернила, тёплый янтарь.
+   Интро остаётся кинематографически тёмным (veil), поэтому day-токены
+   включаются только после перехода в мир. */
+.world-root[data-weather-theme="day"]:not([data-phase="intro"]):not([data-phase="boot"]) {
+  --w-page: #cdd6d1;
+  --w-ink: #1b1a17;
+  --w-graphite: #e6dcc8;
+  --w-surface: #e6dcc8;
+  --w-surface-2: #ece3d1;
+  --w-panel: #ece3d1;
+  --w-paper: #1b1a17;
+  --w-white: #1b1a17;
+  --w-muted: #5c5548;
+  --w-fg-rgb: 27, 26, 23;
+  --w-rule-rgb: 27, 26, 23;
+  --w-signal: #8f4d16;
+  --w-signal-rgb: 143, 77, 22;
+  --w-on-signal: #fff8ec;
+  --w-alarm: #b33824;
+  --w-hairline: #c9bca4;
+  --w-hairline-soft: rgba(27, 26, 23, 0.24);
+  --w-warm: #9c5418;
+  --w-copper: #9c5418;
+  --w-shadow: 0 2px 18px rgba(52, 45, 32, 0.32);
+  --w-text-halo: rgba(240, 236, 224, 0.75);
+  --w-backdrop: radial-gradient(
+    115% 70% at 50% 42%,
+    #c9dbe2 0%,
+    #dbe4e0 45%,
+    #e8e3d2 80%,
+    #d5dbd4 100%
+  );
+  --w-chip-bg: #ece3d1;
+  --w-sheet-bg: #e6dcc8;
+  --w-sheet-shadow: 0 -14px 44px rgba(52, 45, 32, 0.28);
+}
+
 .world-backdrop {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(115% 70% at 50% 42%, #0d1d33 0%, #07111f 42%, #03070d 78%, #010307 100%);
+  background: var(--w-backdrop);
 }
 
 .world-map-layer {
@@ -59,51 +116,150 @@
   height: 100%;
 }
 
-.world-map canvas.maplibregl-canvas {
-  filter: saturate(1.05) contrast(1.05);
-}
-
 .world-map-placeholder {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(80% 55% at 50% 46%, rgba(34, 62, 96, 0.35) 0%, rgba(4, 8, 15, 0) 70%);
+  background: var(--w-backdrop);
+  opacity: 0.92;
 }
 
-/* Виньетка + дымка у земли: глубина кадра, не перекрывает интерактив.
-   Сверху — холодная дымка/горизонт, над городом — лёгкое тёплое
-   световое загрязнение; только статические градиенты, без blur/анимаций. */
+/* Виньетка/дымка/свет у земли по состояниям погоды: только статические
+   градиенты, без blur/grain/scanlines. Плавность — opacity дымки и дождя. */
 .world-fx {
   position: absolute;
   inset: 0;
   z-index: 5;
   pointer-events: none;
+  opacity: 1;
   background:
-    linear-gradient(
-      180deg,
-      rgba(74, 112, 152, 0.16) 0%,
-      rgba(42, 74, 110, 0.08) 16%,
-      rgba(9, 20, 36, 0) 36%
-    ),
+    linear-gradient(180deg, var(--fx-top) 0%, transparent 38%),
     radial-gradient(
       ellipse 78% 42% at 50% 62%,
-      rgba(255, 166, 92, 0.14) 0%,
-      rgba(255, 140, 64, 0.05) 42%,
-      rgba(255, 140, 64, 0) 74%
+      var(--fx-glow) 0%,
+      var(--fx-glow-soft) 42%,
+      transparent 74%
     ),
     radial-gradient(
       ellipse 88% 78% at 50% 46%,
-      rgba(2, 6, 12, 0) 48%,
-      rgba(1, 4, 9, 0.58) 100%
+      transparent 48%,
+      var(--fx-vignette) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(2, 5, 10, 0.5) 0%,
-      rgba(2, 5, 10, 0) 18%,
-      rgba(2, 5, 10, 0) 58%,
-      rgba(3, 7, 14, 0.42) 82%,
-      rgba(2, 5, 10, 0.86) 100%
+      var(--fx-edge) 0%,
+      transparent 18%,
+      transparent 58%,
+      var(--fx-bottom-mid) 82%,
+      var(--fx-bottom) 100%
     );
+  transition: opacity 700ms ease;
+}
+
+.world-fx::before,
+.world-fx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 900ms ease;
+}
+
+.world-fx::before {
+  background: linear-gradient(
+    180deg,
+    transparent 28%,
+    rgba(147, 167, 173, 0.34) 50%,
+    rgba(147, 167, 173, 0.12) 68%,
+    transparent 84%
+  );
+  opacity: var(--fx-fog, 0);
+}
+
+.world-fx::after {
+  background: repeating-linear-gradient(
+    102deg,
+    transparent 0 30px,
+    rgba(222, 234, 240, 0.1) 30px 31px,
+    transparent 31px 52px
+  );
+  opacity: var(--fx-rain, 0);
+}
+
+.world-root[data-phase="intro"] .world-fx,
+.world-root[data-phase="boot"] .world-fx {
+  opacity: 0;
+}
+
+.world-root[data-weather="sunny"] .world-fx {
+  --fx-top: rgba(201, 219, 226, 0.3);
+  --fx-glow: rgba(242, 195, 122, 0.22);
+  --fx-glow-soft: rgba(242, 195, 122, 0.08);
+  --fx-vignette: rgba(27, 26, 23, 0.1);
+  --fx-edge: rgba(240, 236, 224, 0.14);
+  --fx-bottom-mid: rgba(27, 26, 23, 0.06);
+  --fx-bottom: rgba(27, 26, 23, 0.24);
+  --fx-fog: 0;
+  --fx-rain: 0;
+}
+
+.world-root[data-weather="golden"] .world-fx {
+  --fx-top: rgba(240, 199, 143, 0.44);
+  --fx-glow: rgba(242, 180, 106, 0.36);
+  --fx-glow-soft: rgba(242, 180, 106, 0.14);
+  --fx-vignette: rgba(40, 24, 12, 0.22);
+  --fx-edge: rgba(240, 199, 143, 0.2);
+  --fx-bottom-mid: rgba(40, 24, 12, 0.14);
+  --fx-bottom: rgba(40, 24, 12, 0.44);
+  --fx-fog: 0.18;
+  --fx-rain: 0;
+}
+
+.world-root[data-weather="overcast"] .world-fx {
+  --fx-top: rgba(201, 205, 196, 0.56);
+  --fx-glow: rgba(176, 106, 30, 0.06);
+  --fx-glow-soft: rgba(176, 106, 30, 0.02);
+  --fx-vignette: rgba(30, 38, 34, 0.22);
+  --fx-edge: rgba(174, 182, 173, 0.3);
+  --fx-bottom-mid: rgba(46, 54, 50, 0.14);
+  --fx-bottom: rgba(46, 54, 50, 0.44);
+  --fx-fog: 0.72;
+  --fx-rain: 0;
+}
+
+.world-root[data-weather="clear-night"] .world-fx {
+  --fx-top: rgba(74, 112, 152, 0.16);
+  --fx-glow: rgba(255, 166, 92, 0.14);
+  --fx-glow-soft: rgba(255, 140, 64, 0.05);
+  --fx-vignette: rgba(1, 4, 9, 0.58);
+  --fx-edge: rgba(2, 5, 10, 0.5);
+  --fx-bottom-mid: rgba(3, 7, 14, 0.42);
+  --fx-bottom: rgba(2, 5, 10, 0.86);
+  --fx-fog: 0;
+  --fx-rain: 0;
+}
+
+.world-root[data-weather="night-fog"] .world-fx {
+  --fx-top: rgba(147, 167, 173, 0.34);
+  --fx-glow: rgba(217, 163, 92, 0.1);
+  --fx-glow-soft: rgba(217, 163, 92, 0.03);
+  --fx-vignette: rgba(3, 8, 12, 0.66);
+  --fx-edge: rgba(120, 140, 146, 0.28);
+  --fx-bottom-mid: rgba(4, 8, 12, 0.5);
+  --fx-bottom: rgba(4, 8, 12, 0.92);
+  --fx-fog: 1;
+  --fx-rain: 0;
+}
+
+.world-root[data-weather="rain"] .world-fx {
+  --fx-top: rgba(75, 92, 102, 0.42);
+  --fx-glow: rgba(200, 216, 224, 0.1);
+  --fx-glow-soft: rgba(200, 216, 224, 0.04);
+  --fx-vignette: rgba(20, 28, 34, 0.34);
+  --fx-edge: rgba(70, 84, 94, 0.26);
+  --fx-bottom-mid: rgba(28, 36, 42, 0.22);
+  --fx-bottom: rgba(28, 36, 42, 0.62);
+  --fx-fog: 0.45;
+  --fx-rain: 1;
 }
 
 /* HUD-рамка поверх мира: углы, засечки и служебные mono-строки.
@@ -117,15 +273,15 @@
   font-size: 11px;
   line-height: 1;
   letter-spacing: 0.14em;
-  color: rgba(250, 244, 234, 0.72);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+  color: rgba(var(--w-fg-rgb), 0.72);
+  text-shadow: 0 1px 8px var(--w-text-halo);
 }
 
 .world-hud-corner {
   position: absolute;
   width: 18px;
   height: 18px;
-  border: 0 solid rgba(255, 255, 255, 0.32);
+  border: 0 solid rgba(var(--w-rule-rgb), 0.32);
 }
 
 .world-hud-corner--tl {
@@ -158,7 +314,7 @@
 
 .world-hud-tick {
   position: absolute;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(var(--w-rule-rgb), 0.22);
 }
 
 .world-hud-tick--top {
@@ -207,7 +363,7 @@
 .world-hud-label--data {
   right: 16px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 56px);
-  color: rgba(250, 244, 234, 0.6);
+  color: rgba(var(--w-fg-rgb), 0.6);
 }
 
 .world-root[data-sheet-open="1"] .world-hud-label,
@@ -263,15 +419,15 @@
   gap: 10px;
   font-size: 11px;
   letter-spacing: 0.2em;
-  color: rgba(250, 244, 234, 0.85);
+  color: rgba(var(--w-fg-rgb), 0.85);
   animation: world-intro-bit1 5900ms ease-out both;
 }
 
 .world-intro-mark {
   width: 10px;
   height: 10px;
-  border-top: 1px solid var(--w-acid);
-  border-left: 1px solid var(--w-acid);
+  border-top: 1px solid var(--w-signal);
+  border-left: 1px solid var(--w-signal);
 }
 
 .world-intro-coords {
@@ -279,7 +435,7 @@
   right: 24px;
   font-size: 11px;
   letter-spacing: 0.12em;
-  color: rgba(250, 244, 234, 0.78);
+  color: rgba(var(--w-fg-rgb), 0.78);
   animation: world-intro-bit2 5900ms ease-out both;
 }
 
@@ -307,7 +463,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.2em;
-  color: rgba(250, 244, 234, 0.78);
+  color: rgba(var(--w-fg-rgb), 0.78);
 }
 
 @keyframes world-intro-bit1 {
@@ -338,29 +494,27 @@
 .world-sheet-close {
   border: 1px solid var(--w-hairline-soft);
   border-radius: 2px;
-  background: rgba(28, 28, 28, 0.62);
+  background: var(--w-chip-bg);
   color: var(--w-paper);
   font-family: var(--font-mono);
   font-weight: 500;
   letter-spacing: 0.06em;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   cursor: pointer;
 }
 
 .world-skip:focus-visible,
 .world-repeat:focus-visible,
 .world-sheet-close:focus-visible {
-  outline: 1px solid var(--w-acid);
+  outline: 1px solid var(--w-signal);
   outline-offset: 2px;
 }
 
 .world-skip:active,
 .world-repeat:active,
 .world-sheet-close:active {
-  border-color: var(--w-acid);
-  color: var(--w-white);
-  background: rgba(28, 28, 28, 0.82);
+  border-color: var(--w-signal);
+  color: var(--w-paper);
+  background: var(--w-panel);
 }
 
 .world-skip {
@@ -382,12 +536,12 @@
   bottom: calc(env(safe-area-inset-bottom, 0px) + 44px);
   padding: 12px 14px;
   border: 1px solid var(--w-alarm);
-  border-radius: 12px;
-  background: rgba(24, 10, 8, 0.9);
+  border-left-width: 2px;
+  border-radius: 3px;
+  background: var(--w-panel);
   color: var(--w-paper);
   font: 500 13px/1.35 var(--font-ui);
   text-align: center;
-  box-shadow: inset 0 0 0 1px rgba(242, 71, 35, 0.18);
 }
 
 .world-topbar {
@@ -419,8 +573,8 @@
   flex-direction: column;
   gap: 6px;
   padding-left: 10px;
-  border-left: 1px solid rgba(255, 255, 255, 0.32);
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65);
+  border-left: 1px solid rgba(var(--w-rule-rgb), 0.32);
+  text-shadow: 0 2px 18px var(--w-text-halo);
 }
 
 .world-brand-eyebrow {
@@ -429,7 +583,7 @@
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0.18em;
-  color: rgba(250, 244, 234, 0.72);
+  color: rgba(var(--w-fg-rgb), 0.72);
 }
 
 .world-brand-title {
@@ -453,10 +607,11 @@
   position: absolute;
   z-index: 18;
   left: 34px;
+  right: 16px;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
-  font: 400 11px/1.2 var(--font-mono);
-  color: rgba(250, 244, 234, 0.62);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  font: 400 11px/1.3 var(--font-mono);
+  color: rgba(var(--w-fg-rgb), 0.62);
+  text-shadow: 0 1px 6px var(--w-text-halo);
   pointer-events: none;
   transition: opacity 200ms ease-out;
 }
@@ -479,11 +634,15 @@
   overflow-y: auto;
   padding: 8px 16px 16px;
   border: 1px solid var(--w-hairline-soft);
-  border-radius: 16px;
-  background: rgba(28, 28, 28, 0.9);
-  box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border-top: 2px solid var(--w-hairline-soft);
+  border-radius: 4px;
+  background: var(--w-sheet-bg);
+  color: var(--w-paper);
+  box-shadow: var(--w-sheet-shadow);
+  transition:
+    background-color 350ms ease,
+    color 350ms ease,
+    box-shadow 350ms ease;
   animation: world-sheet-in 280ms cubic-bezier(0.22, 0.8, 0.32, 1) both;
   pointer-events: auto;
 }
@@ -498,7 +657,7 @@
   height: 2px;
   margin: 4px auto 12px;
   border-radius: 1px;
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(var(--w-rule-rgb), 0.3);
 }
 
 .world-sheet-eyebrow {
@@ -508,7 +667,7 @@
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0.16em;
-  color: rgba(250, 244, 234, 0.72);
+  color: rgba(var(--w-fg-rgb), 0.72);
 }
 
 .world-sheet-head {
@@ -551,7 +710,7 @@
   font-size: 11px;
   line-height: 1.3;
   letter-spacing: 0.06em;
-  color: rgba(250, 244, 234, 0.65);
+  color: rgba(var(--w-fg-rgb), 0.65);
 }
 
 .world-sheet-loading {
@@ -568,7 +727,7 @@
   font-size: 11px;
   line-height: 1.3;
   letter-spacing: 0.06em;
-  color: rgba(250, 244, 234, 0.72);
+  color: rgba(var(--w-fg-rgb), 0.72);
 }
 
 .world-sheet-skeleton {
@@ -583,9 +742,9 @@
   border-radius: 2px;
   background: linear-gradient(
     90deg,
-    rgba(255, 255, 255, 0.07),
-    rgba(255, 255, 255, 0.14),
-    rgba(255, 255, 255, 0.07)
+    rgba(var(--w-rule-rgb), 0.07),
+    rgba(var(--w-rule-rgb), 0.14),
+    rgba(var(--w-rule-rgb), 0.07)
   );
   background-size: 200% 100%;
   animation: world-skeleton 1.4s linear infinite;
@@ -616,7 +775,7 @@
   border: 1px solid var(--w-hairline);
   border-left: 2px solid var(--w-alarm);
   border-radius: 2px;
-  background: rgba(242, 71, 35, 0.06);
+  background: rgba(var(--w-rule-rgb), 0.03);
 }
 
 .world-sheet-issue-eyebrow {
@@ -641,17 +800,17 @@
 .world-sheet-issue-text {
   margin: 0;
   font: 400 13px/1.45 var(--font-ui);
-  color: rgba(250, 244, 234, 0.78);
+  color: rgba(var(--w-fg-rgb), 0.78);
 }
 
 .world-sheet-retry {
   margin-top: 10px;
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--w-acid);
+  border: 1px solid var(--w-signal);
   border-radius: 2px;
   background: transparent;
-  color: var(--w-acid);
+  color: var(--w-signal);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
@@ -660,8 +819,8 @@
 }
 
 .world-sheet-retry:active {
-  background: var(--w-acid);
-  color: var(--w-ink);
+  background: var(--w-signal);
+  color: var(--w-on-signal);
 }
 
 .world-sheet-report {
@@ -685,7 +844,7 @@
   line-height: 1.2;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(250, 244, 234, 0.66);
+  color: rgba(var(--w-fg-rgb), 0.66);
 }
 
 .world-sheet-score {
@@ -700,7 +859,7 @@
   font-weight: 700;
   line-height: 0.92;
   letter-spacing: -0.01em;
-  color: var(--w-acid);
+  color: var(--w-signal);
 }
 
 .world-sheet-score-unit {
@@ -708,7 +867,7 @@
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.06em;
-  color: rgba(250, 244, 234, 0.72);
+  color: rgba(var(--w-fg-rgb), 0.72);
 }
 
 .world-sheet-score-low {
@@ -716,7 +875,7 @@
   padding: 8px 10px;
   border: 1px solid var(--w-hairline-soft);
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(var(--w-rule-rgb), 0.04);
   font: 600 13px/1.25 var(--font-ui);
   color: var(--w-paper);
 }
@@ -727,7 +886,7 @@
   font-size: 11px;
   line-height: 1.45;
   letter-spacing: 0.02em;
-  color: rgba(250, 244, 234, 0.66);
+  color: rgba(var(--w-fg-rgb), 0.66);
   overflow-wrap: anywhere;
 }
 
@@ -745,7 +904,7 @@
 .world-sheet-verdict-text {
   margin: 2px 0 0;
   font: 400 12px/1.45 var(--font-ui);
-  color: rgba(250, 244, 234, 0.72);
+  color: rgba(var(--w-fg-rgb), 0.72);
 }
 
 .world-sheet-full-report {
@@ -755,10 +914,10 @@
   align-self: flex-start;
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid var(--w-acid);
+  border: 1px solid var(--w-signal);
   border-radius: 2px;
-  background: rgba(192, 254, 4, 0.06);
-  color: var(--w-acid);
+  background: rgba(var(--w-signal-rgb), 0.06);
+  color: var(--w-signal);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
@@ -768,13 +927,13 @@
 }
 
 .world-sheet-full-report:active {
-  background: var(--w-acid);
-  color: var(--w-ink);
+  background: var(--w-signal);
+  color: var(--w-on-signal);
 }
 
 .world-sheet-full-report:focus-visible,
 .world-sheet-retry:focus-visible {
-  outline: 1px solid var(--w-acid);
+  outline: 1px solid var(--w-signal);
   outline-offset: 2px;
 }
 
@@ -792,13 +951,13 @@
   line-height: 1.3;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: rgba(250, 244, 234, 0.62);
+  color: rgba(var(--w-fg-rgb), 0.62);
 }
 
 .world-sheet-section-empty {
   margin: 0;
   font: 400 12px/1.45 var(--font-ui);
-  color: rgba(250, 244, 234, 0.7);
+  color: rgba(var(--w-fg-rgb), 0.7);
 }
 
 .world-sheet-list {
@@ -815,7 +974,7 @@
   align-items: flex-start;
   gap: 8px;
   font: 400 13px/1.42 var(--font-ui);
-  color: rgba(250, 244, 234, 0.92);
+  color: rgba(var(--w-fg-rgb), 0.92);
 }
 
 .world-sheet-minus-sign,
@@ -825,7 +984,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.55;
-  color: rgba(250, 244, 234, 0.55);
+  color: rgba(var(--w-fg-rgb), 0.55);
 }
 
 .world-sheet-minus-sign {
@@ -872,17 +1031,17 @@
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.02em;
-  color: rgba(250, 244, 234, 0.66);
+  color: rgba(var(--w-fg-rgb), 0.66);
 }
 
 .world-sheet-tone--good {
-  color: var(--w-acid);
-  border-color: rgba(192, 254, 4, 0.45);
+  color: var(--w-signal);
+  border-color: rgba(var(--w-signal-rgb), 0.45);
 }
 
 .world-sheet-tone--bad {
   color: var(--w-warm);
-  border-color: rgba(255, 194, 122, 0.45);
+  border-color: var(--w-hairline-soft);
 }
 
 .world-sheet-balance-label {
@@ -893,7 +1052,7 @@
 .world-sheet-balance-fact {
   margin: 3px 0 0;
   font: 400 12px/1.4 var(--font-ui);
-  color: rgba(250, 244, 234, 0.7);
+  color: rgba(var(--w-fg-rgb), 0.7);
 }
 
 .world-sheet-unknown-list {
@@ -907,7 +1066,7 @@
 
 .world-sheet-unknown-item {
   font: 400 12px/1.4 var(--font-ui);
-  color: rgba(250, 244, 234, 0.7);
+  color: rgba(var(--w-fg-rgb), 0.7);
 }
 
 .world-sheet-why {
@@ -915,7 +1074,7 @@
   padding: 0 10px;
   border: 1px solid var(--w-hairline);
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(var(--w-rule-rgb), 0.02);
 }
 
 .world-sheet-why-summary {
@@ -927,7 +1086,7 @@
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: 0.04em;
-  color: rgba(250, 244, 234, 0.82);
+  color: rgba(var(--w-fg-rgb), 0.82);
   cursor: pointer;
 }
 
@@ -941,11 +1100,11 @@
   padding: 6px 0;
   border-top: 1px solid var(--w-hairline);
   font: 400 12px/1.4 var(--font-ui);
-  color: rgba(250, 244, 234, 0.86);
+  color: rgba(var(--w-fg-rgb), 0.86);
 }
 
 .world-sheet-why-item--gap {
-  color: rgba(250, 244, 234, 0.56);
+  color: rgba(var(--w-fg-rgb), 0.56);
 }
 
 .world-sheet-source {
@@ -954,7 +1113,7 @@
   font-size: 11px;
   line-height: 1.35;
   letter-spacing: 0.04em;
-  color: rgba(250, 244, 234, 0.6);
+  color: rgba(var(--w-fg-rgb), 0.6);
 }
 
 .world-sheet-disclaimer {
@@ -962,7 +1121,7 @@
   padding-top: 8px;
   border-top: 1px solid var(--w-hairline);
   font: 400 12px/1.4 var(--font-ui);
-  color: rgba(250, 244, 234, 0.66);
+  color: rgba(var(--w-fg-rgb), 0.66);
 }
 
 @media (min-width: 768px) {
@@ -983,6 +1142,10 @@
   .world-map-layer,
   .world-topbar,
   .world-sheet,
+  .world-fx,
+  .world-fx::before,
+  .world-fx::after,
+  .world-weather,
   .world-search,
   .world-search-results,
   .world-search-result,
@@ -1001,6 +1164,131 @@
     animation: none !important;
     opacity: 0;
   }
+}
+
+/* Погодный чип в HUD: компактная mono-строка + список 6 состояний и «Авто».
+   Тач-таргеты ≥44px, поверхности непрозрачные (без стекла/blur). */
+.world-weather {
+  position: absolute;
+  z-index: 24;
+  left: 16px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 92px);
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: opacity 200ms ease-out;
+}
+
+.world-root[data-sheet-open="1"] .world-weather,
+.world-root[data-phase="intro"] .world-weather,
+.world-root[data-phase="boot"] .world-weather {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.world-weather-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: calc(100vw - 32px);
+  padding: 0 10px;
+  border: 1px solid var(--w-hairline-soft);
+  border-radius: 2px;
+  background: var(--w-chip-bg);
+  color: var(--w-paper);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.world-weather-chip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.world-weather-caret {
+  flex: none;
+  color: var(--w-signal);
+  font-size: 11px;
+}
+
+.world-weather-toggle:active {
+  border-color: var(--w-signal);
+}
+
+.world-weather-toggle:focus-visible {
+  outline: 1px solid var(--w-signal);
+  outline-offset: 2px;
+}
+
+.world-weather-panel {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: min(232px, calc(100vw - 32px));
+  max-height: min(62dvh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--w-hairline-soft);
+  border-radius: 3px;
+  background: var(--w-surface);
+  box-shadow: var(--w-shadow);
+  touch-action: pan-y;
+}
+
+.world-weather-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--w-hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--w-paper);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.world-weather-option:last-child {
+  border-bottom: 0;
+}
+
+.world-weather-option:hover,
+.world-weather-option:active {
+  background: rgba(var(--w-signal-rgb), 0.12);
+}
+
+.world-weather-option[aria-selected="true"] {
+  color: var(--w-signal);
+}
+
+.world-weather-option:focus-visible {
+  outline: 1px solid var(--w-signal);
+  outline-offset: -2px;
+}
+
+.world-weather-option-mark {
+  flex: none;
+  color: var(--w-signal);
+  font-size: 11px;
 }
 
 /* Поиск адреса в мире: поле под топбаром, дропдаун поверх шторки. */
@@ -1025,15 +1313,13 @@
   padding: 0 0 0 12px;
   border: 1px solid var(--w-hairline-soft);
   border-radius: 2px;
-  background: rgba(20, 20, 20, 0.86);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.36);
+  background: var(--w-panel);
+  box-shadow: var(--w-shadow);
   touch-action: manipulation;
 }
 
 .world-search-field:focus-within {
-  border-color: var(--w-acid);
+  border-color: var(--w-signal);
 }
 
 .world-search-tag {
@@ -1043,7 +1329,7 @@
   font-weight: 500;
   line-height: 1;
   letter-spacing: 0.16em;
-  color: rgba(250, 244, 234, 0.6);
+  color: rgba(var(--w-fg-rgb), 0.6);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1069,7 +1355,7 @@
 }
 
 .world-search-input::placeholder {
-  color: rgba(250, 244, 234, 0.48);
+  color: rgba(var(--w-fg-rgb), 0.48);
 }
 
 .world-search-input::-webkit-search-cancel-button,
@@ -1090,7 +1376,7 @@
   border: 0;
   border-left: 1px solid var(--w-hairline);
   background: transparent;
-  color: rgba(250, 244, 234, 0.72);
+  color: rgba(var(--w-fg-rgb), 0.72);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1;
@@ -1100,11 +1386,11 @@
 }
 
 .world-search-clear:active {
-  color: var(--w-acid);
+  color: var(--w-signal);
 }
 
 .world-search-clear:focus-visible {
-  outline: 1px solid var(--w-acid);
+  outline: 1px solid var(--w-signal);
   outline-offset: -2px;
 }
 
@@ -1115,10 +1401,8 @@
   overscroll-behavior: contain;
   border: 1px solid var(--w-hairline-soft);
   border-radius: 2px;
-  background: rgba(16, 16, 16, 0.96);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--w-surface-2);
+  box-shadow: var(--w-shadow);
   touch-action: pan-y;
   user-select: text;
   -webkit-user-select: text;
@@ -1127,7 +1411,7 @@
 .world-search-state {
   padding: 12px 14px;
   font: 500 13px/1.4 var(--font-ui);
-  color: rgba(250, 244, 234, 0.68);
+  color: rgba(var(--w-fg-rgb), 0.68);
   user-select: text;
   -webkit-user-select: text;
 }
@@ -1153,7 +1437,7 @@
   padding: 0 14px;
   border: 1px solid var(--w-hairline-soft);
   border-radius: 2px;
-  background: rgba(28, 28, 28, 0.8);
+  background: var(--w-panel);
   color: var(--w-paper);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -1164,12 +1448,12 @@
 }
 
 .world-search-retry:active {
-  border-color: var(--w-acid);
-  color: var(--w-acid);
+  border-color: var(--w-signal);
+  color: var(--w-signal);
 }
 
 .world-search-retry:focus-visible {
-  outline: 1px solid var(--w-acid);
+  outline: 1px solid var(--w-signal);
   outline-offset: 2px;
 }
 
@@ -1198,11 +1482,11 @@
 
 .world-search-result:hover,
 .world-search-result:active {
-  background: rgba(192, 254, 4, 0.12);
+  background: rgba(var(--w-signal-rgb), 0.12);
 }
 
 .world-search-result:focus-visible {
-  outline: 1px solid var(--w-acid);
+  outline: 1px solid var(--w-signal);
   outline-offset: -2px;
 }
 
@@ -1213,7 +1497,7 @@
   font-size: 11px;
   line-height: 1.2;
   letter-spacing: 0.04em;
-  color: rgba(250, 244, 234, 0.55);
+  color: rgba(var(--w-fg-rgb), 0.55);
 }
 
 .world-search-result-address {
