@@ -21,6 +21,12 @@
   touch-action: none;
 }
 
+/* /world3d P2 переиспользует .world-root из world.css для day/night токенов
+   поиска/шторки/погоды; фон под canvas оставляем тёмным ink. */
+.world3d-root.world-root {
+  background: var(--w3d-ink);
+}
+
 .world3d-stage {
   position: absolute;
   inset: 0;
@@ -92,9 +98,13 @@
 .world3d-hud--hint {
   left: 12px;
   right: 12px;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(48px + env(safe-area-inset-bottom, 0px));
   display: flex;
   justify-content: center;
+}
+
+.world3d-root[data-sheet-open="1"] .world3d-hud--hint {
+  display: none;
 }
 
 .world3d-hud--hint .world3d-mono {
